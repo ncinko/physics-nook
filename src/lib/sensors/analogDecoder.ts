@@ -7,18 +7,17 @@
  * measurement period after the last.
  */
 
-import { NGIO_CHANNEL_ID, type NgioAnalogBlob } from '../vernier/ngioPackets.ts';
+import { ANALOG_PORTS, type NgioAnalogBlob } from '../vernier/ngioPackets.ts';
 import { DEFAULT_SENSOR_CONTEXT, findSensor } from '../vernier/sensorIds.ts';
 import type { SensorChannel, SensorSample } from './types.ts';
 
-export const analogChannelId = (port: number): string =>
-  port === NGIO_CHANNEL_ID.ANALOG2 ? 'ch2' : 'ch1';
+export const analogChannelId = (port: number): string => `ch${port}`;
 
 export const createAnalogDecoder = (
   sensorIds: Record<number, number>,
   periodSeconds: number,
 ) => {
-  const ports = [NGIO_CHANNEL_ID.ANALOG1, NGIO_CHANNEL_ID.ANALOG2].flatMap((port) => {
+  const ports = ANALOG_PORTS.flatMap((port) => {
     const sensor = findSensor(sensorIds[port] ?? 0);
     return sensor?.kind === 'analog' ? [{ port, sensor, id: analogChannelId(port) }] : [];
   });

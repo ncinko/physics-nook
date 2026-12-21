@@ -10,7 +10,7 @@
  * unit conversion, and nothing in the transport or session layers.
  */
 
-import { NGIO_CHANNEL_ID, NGIO_EDGE_TICK_SECONDS, NGIO_SAMPLING_MODE } from './ngioPackets.ts';
+import { ANALOG_PORTS, NGIO_CHANNEL_ID, NGIO_EDGE_TICK_SECONDS, NGIO_SAMPLING_MODE } from './ngioPackets.ts';
 
 export type SensorKind = 'motion' | 'photogate' | 'analog' | 'digital-count' | 'unsupported';
 
@@ -100,7 +100,7 @@ export const VERNIER_SENSORS: readonly VernierSensor[] = [
     name: 'Force Plate',
     kind: 'analog',
     unit: 'N',
-    channels: [NGIO_CHANNEL_ID.ANALOG1, NGIO_CHANNEL_ID.ANALOG2],
+    channels: ANALOG_PORTS,
     samplingMode: NGIO_SAMPLING_MODE.PERIODIC_LEVEL_SNAPSHOT,
     toPhysical: (raw) => (raw - FORCE_PLATE_EMPTY_RAW) * FORCE_PLATE_NEWTONS_PER_COUNT,
   },

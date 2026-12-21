@@ -21,6 +21,7 @@
 
 import {
   ALL_CHANNELS,
+  ANALOG_PORTS,
   NGIO_CMD_ID,
   NGIO_CHANNEL_ID,
   NGIO_EDGE_TICK_SECONDS,
@@ -123,8 +124,7 @@ const PROFILES: Record<SessionProfileId, SessionProfile> = {
   // would arrive in one stream has never been captured.
   lab: {
     channels: [
-      { channel: NGIO_CHANNEL_ID.ANALOG1, required: false },
-      { channel: NGIO_CHANNEL_ID.ANALOG2, required: false },
+      ...ANALOG_PORTS.map((channel) => ({ channel, required: false })),
       { channel: NGIO_CHANNEL_ID.DIGITAL1, required: false },
       { channel: NGIO_CHANNEL_ID.DIGITAL2, required: false },
     ],
@@ -147,8 +147,7 @@ const PROFILES: Record<SessionProfileId, SessionProfile> = {
   // written from a measurement rather than a guess.
   probe: {
     channels: [
-      { channel: NGIO_CHANNEL_ID.ANALOG1, required: false },
-      { channel: NGIO_CHANNEL_ID.ANALOG2, required: false },
+      ...ANALOG_PORTS.map((channel) => ({ channel, required: false })),
       { channel: NGIO_CHANNEL_ID.DIGITAL1, required: false },
       { channel: NGIO_CHANNEL_ID.DIGITAL2, required: false },
     ],
@@ -156,7 +155,7 @@ const PROFILES: Record<SessionProfileId, SessionProfile> = {
     decode: 'raw',
     requireAny: true,
     fallbackName: 'Sensor',
-    describeMissing: () => 'No sensor detected on CH 1, CH 2, DIG 1 or DIG 2.',
+    describeMissing: () => 'No sensor detected on CH 1, CH 2, CH 3, DIG 1 or DIG 2.',
     describeWrong: () => 'Unexpected sensor.',
     lookingFor: 'Looking for sensors on every port',
     configuring: 'Configuring the detected sensors',

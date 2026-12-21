@@ -1360,6 +1360,7 @@ const runEdges = (
   assert.deepEqual(sentIds, [
     NGIO_CHANNEL_ID.ANALOG1,
     NGIO_CHANNEL_ID.ANALOG2,
+    NGIO_CHANNEL_ID.ANALOG3,
     NGIO_CHANNEL_ID.DIGITAL1,
     NGIO_CHANNEL_ID.DIGITAL2,
   ]);
@@ -1473,6 +1474,14 @@ const runEdges = (
     assert.deepEqual(result.analog, [{ counter, channels: [1], rows: [[reading]] }]);
     assert.deepEqual(result.edges, []);
   });
+
+  // All three analog ports, sharing one blob. The layout follows the measured
+  // two-plate one; three have not been captured.
+  const trio = drive({ 1: 51, 2: 51, 3: 51 });
+  assert.equal(trio.state.phase, 'streaming', trio.state.error ?? '');
+  assert.match(describePhase(trio.state), /Force Plate on CH 3/);
+  const threeWide = step(trio.state, { type: 'report', bytes: hex('20 0e 00 aa 00 00 0e 01 c0 30 1a 33 fe 32') });
+  assert.deepEqual(threeWide.analog, [{ counter: 0, channels: [1, 2, 3], rows: [[12480, 13082, 13054]] }]);
 
   // A plate pulled out mid-stream is noticed, and so is putting it back.
   const polled = step(plate.state, { type: 'poll' });

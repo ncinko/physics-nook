@@ -434,6 +434,12 @@ near(simulatedSignal(BUMP_PERIOD_S + BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9)
   const second = createAnalogDecoder({ 2: 51 }, 0.05);
   assert.equal(second.push({ counter: 0, channels: [2], rows: [[13100]] })[0].channels.ch2, 0);
 
+  // Three plates, as far as CH 3, each keep their own column.
+  const three = createAnalogDecoder({ 1: 51, 2: 51, 3: 51 }, 0.05);
+  const [row] = three.push({ counter: 0, channels: [1, 2, 3], rows: [[13100, 13100, 14100]] });
+  assert.deepEqual(three.channels.map((entry) => entry.id), ['ch1', 'ch2', 'ch3']);
+  assert.ok(Math.abs(row.channels.ch3 - 74.8) < 1e-9);
+
   // An unplugged plate reads nothing while the other carries on.
   const [half] = two.push({ counter: 1, channels: [1, 2], rows: [[13100, 20000]] }, [2]);
   assert.equal(half.channels.ch1, 0);

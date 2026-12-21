@@ -2,12 +2,12 @@
  * A LabQuest as a sensor-lab source, over WebUSB.
  *
  * Motion Detectors and Photogates on DIG 1 and DIG 2, in any mix, or Force
- * Plates on CH 1 and CH 2. The device work is `vernier/sources/ngioUsbTransport.ts`;
+ * Plates on CH 1 to CH 3. The device work is `vernier/sources/ngioUsbTransport.ts`;
  * turning edges into samples is `digitalDecoder.ts`, and analog readings
  * `analogDecoder.ts`. What is left here is wiring and one timer.
  */
 
-import { NGIO_CHANNEL_ID } from '../vernier/ngioPackets.ts';
+import { ANALOG_PORTS } from '../vernier/ngioPackets.ts';
 import { createNgioUsbTransport } from '../vernier/sources/ngioUsbTransport.ts';
 import { createAnalogDecoder, type AnalogDecoder } from './analogDecoder.ts';
 import { createDigitalDecoder, hasPeriodicSensor, type DigitalDecoder } from './digitalDecoder.ts';
@@ -15,9 +15,7 @@ import { createEmitter, type SensorSource, type SensorSourceStatus } from './sou
 import type { SensorChannel, SensorSample } from './types.ts';
 
 const hasAnalog = (activeChannels: readonly number[]): boolean =>
-  activeChannels.some(
-    (channel) => channel === NGIO_CHANNEL_ID.ANALOG1 || channel === NGIO_CHANNEL_ID.ANALOG2,
-  );
+  activeChannels.some((channel) => ANALOG_PORTS.includes(channel));
 
 const ID_POLL_MS = 400;
 

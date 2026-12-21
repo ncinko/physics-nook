@@ -58,6 +58,8 @@ type Mode = 'explore' | 'analyze';
 const gainKey = (id: string) =>
   id === 'ch1' ? FORCE_GAIN_STORAGE_KEY : `${FORCE_GAIN_STORAGE_KEY}-${id}`;
 
+const FORCE_CHANNEL_IDS = ['ch1', 'ch2', 'ch3'];
+
 const loadRuns = (): SensorRun[] => {
   try {
     const parsed: unknown = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '[]');
@@ -158,7 +160,7 @@ export default function SensorLab() {
     try {
       setForceGains(
         Object.fromEntries(
-          ['ch1', 'ch2'].map((id) => [id, readStoredGain(window.localStorage.getItem(gainKey(id)))]),
+          FORCE_CHANNEL_IDS.map((id) => [id, readStoredGain(window.localStorage.getItem(gainKey(id)))]),
         ),
       );
     } catch {
@@ -333,7 +335,7 @@ export default function SensorLab() {
 
   // Force Plates are the only analog sensors.
   const isForcePlate =
-    sourceRef.current?.isReal === true && (channel?.id === 'ch1' || channel?.id === 'ch2');
+    sourceRef.current?.isReal === true && FORCE_CHANNEL_IDS.includes(channel?.id ?? '');
   // Refs, not state, feed the stream; keep them in step with the stored gain.
   gainsRef.current = forceGains;
   const forceGain = forceGains[channel?.id ?? ''] ?? 1;

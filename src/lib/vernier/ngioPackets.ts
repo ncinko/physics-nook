@@ -62,6 +62,13 @@ export const NGIO_CHANNEL_ID = {
   BUILT_IN_TEMP: 7,
 } as const;
 
+/** The analog ports this code reads: CH 1 to CH 3, as on a LabQuest Mini. */
+export const ANALOG_PORTS: readonly number[] = [
+  NGIO_CHANNEL_ID.ANALOG1,
+  NGIO_CHANNEL_ID.ANALOG2,
+  NGIO_CHANNEL_ID.ANALOG3,
+];
+
 export const NGIO_SAMPLING_MODE = {
   PERIODIC_LEVEL_SNAPSHOT: 0,
   APERIODIC_EDGE_DETECT: 1,

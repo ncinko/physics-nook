@@ -21,6 +21,7 @@ import {
 import { boundsOf, clampWindow, withBound, zoomRange } from '../../src/lib/sensors/axis.ts';
 import { nearestPoint, placeLabels } from '../../src/lib/sensors/hover.ts';
 import type { SensorChannel } from '../../src/lib/sensors/types.ts';
+import { SENSOR_LABS, findLab, resolveLab } from '../../src/lib/sensors/labs.ts';
 import {
   createDigitalDecoder,
   digitalChannels,
@@ -360,6 +361,49 @@ near(simulatedSignal(BUMP_PERIOD_S + BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9)
     const decoder = createDigitalDecoder({ [DIG1]: GATE });
     assert.equal(decoder.push({ edge: 1, channel: DIG2, ticks: 10 }), null);
   }
+}
+
+// --- pre-built labs ---------------------------------------------------------
+{
+  const ids = SENSOR_LABS.map((lab) => lab.id);
+  assert.equal(new Set(ids).size, ids.length, 'lab ids are unique');
+  const durations = ['manual', '2', '5', '10', '30'];
+  SENSOR_LABS.forEach((lab) => {
+    assert.ok(lab.steps.length > 0 && lab.setup.length > 0, `${lab.id} has instructions`);
+    assert.ok(lab.needs.includes(lab.recording.graph), `${lab.id} graphs a quantity it needs`);
+    assert.ok(durations.includes(lab.recording.duration), `${lab.id} duration is one the menu offers`);
+    assert.ok(Number.isFinite(lab.recording.trigger.level), `${lab.id} trigger level`);
+    assert.equal(findLab(lab.id), lab);
+  });
+  assert.equal(findLab('no-such-lab'), null);
+
+  const gate = (id: string): SensorChannel => ({ id, name: id, unit: 'blocked = 1', quantity: 'Beam' });
+  const motion: SensorChannel = { id: 'dig1', name: 'Motion', unit: 'm', quantity: 'Position' };
+  const marble = findLab('marble-drop')!;
+
+  // Two gates satisfy the marble drop, which graphs the first and triggers on it.
+  const ready = resolveLab(marble, [gate('dig1'), gate('dig2')]);
+  assert.deepEqual(ready.missing, []);
+  assert.equal(ready.channelId, 'dig1');
+  assert.equal(ready.triggerMode, 'rising');
+  assert.equal(ready.triggerLevel, '0.5');
+  assert.equal(ready.duration, '2');
+
+  // One gate is not enough, and the shortfall says how many.
+  assert.deepEqual(resolveLab(marble, [gate('dig1')]).missing, ['a Beam sensor']);
+  assert.deepEqual(resolveLab(marble, []).missing, ['2 more Beam sensors']);
+
+  // The lab still loads with nothing connected: settings apply, no channel is picked.
+  const none = resolveLab(marble, []);
+  assert.equal(none.channelId, null);
+  assert.equal(none.duration, '2');
+
+  // A mixed set picks the channel of the quantity the lab graphs.
+  const ramp = resolveLab(findLab('cart-ramp')!, [gate('dig2'), motion]);
+  assert.equal(ramp.channelId, 'dig1');
+  assert.equal(ramp.fit, 'quadratic');
+  assert.deepEqual(ramp.missing, []);
+  assert.equal(ramp.triggerMode, 'immediate');
 }
 
 console.log('Sensor lab library tests passed.');

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Cable, Download, Trash2 } from 'lucide-react';
+import { Cable, Trash2, X } from 'lucide-react';
 import {
   AnalysisPlot,
   type PlotPin,
@@ -7,10 +7,12 @@ import {
 } from '../kinematics/videoAnalysis/AnalysisPlot';
 import { downloadBlob, savePlotWithCaption } from '../kinematics/videoAnalysis/exportPlot';
 import { trackColor, trackShape } from '../kinematics/videoAnalysis/trackColors';
-import { Button, Select, Toggle } from '../shared/InlineControls';
+import { Button, Select } from '../shared/InlineControls';
 import Readout from '../shared/Readout';
 import AnalysisStrip from './AnalysisStrip';
 import AxisPopover from './AxisPopover';
+import MenuBar, { type MenuDef } from './MenuBar';
+import './sensorLab.css';
 import { copyText } from '../../utils/clipboard';
 import { boundsOf, clampWindow, type AxisRange } from '../../lib/sensors/axis';
 import {
@@ -22,6 +24,7 @@ import {
 } from '../../lib/sensors/analysis';
 import { serializeSensorRuns, type ExportLayout } from '../../lib/sensors/export';
 import { isProbeSupported, runHardwareProbe } from '../../lib/sensors/hardwareProbe';
+import { SENSOR_LABS, findLab, resolveLab } from '../../lib/sensors/labs';
 import {
   createRecorder,
   nextRunLabel,
@@ -72,6 +75,13 @@ const decimate = <T,>(items: T[]): T[] => {
 const fmt = (value: number | null | undefined, digits = 3) =>
   value === null || value === undefined || !Number.isFinite(value) ? '—' : value.toFixed(digits);
 
+const FIT_CHOICES: { value: FitKind; label: string }[] = [
+  { value: 'none', label: 'No fit' },
+  { value: 'linear', label: 'Linear' },
+  { value: 'quadratic', label: 'Quadratic' },
+  { value: 'proportional', label: 'Proportional' },
+];
+
 const DURATION_OPTIONS = [
   { value: 'manual', label: 'Until I stop' },
   { value: '2', label: '2 s' },
@@ -93,7 +103,8 @@ export default function SensorLab() {
   const latestRef = useRef<Record<string, number>>({});
   const offsetsRef = useRef<Record<string, number>>({});
   const plotRef = useRef<SVGSVGElement | null>(null);
-  const exportMenuRef = useRef<HTMLDetailsElement | null>(null);
+  /** The fit a loaded lab starts its analysis with, read when a run finishes. */
+  const labFitRef = useRef<FitKind>('none');
   /** Stream time at which the current recording began; null when not recording. */
   const recStartRef = useRef<number | null>(null);
 
@@ -118,6 +129,7 @@ export default function SensorLab() {
   const [xRange, setXRange] = useState<AxisRange | null>(null);
   const [yRange, setYRange] = useState<AxisRange | null>(null);
   const [layout, setLayout] = useState<ExportLayout>('wide');
+  const [labId, setLabId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [, setTick] = useState(0);
   const [probing, setProbing] = useState(false);
@@ -188,6 +200,7 @@ export default function SensorLab() {
       setNotice(null);
       setActiveRunId(run.id);
       setFitRange(null);
+      setFitKind(labFitRef.current);
       return [...previous, run].slice(-MAX_RUNS);
     });
   }, []);
@@ -398,21 +411,16 @@ export default function SensorLab() {
 
   // --- export ---------------------------------------------------------------
   const exportRuns = overlay || !activeRun ? runs : [activeRun];
-  const closeExport = () => {
-    if (exportMenuRef.current) exportMenuRef.current.open = false;
-  };
+  const exportScope = overlay || !activeRun ? 'All runs' : activeRun.label;
   const download = () => {
     const text = serializeSensorRuns(exportRuns, { delimiter: ',', layout });
     downloadBlob(new Blob(['﻿' + text], { type: 'text/csv;charset=utf-8' }), 'sensor-lab.csv');
-    closeExport();
   };
   const copy = async () => {
     const ok = await copyText(serializeSensorRuns(exportRuns, { delimiter: '\t', layout }));
     setNotice(ok ? 'Copied. Paste into a spreadsheet.' : 'The browser blocked copying.');
-    closeExport();
   };
   const savePlot = async () => {
-    closeExport();
     if (!plotRef.current) return;
     try {
       await savePlotWithCaption(
@@ -427,6 +435,183 @@ export default function SensorLab() {
       setNotice(error instanceof Error ? error.message : 'Could not save the plot.');
     }
   };
+
+  // --- pre-built labs -------------------------------------------------------
+  const activeLab = labId ? findLab(labId) : null;
+  const labSetup = activeLab ? resolveLab(activeLab, channels) : null;
+
+  const loadLab = (id: string) => {
+    const lab = findLab(id);
+    if (!lab) return;
+    const setup = resolveLab(lab, channels);
+    setLabId(id);
+    labFitRef.current = setup.fit;
+    setDuration(setup.duration);
+    setTriggerMode(setup.triggerMode);
+    setTriggerLevel(setup.triggerLevel);
+    if (setup.channelId) setChannelId(setup.channelId);
+    // A lab starts from the live graph, with nothing carried over from before.
+    if (connected) showLive();
+    setMode('explore');
+    setNotice(null);
+  };
+
+  const closeLab = () => {
+    setLabId(null);
+    labFitRef.current = 'none';
+  };
+
+  useEffect(() => {
+    // Sensors that arrive after a lab was loaded should land on its graph.
+    if (!labId) return;
+    const lab = findLab(labId);
+    const target = lab ? resolveLab(lab, channels).channelId : null;
+    if (target) setChannelId(target);
+    // Only a change in what is connected should re-pick the channel.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [channels]);
+
+  // --- menus ----------------------------------------------------------------
+  const hasZoom = xRange !== null || yRange !== null;
+  const menus: MenuDef[] = [
+    {
+      id: 'labs',
+      label: 'Labs',
+      entries: [
+        { type: 'heading', label: 'Pre-built labs' },
+        ...SENSOR_LABS.map((lab) => ({
+          type: 'item' as const,
+          id: lab.id,
+          label: lab.title,
+          detail: lab.summary,
+          checked: lab.id === labId,
+          disabled: recording,
+          onSelect: () => loadLab(lab.id),
+        })),
+        { type: 'separator' },
+        {
+          type: 'item',
+          id: 'free-play',
+          label: 'Free play',
+          detail: recording ? 'Finish recording first.' : 'Close the lab and keep the settings.',
+          disabled: labId === null || recording,
+          onSelect: closeLab,
+        },
+      ],
+    },
+    {
+      id: 'analyze',
+      label: 'Analyze',
+      entries: [
+        { type: 'heading', label: 'Graph mode' },
+        {
+          type: 'item',
+          id: 'mode-explore',
+          label: 'Explore',
+          detail: 'Hover to read values, click to pin points.',
+          checked: !analyzing,
+          onSelect: () => setMode('explore'),
+        },
+        {
+          type: 'item',
+          id: 'mode-analyze',
+          label: 'Analyze',
+          detail: canAnalyze ? 'Statistics, area and fits over a window.' : 'Select a single run first.',
+          checked: analyzing,
+          disabled: !canAnalyze,
+          onSelect: enterAnalyze,
+        },
+        { type: 'separator' },
+        { type: 'heading', label: 'Curve fit' },
+        ...FIT_CHOICES.map((choice) => ({
+          type: 'item' as const,
+          id: `fit-${choice.value}`,
+          label: choice.label,
+          checked: fitKind === choice.value,
+          disabled: !canAnalyze,
+          onSelect: () => {
+            setFitKind(choice.value);
+            if (choice.value !== 'none' && !analyzing) enterAnalyze();
+          },
+        })),
+        { type: 'separator' },
+        { type: 'heading', label: 'View' },
+        {
+          type: 'item',
+          id: 'overlay',
+          label: 'Overlay all runs',
+          checked: overlay,
+          kind: 'checkbox' as const,
+          disabled: runs.length === 0,
+          onSelect: () => setOverlay((value) => !value),
+        },
+        {
+          type: 'item',
+          id: 'clear-pins',
+          label: pins.length > 0 ? `Clear pins (${pins.length})` : 'Clear pins',
+          disabled: pins.length === 0,
+          onSelect: () => setPins([]),
+        },
+        {
+          type: 'item',
+          id: 'reset-zoom',
+          label: 'Reset axes to auto',
+          disabled: !hasZoom,
+          onSelect: () => {
+            setXRange(null);
+            setYRange(null);
+          },
+        },
+      ],
+    },
+    {
+      id: 'export',
+      label: 'Export',
+      entries: [
+        { type: 'heading', label: `Data — ${exportScope}` },
+        {
+          type: 'item',
+          id: 'csv',
+          label: 'Download CSV',
+          disabled: exportRuns.length === 0,
+          onSelect: download,
+        },
+        {
+          type: 'item',
+          id: 'copy',
+          label: 'Copy for spreadsheet',
+          disabled: exportRuns.length === 0,
+          onSelect: () => void copy(),
+        },
+        { type: 'separator' },
+        { type: 'heading', label: 'Graph' },
+        {
+          type: 'item',
+          id: 'png',
+          label: 'Save plot image',
+          detail: plotPoints.length === 0 ? 'Nothing is plotted yet.' : undefined,
+          disabled: plotPoints.length === 0,
+          onSelect: () => void savePlot(),
+        },
+        { type: 'separator' },
+        { type: 'heading', label: 'Spreadsheet layout' },
+        {
+          type: 'item',
+          id: 'layout-wide',
+          label: 'Columns per run',
+          checked: layout === 'wide',
+          onSelect: () => setLayout('wide'),
+        },
+        {
+          type: 'item',
+          id: 'layout-long',
+          label: 'One row per sample',
+          checked: layout === 'long',
+          onSelect: () => setLayout('long'),
+        },
+      ],
+    },
+  ];
 
   const supportsUsb = typeof navigator !== 'undefined' && 'usb' in navigator;
   const probe = async () => {
@@ -444,12 +629,14 @@ export default function SensorLab() {
   const latest = channel ? latestRef.current[channel.id] : undefined;
 
   return (
-    <div className="not-prose flex flex-col gap-3 p-3 text-[var(--text-primary)] sm:p-4">
+    <div className="sensor-lab-root not-prose flex flex-col gap-3 p-3 text-[var(--text-primary)] sm:p-4">
       <section
         aria-label="Connection"
-        className="rounded-lg border border-[var(--grid-line)] bg-[var(--surface-elevated)] px-3 py-2"
+        className="sensor-lab-topbar rounded-lg border border-[var(--grid-line)] bg-[var(--surface-elevated)] px-3 py-2"
       >
         <div className="flex flex-wrap items-center gap-3">
+          <MenuBar label="Sensor Lab menus" menus={menus} className="-ml-1" />
+          <span aria-hidden="true" className="hidden h-5 w-px bg-[var(--grid-line)] sm:inline-block" />
           {connected || linking ? (
             <Button variant="secondary" onClick={() => void disconnect()}>
               {linking ? 'Cancel' : 'Disconnect'}
@@ -520,8 +707,58 @@ export default function SensorLab() {
         ) : null}
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="sensor-lab-grid grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="flex min-w-0 flex-col gap-2">
+          {activeLab && labSetup ? (
+            <details
+              open
+              aria-label={`Lab: ${activeLab.title}`}
+              className="rounded-[var(--radius-control)] border border-[var(--grid-line)] bg-[var(--surface-elevated)] px-3 py-2"
+            >
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2">
+                <span className="type-title">
+                  <span className="type-label mr-2 text-[var(--accent-blue)]">Lab</span>
+                  {activeLab.title}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Close lab"
+                  title="Close lab"
+                  className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    closeLab();
+                  }}
+                >
+                  <X aria-hidden="true" className="h-4 w-4" />
+                </button>
+              </summary>
+              {labSetup.missing.length > 0 ? (
+                <p role="status" className="type-supporting mb-0 mt-2">
+                  Needs {labSetup.missing.join(' and ')}. Connect {labSetup.missing.length > 1 ? 'them' : 'it'} to
+                  graph this lab.
+                </p>
+              ) : null}
+              <div className="mt-2 grid gap-x-6 gap-y-2 sm:grid-cols-2">
+                <div>
+                  <p className="type-label m-0">Set up</p>
+                  <ul className="m-0 mt-1 list-disc pl-5 text-sm">
+                    {activeLab.setup.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div>
+                  <p className="type-label m-0">Do</p>
+                  <ol className="m-0 mt-1 list-decimal pl-5 text-sm">
+                    {activeLab.steps.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ol>
+                </div>
+              </div>
+            </details>
+          ) : null}
           {connected || runs.length > 0 ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -554,7 +791,7 @@ export default function SensorLab() {
                   </div>
                 </div>
               </div>
-              <div className="relative [&_svg]:mx-auto [&_svg]:max-h-[60vh]">
+              <div className="sensor-lab-plot relative [&_svg]:mx-auto [&_svg]:max-h-[60vh]">
                 <AnalysisPlot
                   series={series}
                   xLabel={xLabel}
@@ -734,36 +971,8 @@ export default function SensorLab() {
                   </li>
                 ))}
               </ul>
-              {runs.length > 0 ? (
-                <div className="flex flex-wrap items-center gap-3">
-                  <Toggle label="Overlay all runs" checked={overlay} onChange={setOverlay} />
-                  <details ref={exportMenuRef} className="relative">
-                    <summary className="btn btn-secondary cursor-pointer list-none">
-                      <Download aria-hidden="true" className="mr-1.5 inline h-4 w-4 align-text-bottom" />
-                      Export
-                    </summary>
-                    <div className="absolute right-0 z-10 mt-1 flex w-56 flex-col gap-2 rounded-[var(--radius-control)] border border-[var(--grid-line)] bg-[var(--surface-elevated)] p-3 shadow-md">
-                      <Select
-                        ariaLabel="Export layout"
-                        value={layout}
-                        onChange={(value) => setLayout(value as ExportLayout)}
-                        options={[
-                          { value: 'wide', label: 'Columns per run' },
-                          { value: 'long', label: 'One row per sample' },
-                        ]}
-                      />
-                      <Button variant="secondary" onClick={download}>
-                        Download CSV
-                      </Button>
-                      <Button variant="secondary" onClick={() => void copy()}>
-                        Copy for spreadsheet
-                      </Button>
-                      <Button variant="secondary" onClick={() => void savePlot()}>
-                        Save plot image
-                      </Button>
-                    </div>
-                  </details>
-                </div>
+              {overlay ? (
+                <p className="type-supporting m-0">Showing all runs. Turn off Overlay in the Analyze menu to pick one.</p>
               ) : null}
             </section>
           ) : null}

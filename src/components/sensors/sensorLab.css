@@ -1,0 +1,32 @@
+/*
+ * Fullscreen layout for the Sensor Lab.
+ *
+ * Embedded, the lab is as tall as its content and the page scrolls. Fullscreen
+ * has a fixed height instead, and SimulationBlock hides its header and clips
+ * the content, so the lab fills that height itself, scrolls inside it if it
+ * must, and lets the graph use the room the header gave back.
+ *
+ * Companion stylesheet for SensorLab.tsx, in the same spirit as
+ * videoAnalysisLab.css: layout that depends on an ancestor outside the island.
+ */
+
+.simulation-shell:fullscreen .sensor-lab-root,
+.simulation-shell.is-fallback-fullscreen .sensor-lab-root {
+  height: 100%;
+  overflow-y: auto;
+}
+
+/* The fullscreen toggle is pulled into the top-right corner, over the first
+   row of controls, so that row leaves it room. */
+.simulation-shell:fullscreen .sensor-lab-topbar,
+.simulation-shell.is-fallback-fullscreen .sensor-lab-topbar {
+  padding-right: 7.5rem;
+}
+
+/* The embedded graph is capped at 60% of the viewport height so the page below
+   it stays reachable. With nothing below it, it can take what the menus, mode
+   row and readouts leave. */
+.simulation-shell:fullscreen .sensor-lab-plot svg,
+.simulation-shell.is-fallback-fullscreen .sensor-lab-plot svg {
+  max-height: calc(100vh - 14rem);
+}

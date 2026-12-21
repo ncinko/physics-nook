@@ -12,6 +12,7 @@ import {
 import { parseSensorRecord } from '../../src/lib/vernier/sensorRecord.ts';
 import { FORCE_PLATE_RECORD, MAGNET_RECORD } from '../vernier/sensor-records.ts';
 import { convertValue } from '../../src/lib/sensors/units.ts';
+import { createMixedMerger } from '../../src/lib/sensors/mixedMerger.ts';
 import { createAnalogDecoder } from '../../src/lib/sensors/analogDecoder.ts';
 import { calibrateForce, readStoredGain } from '../../src/lib/sensors/forceCalibration.ts';
 import { createRecorder, nextRunLabel, tareOffset } from '../../src/lib/sensors/recording.ts';
@@ -409,6 +410,21 @@ near(simulatedSignal(BUMP_PERIOD_S + BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9)
   assert.equal(ramp.fit, 'quadratic');
   assert.deepEqual(ramp.missing, []);
   assert.equal(ramp.triggerMode, 'immediate');
+}
+
+// --- analog and digital together ----------------------------------------------
+{
+  const merger = createMixedMerger([{ id: 'dig1', name: 'Motion', unit: 'm', quantity: 'Position' }]);
+  assert.equal(merger.pushAnalog({ t: 0, channels: { ch1: 5 } }), null);
+  merger.pushDigital({ t: 0, channels: { dig1: 2.26 } });
+  // A period's row carries the distance measured in that same period.
+  assert.deepEqual(merger.pushAnalog({ t: 0.05, channels: { ch1: 6 } }), {
+    t: 0,
+    channels: { ch1: 5, dig1: 2.26 },
+  });
+  const quiet = createMixedMerger([{ id: 'dig1', name: 'Gate', unit: '', quantity: 'Beam' }]);
+  quiet.pushAnalog({ t: 0, channels: {} });
+  assert.ok(Number.isNaN(quiet.pushAnalog({ t: 1, channels: {} })!.channels.dig1), 'nothing yet');
 }
 
 // --- analog sensors -----------------------------------------------------------

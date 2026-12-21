@@ -1504,11 +1504,21 @@ const runEdges = (
   const refused = step(busy.state, { type: 'report', bytes: replyTo(busy.writes[0], [0x30]) });
   assert.equal(refused.state.changed, false, 'a busy reply is not an empty port');
 
-  // A digital sensor alongside an analog one is left alone, and said so.
-  const mixed = drive({ [NGIO_CHANNEL_ID.ANALOG1]: 45, [NGIO_CHANNEL_ID.DIGITAL1]: 2 });
+  // Analog and digital sensors stream together, in separate packets. These two
+  // are as captured with a Force Plate and a Motion Detector.
+  const mixed = drive({ [NGIO_CHANNEL_ID.ANALOG1]: 51, [NGIO_CHANNEL_ID.DIGITAL1]: 2 });
   assert.equal(mixed.state.phase, 'streaming', mixed.state.error ?? '');
-  assert.deepEqual(mixed.state.activeChannels, [NGIO_CHANNEL_ID.ANALOG1]);
-  assert.match(describePhase(mixed.state), /Magnetic Field on CH 1\. Digital ports are ignored/);
+  assert.deepEqual(mixed.state.activeChannels, [NGIO_CHANNEL_ID.ANALOG1, NGIO_CHANNEL_ID.DIGITAL1]);
+  assert.match(describePhase(mixed.state), /Force Plate on CH 1, Motion Detector on DIG 1/);
+  const force = step(mixed.state, { type: 'report', bytes: hex('20 0a 00 0e 00 00 02 01 b1 30') });
+  assert.deepEqual(force.analog, [{ counter: 0, channels: [1], rows: [[12465]] }]);
+  assert.equal(force.edges.length, 0);
+  const sonar = step(force.state, {
+    type: 'report',
+    bytes: hex('20 14 00 74 01 00 00 02 00 05 cd c9 54 00 01 05 28 cb 55 00'),
+  });
+  assert.equal(sonar.analog.length, 0);
+  assert.deepEqual(sonar.edges.map((edge) => [edge.channel, edge.edge]), [[5, 0], [5, 1]]);
 
   // Two plates share each blob; this one is as captured.
   const pair = drive({ [NGIO_CHANNEL_ID.ANALOG1]: 51, [NGIO_CHANNEL_ID.ANALOG2]: 51 });

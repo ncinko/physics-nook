@@ -9,6 +9,7 @@ import { ANALOG_PORTS } from '../vernier/ngioPackets.ts';
 import { createNgioUsbTransport } from '../vernier/sources/ngioUsbTransport.ts';
 import { createAnalogDecoder, type AnalogDecoder } from './analogDecoder.ts';
 import { createDigitalDecoder, hasPeriodicSensor, type DigitalDecoder } from './digitalDecoder.ts';
+import { createMixedMerger, type MixedMerger } from './mixedMerger.ts';
 import { createEmitter, type SensorSource, type SensorSourceStatus } from './source.ts';
 import type { SensorChannel, SensorSample } from './types.ts';
 
@@ -24,6 +25,7 @@ export const createWebUsbSensorSource = (): SensorSource => {
   let channels: SensorChannel[] = [];
   let decoder: DigitalDecoder | null = null;
   let analogDecoder: AnalogDecoder | null = null;
+  let merger: MixedMerger | null = null;
   let heartbeat: ReturnType<typeof setInterval> | null = null;
   let periodSeconds = 0.05;
   /** True from noticing a swapped sensor until the new session streams. */
@@ -58,21 +60,18 @@ export const createWebUsbSensorSource = (): SensorSource => {
       stopHeartbeat();
       stopIdPoll();
       idPoll = setInterval(() => transport.poll(), ID_POLL_MS);
-      if (hasAnalog(session.activeChannels)) {
-        decoder = null;
-        analogDecoder = createAnalogDecoder(
-          session.channelSensorIds,
-          session.channelRecords,
-          periodSeconds,
-        );
-        channels = analogDecoder.channels;
-        channelEvents.emit(channels);
-        return;
-      }
-      analogDecoder = null;
-      decoder = createDigitalDecoder(session.channelSensorIds);
-      channels = decoder.channels;
+      const analog = hasAnalog(session.activeChannels);
+      const digital = session.activeChannels.some((channel) => !ANALOG_PORTS.includes(channel));
+      analogDecoder = analog
+        ? createAnalogDecoder(session.channelSensorIds, session.channelRecords, periodSeconds)
+        : null;
+      decoder = digital ? createDigitalDecoder(session.channelSensorIds) : null;
+      merger = analog && decoder ? createMixedMerger(decoder.channels) : null;
+      channels = [...(analogDecoder?.channels ?? []), ...(decoder?.channels ?? [])];
       channelEvents.emit(channels);
+
+      // Analog readings keep the time; only a purely digital session needs more.
+      if (analog || !decoder) return;
 
       wallOrigin = null;
       if (!hasPeriodicSensor(session.channelSensorIds)) {
@@ -97,13 +96,18 @@ export const createWebUsbSensorSource = (): SensorSource => {
         return;
       }
       result.analog.forEach((blob) => {
-        analogDecoder?.push(blob).forEach((sample) => samples.emit(sample));
+        analogDecoder?.push(blob).forEach((sample) => {
+          const row = merger ? merger.pushAnalog(sample) : sample;
+          if (row) samples.emit(row);
+        });
       });
       if (!decoder) return;
       if (wallOrigin === null && result.edges.length > 0) wallOrigin = performance.now();
       result.edges.forEach((edge) => {
         const sample = decoder?.push(edge);
-        if (sample) samples.emit(sample);
+        if (!sample) return;
+        if (merger) merger.pushDigital(sample);
+        else samples.emit(sample);
       });
     },
   });
@@ -144,6 +148,7 @@ export const createWebUsbSensorSource = (): SensorSource => {
       await transport.disconnect();
       decoder = null;
       analogDecoder = null;
+      merger = null;
       channels = [];
       samples.clear();
       channelEvents.clear();

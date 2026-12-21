@@ -1,10 +1,8 @@
 /**
  * A LabQuest as a sensor-lab source, over WebUSB.
  *
- * Motion Detectors and Photogates on DIG 1 and DIG 2, in any mix, or Force
- * Plates on CH 1 to CH 3. The device work is `vernier/sources/ngioUsbTransport.ts`;
- * turning edges into samples is `digitalDecoder.ts`, and analog readings
- * `analogDecoder.ts`. What is left here is wiring and one timer.
+ * Sensors may be swapped while it runs: the ports are polled, and a change
+ * restarts the session, which announces the new channels.
  */
 
 import { ANALOG_PORTS } from '../vernier/ngioPackets.ts';
@@ -17,7 +15,8 @@ import type { SensorChannel, SensorSample } from './types.ts';
 const hasAnalog = (activeChannels: readonly number[]): boolean =>
   activeChannels.some((channel) => ANALOG_PORTS.includes(channel));
 
-const ID_POLL_MS = 400;
+const ID_POLL_MS = 200;
+const RESTART_SETTLE_MS = 500;
 
 export const createWebUsbSensorSource = (): SensorSource => {
   const samples = createEmitter<SensorSample>();
@@ -27,7 +26,10 @@ export const createWebUsbSensorSource = (): SensorSource => {
   let analogDecoder: AnalogDecoder | null = null;
   let heartbeat: ReturnType<typeof setInterval> | null = null;
   let periodSeconds = 0.05;
-  /** Checks, one channel per tick, that analog sensors are still plugged in. */
+  /** True from noticing a swapped sensor until the new session streams. */
+  let restarting = false;
+  let closed = false;
+  /** Asks, one port per tick, what is plugged in. */
   let idPoll: ReturnType<typeof setInterval> | null = null;
   /** Host time of the first device edge, i.e. device time zero. */
   let wallOrigin: number | null = null;
@@ -52,14 +54,19 @@ export const createWebUsbSensorSource = (): SensorSource => {
 
     // A (re)start re-zeroes the device clock, so a new decoder starts a new timeline.
     onStreamStart: (session) => {
+      restarting = false;
       stopHeartbeat();
       stopIdPoll();
+      idPoll = setInterval(() => transport.poll(), ID_POLL_MS);
       if (hasAnalog(session.activeChannels)) {
         decoder = null;
-        analogDecoder = createAnalogDecoder(session.channelSensorIds, periodSeconds);
+        analogDecoder = createAnalogDecoder(
+          session.channelSensorIds,
+          session.channelRecords,
+          periodSeconds,
+        );
         channels = analogDecoder.channels;
         channelEvents.emit(channels);
-        idPoll = setInterval(() => transport.poll(), ID_POLL_MS);
         return;
       }
       analogDecoder = null;
@@ -85,8 +92,12 @@ export const createWebUsbSensorSource = (): SensorSource => {
     },
 
     onStreaming: (result, session) => {
+      if (session.changed) {
+        void restart();
+        return;
+      }
       result.analog.forEach((blob) => {
-        analogDecoder?.push(blob, session.unplugged).forEach((sample) => samples.emit(sample));
+        analogDecoder?.push(blob).forEach((sample) => samples.emit(sample));
       });
       if (!decoder) return;
       if (wallOrigin === null && result.edges.length > 0) wallOrigin = performance.now();
@@ -96,6 +107,17 @@ export const createWebUsbSensorSource = (): SensorSource => {
       });
     },
   });
+
+  const restart = async () => {
+    if (restarting) return;
+    restarting = true;
+    stopHeartbeat();
+    stopIdPoll();
+    await transport.stop();
+    // Let the stop settle, and a plug seat, before asking again.
+    await new Promise((resolve) => setTimeout(resolve, RESTART_SETTLE_MS));
+    if (!closed) await transport.start({ periodSeconds });
+  };
 
   return {
     id: 'webusb',
@@ -116,6 +138,7 @@ export const createWebUsbSensorSource = (): SensorSource => {
     },
 
     disconnect: async () => {
+      closed = true;
       stopHeartbeat();
       stopIdPoll();
       await transport.disconnect();
@@ -129,6 +152,11 @@ export const createWebUsbSensorSource = (): SensorSource => {
     subscribe: samples.subscribe,
     subscribeChannels: channelEvents.subscribe,
     onStatus: (listener: (status: SensorSourceStatus) => void) =>
-      transport.onStatus((status) => listener({ kind: status.kind, message: status.message })),
+      transport.onStatus((status) => {
+        // A restart for a swapped sensor is not a new connection to the page.
+        if (status.kind === 'error') restarting = false;
+        if (restarting && status.kind !== 'streaming') return;
+        listener({ kind: status.kind, message: status.message });
+      }),
   };
 };

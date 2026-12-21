@@ -9,6 +9,9 @@ import {
   seriesStats,
   smooth,
 } from '../../src/lib/sensors/analysis.ts';
+import { parseSensorRecord } from '../../src/lib/vernier/sensorRecord.ts';
+import { FORCE_PLATE_RECORD, MAGNET_RECORD } from '../vernier/sensor-records.ts';
+import { convertValue } from '../../src/lib/sensors/units.ts';
 import { createAnalogDecoder } from '../../src/lib/sensors/analogDecoder.ts';
 import { calibrateForce, readStoredGain } from '../../src/lib/sensors/forceCalibration.ts';
 import { createRecorder, nextRunLabel, tareOffset } from '../../src/lib/sensors/recording.ts';
@@ -408,11 +411,13 @@ near(simulatedSignal(BUMP_PERIOD_S + BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9)
   assert.equal(ramp.triggerMode, 'immediate');
 }
 
-// --- force plate --------------------------------------------------------------
+// --- analog sensors -----------------------------------------------------------
 {
-  const decoder = createAnalogDecoder({ 1: 51 }, 0.25);
+  const record = parseSensorRecord(FORCE_PLATE_RECORD)!;
+  const magnet = parseSensorRecord(MAGNET_RECORD)!;
+  const decoder = createAnalogDecoder({ 1: 51 }, { 1: record }, 0.25);
   assert.deepEqual(decoder.channels, [
-    { id: 'ch1', name: 'Force Plate (CH 1)', unit: 'N', quantity: 'Force' },
+    { id: 'ch1', name: 'Force Plate (CH 1)', unit: 'N', quantity: 'Force', scales: record.scales },
   ]);
 
   // Captured means: about 13118 empty, 22637 with a person of about 160 lb.
@@ -420,30 +425,32 @@ near(simulatedSignal(BUMP_PERIOD_S + BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9)
   const [loaded] = decoder.push({ counter: 255, channels: [1], rows: [[22637]] });
   assert.equal(empty.t, 0);
   assert.equal(loaded.t, 0.25);
-  assert.ok(Math.abs(loaded.channels.ch1 - empty.channels.ch1 - 712) < 3);
+  assert.ok(Math.abs(loaded.channels.ch1 - empty.channels.ch1 - 726) < 2);
 
   // The counter wraps, and a lost blob still takes its time.
   assert.equal(decoder.push({ counter: 0, channels: [1], rows: [[13100]] })[0].t, 0.5);
   assert.equal(decoder.push({ counter: 2, channels: [1], rows: [[13100]] })[0].t, 1);
 
-  // Two plates give two channels from one row; a CH 2 plate alone works too.
-  const two = createAnalogDecoder({ 1: 51, 2: 51 }, 0.05);
-  const [sample] = two.push({ counter: 0, channels: [1, 2], rows: [[13100, 14100]] });
-  assert.equal(sample.channels.ch1, 0);
-  assert.ok(Math.abs(sample.channels.ch2 - 74.8) < 1e-9);
-  const second = createAnalogDecoder({ 2: 51 }, 0.05);
-  assert.equal(second.push({ counter: 0, channels: [2], rows: [[13100]] })[0].channels.ch2, 0);
+  // Different sensors side by side, each by its own record, CH 3 included.
+  const mixed = createAnalogDecoder({ 1: 51, 3: 45 }, { 1: record, 3: magnet }, 0.05);
+  assert.deepEqual(
+    mixed.channels.map((entry) => [entry.id, entry.unit, entry.quantity]),
+    [['ch1', 'N', 'Force'], ['ch3', 'mT', 'Magnetic field']],
+  );
+  const [row] = mixed.push({ counter: 0, channels: [1, 3], rows: [[13107, 32290]] });
+  assert.ok(Math.abs(row.channels.ch1) < 0.1);
+  assert.ok(Math.abs(row.channels.ch3 - 0.066) < 0.005);
 
-  // Three plates, as far as CH 3, each keep their own column.
-  const three = createAnalogDecoder({ 1: 51, 2: 51, 3: 51 }, 0.05);
-  const [row] = three.push({ counter: 0, channels: [1, 2, 3], rows: [[13100, 13100, 14100]] });
-  assert.deepEqual(three.channels.map((entry) => entry.id), ['ch1', 'ch2', 'ch3']);
-  assert.ok(Math.abs(row.channels.ch3 - 74.8) < 1e-9);
+  // With no readable record, a Force Plate uses the measured defaults and any
+  // other sensor shows volts.
+  const bare = createAnalogDecoder({ 1: 51, 2: 9 }, {}, 0.05);
+  assert.deepEqual(bare.channels.map((entry) => entry.unit), ['N', 'V']);
+  assert.ok(Math.abs(bare.push({ counter: 0, channels: [1, 2], rows: [[13100, 32768]] })[0].channels.ch2 - 2.5) < 1e-9);
 
-  // An unplugged plate reads nothing while the other carries on.
-  const [half] = two.push({ counter: 1, channels: [1, 2], rows: [[13100, 20000]] }, [2]);
-  assert.equal(half.channels.ch1, 0);
-  assert.ok(Number.isNaN(half.channels.ch2));
+  // Switching units goes back through the voltage.
+  const [newtons, pounds] = record.scales;
+  assert.ok(Math.abs(convertValue(1000, newtons, pounds) - 224.81) < 0.01);
+  assert.ok(Math.abs(convertValue(convertValue(712, newtons, pounds), pounds, newtons) - 712) < 1e-3);
 
   // Calibration composes with the gain in force and refuses bad input.
   const first = calibrateForce(650, 70);

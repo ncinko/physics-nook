@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { parseSensorRecord, NGIO_VOLTS_PER_COUNT } from '../../src/lib/vernier/sensorRecord.ts';
+import { FORCE_PLATE_RECORD, FORCE_PLATE_REPLY, MAGNET_RECORD } from './sensor-records.ts';
 import {
   ALL_CHANNELS,
   NGIO_CHANNEL_ID,
@@ -1393,7 +1395,9 @@ const runEdges = (
       const payload =
         written[4] === NGIO_CMD_ID.GET_SENSOR_ID
           ? [ids[written[5]] ?? 0, 0, 0, 0, 1, 0, 0, 0]
-          : [NGIO_STATUS.SUCCESS];
+          : written[4] === NGIO_CMD_ID.READ_NV_MEM
+            ? Array.from(ids[written[5]] === 45 ? MAGNET_RECORD : FORCE_PLATE_RECORD)
+            : [NGIO_STATUS.SUCCESS];
       const result = step(state, { type: 'report', bytes: replyTo(written, payload) });
       state = result.state;
       writes = result.writes;
@@ -1446,15 +1450,13 @@ const runEdges = (
   assert.equal(alone.state.phase, 'streaming', alone.state.error ?? '');
   assert.deepEqual(alone.state.activeChannels, [NGIO_CHANNEL_ID.DIGITAL2]);
 
-  // Nothing plugged in says so; a sensor the lab cannot read names its port and
-  // points at the probe.
-  const empty = drive({});
-  assert.equal(empty.state.phase, 'failed');
-  assert.match(empty.state.error ?? '', /No readable sensor found/);
-  const wrong = drive({ [NGIO_CHANNEL_ID.DIGITAL1]: 77 });
-  assert.equal(wrong.state.phase, 'failed');
-  assert.match(wrong.state.error ?? '', /DIG 1 has an unrecognised sensor \(ID 77\)/);
-  assert.match(wrong.state.error ?? '', /probe/i);
+  // Nothing plugged in, or only something unreadable on a digital port, is an
+  // idle session that waits for a sensor.
+  for (const idle of [drive({}), drive({ [NGIO_CHANNEL_ID.DIGITAL1]: 77 })]) {
+    assert.equal(idle.state.phase, 'streaming', idle.state.error ?? '');
+    assert.deepEqual(idle.state.activeChannels, []);
+    assert.match(describePhase(idle.state), /Plug in a sensor/);
+  }
 
   // A Force Plate alone is configured for level snapshots on its analog port.
   const plate = drive({ [NGIO_CHANNEL_ID.ANALOG1]: 51 });
@@ -1483,23 +1485,30 @@ const runEdges = (
   const threeWide = step(trio.state, { type: 'report', bytes: hex('20 0e 00 aa 00 00 0e 01 c0 30 1a 33 fe 32') });
   assert.deepEqual(threeWide.analog, [{ counter: 0, channels: [1, 2, 3], rows: [[12480, 13082, 13054]] }]);
 
-  // A plate pulled out mid-stream is noticed, and so is putting it back.
-  const polled = step(plate.state, { type: 'poll' });
-  const request = polled.writes[0];
-  assert.deepEqual([request[4], request[5]], [NGIO_CMD_ID.GET_SENSOR_ID, NGIO_CHANNEL_ID.ANALOG1]);
-  const busy = step(polled.state, { type: 'report', bytes: replyTo(request, [0x30]) });
-  assert.deepEqual(busy.state.unplugged, [], 'a busy reply is not an empty port');
-  const gone = step(polled.state, { type: 'report', bytes: replyTo(request, [0, 0, 0, 0, 0, 0, 0, 0]) });
-  assert.deepEqual(gone.state.unplugged, [NGIO_CHANNEL_ID.ANALOG1]);
-  assert.equal(gone.state.phase, 'streaming');
-  const again = step(gone.state, { type: 'poll' });
-  const back = step(again.state, { type: 'report', bytes: replyTo(again.writes[0], [51, 0, 0, 0, 1, 0, 0, 0]) });
-  assert.deepEqual(back.state.unplugged, []);
+  // Its memory record was read on the way.
+  assert.equal(plate.state.channelRecords[NGIO_CHANNEL_ID.ANALOG1]?.sensorNumber, 51);
 
-  // A plate alongside a digital sensor is refused.
-  const mixed = drive({ [NGIO_CHANNEL_ID.ANALOG1]: 51, [NGIO_CHANNEL_ID.DIGITAL1]: 2 });
-  assert.equal(mixed.state.phase, 'failed');
-  assert.match(mixed.state.error ?? '', /not both at once/);
+  // Every port is asked in turn while streaming; a different answer is a change.
+  const replyWith = (state: SessionState, id: number) => {
+    const polled = step(state, { type: 'poll' });
+    const request = polled.writes[0];
+    assert.equal(request[4], NGIO_CMD_ID.GET_SENSOR_ID);
+    return step(polled.state, { type: 'report', bytes: replyTo(request, [id, 0, 0, 0, 2, 0, 0, 0]) }).state;
+  };
+  assert.equal(replyWith(plate.state, 51).changed, false, 'still there');
+  assert.equal(replyWith(plate.state, 45).changed, true, 'swapped');
+  assert.equal(replyWith(plate.state, 0).changed, true, 'unplugged');
+  const nextPort = replyWith(replyWith(plate.state, 51), 2);
+  assert.equal(nextPort.changed, true, 'something new on the next port');
+  const busy = step(step(plate.state, { type: 'poll' }).state, { type: 'poll' });
+  const refused = step(busy.state, { type: 'report', bytes: replyTo(busy.writes[0], [0x30]) });
+  assert.equal(refused.state.changed, false, 'a busy reply is not an empty port');
+
+  // A digital sensor alongside an analog one is left alone, and said so.
+  const mixed = drive({ [NGIO_CHANNEL_ID.ANALOG1]: 45, [NGIO_CHANNEL_ID.DIGITAL1]: 2 });
+  assert.equal(mixed.state.phase, 'streaming', mixed.state.error ?? '');
+  assert.deepEqual(mixed.state.activeChannels, [NGIO_CHANNEL_ID.ANALOG1]);
+  assert.match(describePhase(mixed.state), /Magnetic Field on CH 1\. Digital ports are ignored/);
 
   // Two plates share each blob; this one is as captured.
   const pair = drive({ [NGIO_CHANNEL_ID.ANALOG1]: 51, [NGIO_CHANNEL_ID.ANALOG2]: 51 });
@@ -1507,10 +1516,49 @@ const runEdges = (
   const both = step(pair.state, { type: 'report', bytes: hex('20 0c c1 31 00 00 06 01 c0 30 1a 33') });
   assert.deepEqual(both.analog, [{ counter: 193, channels: [1, 2], rows: [[12480, 13082]] }]);
 
-  // An unreadable analog sensor does not block the digital ports.
-  const ignored = drive({ [NGIO_CHANNEL_ID.ANALOG1]: 77, [NGIO_CHANNEL_ID.DIGITAL1]: 2 });
-  assert.equal(ignored.state.phase, 'streaming', ignored.state.error ?? '');
-  assert.deepEqual(ignored.state.activeChannels, [NGIO_CHANNEL_ID.DIGITAL1]);
+  // A memory reply arrives in two transfers, each behind an 8-byte header.
+  let reading = startSession({ profile: 'lab' });
+  while (reading.state.phase !== 'read-memory') {
+    const written = reading.writes[0];
+    const id = written[5] === NGIO_CHANNEL_ID.ANALOG1 ? 51 : 0;
+    reading = step(reading.state, {
+      type: 'report',
+      bytes: replyTo(written, written[4] === NGIO_CMD_ID.GET_SENSOR_ID ? [id, 0, 0, 0, 1, 0, 0, 0] : [0]),
+    });
+  }
+  const whole = Uint8Array.from(FORCE_PLATE_REPLY);
+  whole[5] = reading.writes[0][2];
+  whole[3] = whole.reduce((sum, byte, index) => (index === 3 ? sum : sum + byte), 0) % 256;
+  const header = hex('3f 00 00 00 07 48 08 47');
+  let split = step(reading.state, { type: 'report', bytes: header });
+  split = step(split.state, { type: 'report', bytes: whole.subarray(0, 63) });
+  assert.equal(split.state.phase, 'read-memory');
+  split = step(split.state, { type: 'report', bytes: header });
+  split = step(split.state, { type: 'report', bytes: whole.subarray(63) });
+  assert.equal(split.state.phase, 'analog-input', split.state.error ?? '');
+  assert.equal(split.writes[0][4], NGIO_CMD_ID.SET_ANALOG_INPUT);
+  assert.deepEqual(Array.from(split.writes[0].subarray(5)), [NGIO_CHANNEL_ID.ANALOG1, 0]);
+  assert.equal(split.state.channelRecords[NGIO_CHANNEL_ID.ANALOG1]?.longName, 'FORCE PLATE 3500');
+}
+
+// --- sensor memory records ---------------------------------------------------
+{
+  const plate = parseSensorRecord(FORCE_PLATE_RECORD)!;
+  assert.equal(plate.longName, 'FORCE PLATE 3500');
+  assert.deepEqual(plate.scales.map((scale) => scale.unit), ['N', 'lb']);
+  assert.equal(plate.scales[0].a, -1000);
+  assert.equal(plate.scales[0].b, 1000);
+  // An empty plate as captured reads close to zero by its own calibration.
+  assert.ok(Math.abs(-1000 + 1000 * 13100 * NGIO_VOLTS_PER_COUNT) < 2);
+
+  const magnet = parseSensorRecord(MAGNET_RECORD)!;
+  assert.equal(magnet.sensorNumber, 45);
+  assert.deepEqual(magnet.scales.map((scale) => scale.unit), ['mT', 'G']);
+
+  const corrupt = Uint8Array.from(FORCE_PLATE_RECORD);
+  corrupt[71] ^= 1;
+  assert.equal(parseSensorRecord(corrupt), null, 'bad checksum');
+  assert.equal(parseSensorRecord(new Uint8Array(1)), null);
 }
 
 console.log('vernier device layer tests passed');

@@ -11,6 +11,7 @@ import { Button, Select } from '../shared/InlineControls';
 import Readout from '../shared/Readout';
 import AnalysisStrip from './AnalysisStrip';
 import AxisPopover from './AxisPopover';
+import SensorCard from './SensorCard';
 import MenuBar, { type MenuDef } from './MenuBar';
 import './sensorLab.css';
 import { copyText } from '../../utils/clipboard';
@@ -27,6 +28,7 @@ import {
   calibrateForce,
   readStoredGain,
 } from '../../lib/sensors/forceCalibration';
+import { convertValue, type Scale } from '../../lib/sensors/units';
 import { serializeSensorRuns, type ExportLayout } from '../../lib/sensors/export';
 import { isProbeSupported, runHardwareProbe } from '../../lib/sensors/hardwareProbe';
 import { SENSOR_LABS, findLab, resolveLab } from '../../lib/sensors/labs';
@@ -54,9 +56,7 @@ const MAX_LIVE_SAMPLES = 12000;
 
 type Mode = 'explore' | 'analyze';
 
-// CH 1 keeps the bare key, where its calibration was already being saved.
-const gainKey = (id: string) =>
-  id === 'ch1' ? FORCE_GAIN_STORAGE_KEY : `${FORCE_GAIN_STORAGE_KEY}-${id}`;
+const gainKey = (id: string) => `${FORCE_GAIN_STORAGE_KEY}-${id}`;
 
 const FORCE_CHANNEL_IDS = ['ch1', 'ch2', 'ch3'];
 
@@ -115,6 +115,10 @@ export default function SensorLab() {
   const offsetsRef = useRef<Record<string, number>>({});
   /** Slope corrections by channel id, applied after the zero offset. */
   const gainsRef = useRef<Record<string, number>>({});
+  /** Channels whose chosen unit differs from the one the source emits. */
+  const convertRef = useRef<Record<string, { from: Scale; to: Scale }>>({});
+  /** The source's channels, to tell which ones a sensor swap replaced. */
+  const channelsRef = useRef<SensorChannel[]>([]);
   const plotRef = useRef<SVGSVGElement | null>(null);
   /** The fit a loaded lab starts its analysis with, read when a run finishes. */
   const labFitRef = useRef<FitKind>('none');
@@ -149,9 +153,8 @@ export default function SensorLab() {
   const [, setTick] = useState(0);
   const [probing, setProbing] = useState(false);
   /** Force Plate calibration by channel id; each plate has its own slope. */
+  const [units, setUnits] = useState<Record<string, string>>({});
   const [forceGains, setForceGains] = useState<Record<string, number>>({});
-  const [massKg, setMassKg] = useState('');
-  const [calibrationNote, setCalibrationNote] = useState('');
   const [probeProgress, setProbeProgress] = useState('');
   const [probeText, setProbeText] = useState<string | null>(null);
 
@@ -177,7 +180,6 @@ export default function SensorLab() {
     setXRange(null);
     setYRange(null);
     setOpenAxis(null);
-    setCalibrationNote('');
   }, [channelId]);
 
   useEffect(() => {
@@ -206,8 +208,15 @@ export default function SensorLab() {
 
   const closeAxis = useCallback(() => setOpenAxis(null), []);
 
-  const channel = channels.find((entry) => entry.id === channelId) ?? channels[0] ?? null;
   const activeRun = runs.find((run) => run.id === activeRunId) ?? null;
+  // Connected sensors in their chosen units.
+  const liveChannels = channels.map((entry) => {
+    const scale = entry.scales?.find((candidate) => candidate.unit === units[entry.id]);
+    return scale ? { ...entry, unit: scale.unit } : entry;
+  });
+  // A saved run is read by its own channels, whatever is plugged in now.
+  const viewChannels = activeRun && !overlay ? activeRun.channels : liveChannels;
+  const channel = viewChannels.find((entry) => entry.id === channelId) ?? viewChannels[0] ?? null;
   const connected = status.kind === 'ready' || status.kind === 'streaming';
   /** A real interface is identifying its sensors; the stream has not begun. */
   const linking = status.kind === 'connecting';
@@ -239,12 +248,32 @@ export default function SensorLab() {
     sourceRef.current = source;
     // Whatever channels the last source announced belong to it, not this one.
     setChannels([]);
+    setUnits({});
+    channelsRef.current = [];
+    convertRef.current = {};
     statusRef.current = { kind: 'idle', message: '' };
     source.onStatus((next) => {
       statusRef.current = next;
       setStatus(next);
     });
     source.subscribeChannels((next) => {
+      // A swapped sensor restarts the stream: end any recording, drop the live
+      // buffer, and forget the zero and unit of ports that now hold something else.
+      if (recorderRef.current) finishRecording();
+      const kept = new Set(
+        next
+          .filter((entry) => channelsRef.current.some((old) => old.id === entry.id && old.name === entry.name))
+          .map((entry) => entry.id),
+      );
+      channelsRef.current.forEach((old) => {
+        if (kept.has(old.id)) return;
+        delete offsetsRef.current[old.id];
+        delete convertRef.current[old.id];
+      });
+      setUnits((current) => Object.fromEntries(Object.entries(current).filter(([id]) => kept.has(id))));
+      channelsRef.current = next;
+      liveRef.current = { t: [], v: {} };
+      latestRef.current = {};
       setChannels(next);
       setChannelId((current) => (next.some((entry) => entry.id === current) ? current : (next[0]?.id ?? '')));
     });
@@ -252,7 +281,9 @@ export default function SensorLab() {
       const live = liveRef.current;
       live.t.push(sample.t);
       Object.entries(sample.channels).forEach(([id, raw]) => {
-        const value = (raw - (offsetsRef.current[id] ?? 0)) * (gainsRef.current[id] ?? 1);
+        const unit = convertRef.current[id];
+        const inUnit = unit ? convertValue(raw, unit.from, unit.to) : raw;
+        const value = (inUnit - (offsetsRef.current[id] ?? 0)) * (gainsRef.current[id] ?? 1);
         latestRef.current[id] = value;
         (live.v[id] ??= []).push(value);
       });
@@ -296,6 +327,7 @@ export default function SensorLab() {
     await sourceRef.current?.disconnect();
     sourceRef.current = null;
     setChannels([]);
+    channelsRef.current = [];
   };
 
   useEffect(() => () => void sourceRef.current?.disconnect(), []);
@@ -311,7 +343,7 @@ export default function SensorLab() {
     if (!channel) return;
     const level = Number.parseFloat(triggerLevel);
     recorderRef.current = createRecorder({
-      channels,
+      channels: liveChannels,
       trigger: {
         mode: Number.isFinite(level) ? triggerMode : 'immediate',
         channelId: channel.id,
@@ -333,44 +365,63 @@ export default function SensorLab() {
     setNotice(null);
   };
 
-  // Force Plates are the only analog sensors.
-  const isForcePlate =
-    sourceRef.current?.isReal === true && FORCE_CHANNEL_IDS.includes(channel?.id ?? '');
-  // Refs, not state, feed the stream; keep them in step with the stored gain.
+  // Refs, not state, feed the stream; keep them in step with the stored gains.
   gainsRef.current = forceGains;
-  const forceGain = forceGains[channel?.id ?? ''] ?? 1;
 
-  const applyForceGain = (gain: number, note: string) => {
-    if (!channel) return;
-    // Buffered readings carry the old gain; drop them so Zero cannot mix the two.
+  const clearLive = () => {
     liveRef.current = { t: [], v: {} };
     latestRef.current = {};
-    gainsRef.current = { ...forceGains, [channel.id]: gain };
+  };
+
+  const applyForceGain = (id: string, gain: number) => {
+    // Buffered readings carry the old gain; drop them so Zero cannot mix the two.
+    clearLive();
+    gainsRef.current = { ...forceGains, [id]: gain };
     setForceGains(gainsRef.current);
-    setCalibrationNote(note);
     try {
-      window.localStorage.setItem(gainKey(channel.id), String(gain));
+      window.localStorage.setItem(gainKey(id), String(gain));
     } catch {
       /* storage blocked: the calibration lasts until the page closes */
     }
   };
 
-  const calibrate = () => {
-    if (!channel) return;
-    const recent = (liveRef.current.v[channel.id] ?? []).slice(-20);
-    const measured = recent.length > 0 ? tareOffset(recent) : Number.NaN;
-    const result = calibrateForce(measured, Number.parseFloat(massKg), forceGain);
-    if (result.ok) applyForceGain(result.gain, 'Calibrated and saved in this browser.');
-    else setCalibrationNote(result.message);
+  const recentMean = (id: string, count: number) => {
+    const recent = (liveRef.current.v[id] ?? []).slice(-count);
+    return recent.some(Number.isFinite) ? tareOffset(recent) : Number.NaN;
   };
 
-  const tare = () => {
-    if (!channel) return;
-    const recent = (liveRef.current.v[channel.id] ?? []).slice(-10);
-    // Live values already have the old offset removed; add it back, then average.
-    const previous = offsetsRef.current[channel.id] ?? 0;
-    offsetsRef.current[channel.id] =
-      previous + tareOffset(recent) / (gainsRef.current[channel.id] ?? 1);
+  const calibrate = (entry: SensorChannel, massKg: number): string => {
+    // The calibration is solved in newtons; the card may be showing pounds.
+    const shown = entry.scales?.find((scale) => scale.unit === entry.unit);
+    const newtons = entry.scales?.find((scale) => scale.unit === 'N');
+    const toNewtons = shown && newtons ? newtons.b / shown.b : 1;
+    const result = calibrateForce(recentMean(entry.id, 20) * toNewtons, massKg, forceGains[entry.id] ?? 1);
+    if (!result.ok) return result.message;
+    applyForceGain(entry.id, result.gain);
+    return 'Calibrated and saved in this browser.';
+  };
+
+  const tare = (id: string) => {
+    const mean = recentMean(id, 10);
+    if (!Number.isFinite(mean)) return;
+    // Live values already have the old offset removed; add it back.
+    offsetsRef.current[id] = (offsetsRef.current[id] ?? 0) + mean / (gainsRef.current[id] ?? 1);
+  };
+
+  const chooseUnit = (id: string, unit: string) => {
+    const scales = channels.find((entry) => entry.id === id)?.scales;
+    const to = scales?.find((scale) => scale.unit === unit);
+    if (!scales || !to) return;
+    const from = scales[0];
+    const previous = convertRef.current[id]?.to ?? from;
+    // The zero is a reading in the old unit; carry it across.
+    if (offsetsRef.current[id] !== undefined) {
+      offsetsRef.current[id] = convertValue(offsetsRef.current[id], previous, to);
+    }
+    convertRef.current[id] = { from, to };
+    setUnits((current) => ({ ...current, [id]: unit }));
+    clearLive();
+    setYRange(null);
   };
 
   const showLive = () => {
@@ -412,7 +463,7 @@ export default function SensorLab() {
 
   // Channels that can share the selected channel's axis, itself included.
   const alike = channel
-    ? channels.filter((entry) => entry.quantity === channel.quantity && entry.unit === channel.unit)
+    ? viewChannels.filter((entry) => entry.quantity === channel.quantity && entry.unit === channel.unit)
     : [];
   const plotted = channel ? (together && alike.length > 1 ? alike : [channel]) : [];
 
@@ -505,12 +556,12 @@ export default function SensorLab() {
 
   // --- pre-built labs -------------------------------------------------------
   const activeLab = labId ? findLab(labId) : null;
-  const labSetup = activeLab ? resolveLab(activeLab, channels) : null;
+  const labSetup = activeLab ? resolveLab(activeLab, liveChannels) : null;
 
   const loadLab = (id: string) => {
     const lab = findLab(id);
     if (!lab) return;
-    const setup = resolveLab(lab, channels);
+    const setup = resolveLab(lab, liveChannels);
     setLabId(id);
     labFitRef.current = setup.fit;
     setDuration(setup.duration);
@@ -532,7 +583,7 @@ export default function SensorLab() {
     // Sensors that arrive after a lab was loaded should land on its graph.
     if (!labId) return;
     const lab = findLab(labId);
-    const target = lab ? resolveLab(lab, channels).channelId : null;
+    const target = lab ? resolveLab(lab, liveChannels).channelId : null;
     if (target) setChannelId(target);
     // Only a change in what is connected should re-pick the channel.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -692,8 +743,6 @@ export default function SensorLab() {
       setProbing(false);
     }
   };
-  const channelOptions = channels.map((entry) => ({ value: entry.id, label: `${entry.name} (${entry.unit})` }));
-  const latest = channel ? latestRef.current[channel.id] : undefined;
 
   return (
     <div className="sensor-lab-root not-prose flex flex-col gap-3 p-3 text-[var(--text-primary)] sm:p-4">
@@ -733,8 +782,8 @@ export default function SensorLab() {
               <summary className="cursor-pointer text-[var(--text-muted)]">Hardware tools</summary>
               <div className="mt-2 flex flex-col gap-2">
                 <p className="type-supporting m-0 max-w-prose text-[var(--text-muted)]">
-                  Motion Detectors, Photogates and the Force Plate connect above. For any other sensor,
-                  plug it in and run the probe to capture what the LabQuest sends.
+                  Analog sensors, Motion Detectors and Photogates connect above. If a sensor reads
+                  wrongly or is missed, plug it in and run the probe to capture what the LabQuest sends.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Button variant="secondary" onClick={() => void probe()} disabled={probing}>
@@ -943,78 +992,53 @@ export default function SensorLab() {
         </div>
 
         <aside className="flex min-w-0 flex-col gap-4">
-          {connected && channel ? (
-            <section aria-label="Collect" className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-center gap-3">
-                <Select label="Channel" value={channel.id} onChange={setChannelId} options={channelOptions} />
-                <Button variant="secondary" onClick={tare} disabled={recording}>
-                  Zero
-                </Button>
-              </div>
-              {alike.length > 1 ? (
+          {connected ? (
+            <section aria-label="Sensors" className="flex flex-col gap-2">
+              {liveChannels.length === 0 ? (
+                <p className="type-supporting m-0 text-[var(--text-muted)]">
+                  Plug in a sensor and it will appear here.
+                </p>
+              ) : null}
+              {liveChannels.map((entry) => (
+                <SensorCard
+                  // A different sensor on the same port starts with a fresh card.
+                  key={`${entry.id}-${entry.name}`}
+                  channel={entry}
+                  value={fmt(latestRef.current[entry.id])}
+                  selected={entry.id === channel?.id}
+                  disabled={recording}
+                  onSelect={() => setChannelId(entry.id)}
+                  onZero={() => tare(entry.id)}
+                  onUnit={(unit) => chooseUnit(entry.id, unit)}
+                  calibration={
+                    entry.quantity === 'Force' && sourceRef.current?.isReal
+                      ? {
+                          applied: (forceGains[entry.id] ?? 1) !== 1,
+                          onCalibrate: (massKg) => calibrate(entry, massKg),
+                          onReset: () => {
+                            applyForceGain(entry.id, 1);
+                            return 'Calibration reset.';
+                          },
+                        }
+                      : undefined
+                  }
+                />
+              ))}
+              {channel && alike.length > 1 ? (
                 <label className="inline-flex items-center gap-2 text-sm">
                   <input
                     type="checkbox"
                     checked={together}
                     onChange={(event) => setTogether(event.target.checked)}
                   />
-                  <span>
-                    Graph all {channel.quantity.toLowerCase()} sensors together
-                  </span>
+                  <span>Graph all {channel.quantity.toLowerCase()} sensors together</span>
                 </label>
               ) : null}
-              <Readout variant="inline">
-                {channels.length > 1 ? (
-                  // Every connected channel reads out at once, whichever one is graphed.
-                  channels.map((entry) => (
-                    <Readout.Value
-                      key={entry.id}
-                      label={entry.name}
-                      value={fmt(latestRef.current[entry.id])}
-                      unit={entry.unit}
-                    />
-                  ))
-                ) : (
-                  <Readout.Value label={channel.quantity} value={fmt(latest)} unit={channel.unit} />
-                )}
-              </Readout>
-              {isForcePlate ? (
-                <details className="text-sm">
-                  <summary className="cursor-pointer font-medium">Calibrate with a known weight</summary>
-                  <p className="type-supporting my-2 text-[var(--text-muted)]">
-                    Zero the empty plate. Put a known mass on it, keep it still, then press Calibrate.
-                    Heavier is better: your own weight from a bathroom scale works well.
-                  </p>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <label className="inline-flex items-center gap-2">
-                      <span className="font-medium">Mass</span>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={massKg}
-                        onChange={(event) => setMassKg(event.target.value)}
-                        className="w-20 rounded-md border border-[var(--grid-line)] bg-[var(--surface-plot)] px-2 py-1 text-right font-mono tabular-nums"
-                      />
-                      <span className="text-[var(--text-muted)]">kg</span>
-                    </label>
-                    <Button variant="secondary" onClick={calibrate} disabled={recording}>
-                      Calibrate
-                    </Button>
-                    {forceGain !== 1 ? (
-                      <Button
-                        variant="secondary"
-                        onClick={() => applyForceGain(1, 'Calibration reset.')}
-                        disabled={recording}
-                      >
-                        Reset
-                      </Button>
-                    ) : null}
-                  </div>
-                  <p role="status" className="type-supporting mb-0 mt-2">
-                    {calibrationNote}
-                  </p>
-                </details>
-              ) : null}
+            </section>
+          ) : null}
+
+          {connected && channel && liveChannels.length > 0 ? (
+            <section aria-label="Collect" className="flex flex-col gap-3">
               <div className="flex flex-wrap items-center gap-3">
                 <Select label="Record for" value={duration} onChange={setDuration} options={DURATION_OPTIONS} />
                 <Select

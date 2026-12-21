@@ -8,7 +8,7 @@
 
 import { computeScale, isUsableScale, NEUTRAL_SCALE } from '../vernier/calibration.ts';
 
-export const FORCE_GAIN_STORAGE_KEY = 'physics-nook-force-plate-gain-v1';
+export const FORCE_GAIN_STORAGE_KEY = 'physics-nook-force-gain-v2';
 export const STANDARD_GRAVITY = 9.80665;
 
 /**

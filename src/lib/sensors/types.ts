@@ -15,6 +15,8 @@ export interface SensorChannel {
   unit: string;
   /** Short quantity word used in axis labels, e.g. "Force". */
   quantity: string;
+  /** Other units on offer, the one the source emits first. */
+  scales?: { unit: string; a: number; b: number }[];
 }
 
 export interface SensorRun {

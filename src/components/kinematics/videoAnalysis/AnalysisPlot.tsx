@@ -68,6 +68,8 @@ interface AnalysisPlotProps {
   /** Appends "(zoomed)" to the label so a custom range is never silent. */
   xCustom?: boolean;
   yCustom?: boolean;
+  /** Height of the graph area in plot units (the plot is 720 wide). Default 380. */
+  plotHeight?: number;
 }
 
 const VIEW_WIDTH = 720;
@@ -107,6 +109,7 @@ export function AnalysisPlot({
   onAxisLabelClick,
   xCustom = false,
   yCustom = false,
+  plotHeight = PLOT_HEIGHT,
 }: AnalysisPlotProps) {
   const clipId = useId();
   const [hovered, setHovered] = useState<HoverCandidate | null>(null);
@@ -140,11 +143,11 @@ export function AnalysisPlot({
       : {};
 
   const showResiduals = residuals !== null && residuals.length > 0;
-  const viewHeight = PLOT_HEIGHT + (showResiduals ? RESIDUAL_HEIGHT : 0);
+  const viewHeight = plotHeight + (showResiduals ? RESIDUAL_HEIGHT : 0);
   const plotLeft = PAD_LEFT;
   const plotRight = VIEW_WIDTH - PAD_RIGHT;
   const plotTop = PAD_TOP;
-  const plotBottom = PLOT_HEIGHT - PAD_BOTTOM;
+  const plotBottom = plotHeight - PAD_BOTTOM;
 
   const flat = series.flatMap((entry) => entry.points);
   const empty = flat.length === 0;
@@ -204,8 +207,8 @@ export function AnalysisPlot({
   const residualExtent = showResiduals
     ? Math.max(...residuals.map((point) => Math.abs(point.y)), 1e-9)
     : 1;
-  const residualTop = PLOT_HEIGHT + 12;
-  const residualBottom = PLOT_HEIGHT + RESIDUAL_HEIGHT - 34;
+  const residualTop = plotHeight + 12;
+  const residualBottom = plotHeight + RESIDUAL_HEIGHT - 34;
   const residualZero = (residualTop + residualBottom) / 2;
   const residualPix = (value: number) =>
     residualZero - (value / residualExtent) * ((residualBottom - residualTop) / 2);

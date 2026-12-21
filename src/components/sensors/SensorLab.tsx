@@ -40,6 +40,8 @@ const LIVE_WINDOW_S = 10;
 const LIVE_REFRESH_MS = 100;
 const PERIOD_S = 0.05;
 const MAX_PLOT_POINTS = 700;
+/** Graph height in plot units (width is 720): taller than the shared 380 default. */
+const PLOT_HEIGHT = 480;
 const MAX_LIVE_SAMPLES = 12000;
 
 type Mode = 'explore' | 'analyze';
@@ -580,6 +582,7 @@ export default function SensorLab() {
                   onAxisLabelClick={(axis) => setOpenAxis((current) => (current === axis ? null : axis))}
                   xCustom={xRange !== null}
                   yCustom={yRange !== null}
+                  plotHeight={PLOT_HEIGHT}
                 />
                 {openAxis === 'x' ? (
                   <AxisPopover

@@ -155,12 +155,13 @@ export interface NgioUsbTransportOptions {
    * Whether silence while streaming means the stream stalled. True for the
    * Motion Detector, which pings on a fixed period. False for photogates:
    * edge detection is aperiodic, and a gate nothing passes through may send
-   * nothing at all — the normal idle state, not a fault.
+   * nothing at all — the normal idle state, not a fault. A function decides per
+   * session, for a mix of sensors where only some of them ping on a period.
    */
-  streamingWatchdog: boolean;
+  streamingWatchdog: boolean | ((session: SessionState) => boolean);
   sourceLabel: string;
   /** Called each time the stream (re)starts, since a restart re-zeroes the device clock. */
-  onStreamStart: () => void;
+  onStreamStart: (session: SessionState) => void;
   /** Called with every step taken while streaming. */
   onStreaming: (result: StepResult, session: SessionState) => void;
 }
@@ -281,11 +282,13 @@ export const createNgioUsbTransport = ({
     if (session.phase === 'streaming') {
       // The handshake's last reply leaves a watchdog armed; an aperiodic
       // stream must not inherit it.
-      if (streamingWatchdog) armWatchdog();
+      const watch =
+        typeof streamingWatchdog === 'function' ? streamingWatchdog(session) : streamingWatchdog;
+      if (watch) armWatchdog();
       else if (result.writes.length === 0) clearWatchdog();
 
       if (previousPhase !== 'streaming') {
-        onStreamStart();
+        onStreamStart(session);
         setStatus({
           kind: 'streaming',
           message: describePhase(session),

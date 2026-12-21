@@ -43,7 +43,7 @@ import {
 import { NGIO_SAMPLING_MODE } from './ngioPackets.ts';
 import { findSensor, isMotionSensor, isPhotogateSensor } from './sensorIds.ts';
 
-export type SessionProfileId = 'motion' | 'photogate' | 'probe';
+export type SessionProfileId = 'motion' | 'photogate' | 'digital' | 'probe';
 
 interface ProfileChannel {
   channel: number;
@@ -57,8 +57,10 @@ interface SessionProfile {
   /**
    * 'motion' pairs ping/echo into round trips; 'edges' passes edges through;
    * 'raw' decodes nothing — the probe only wants the bytes in the traffic log.
+   * 'digital' passes every edge through like 'edges', but its channels may hold
+   * different sensors, so the consumer pairs or interprets them per channel.
    */
-  decode: 'motion' | 'edges' | 'raw';
+  decode: 'motion' | 'edges' | 'digital' | 'raw';
   /** Fail the handshake if every channel is empty (all channels optional). */
   requireAny?: boolean;
   fallbackName: string;
@@ -105,6 +107,26 @@ const PROFILES: Record<SessionProfileId, SessionProfile> = {
       `${portName(channel)} has ${nameOf(sensorId)} attached, not a Photogate.`,
     lookingFor: 'Looking for photogates on DIG 1 and DIG 2',
     configuring: 'Configuring the photogates',
+  },
+  // Sensor Lab: any mix of Motion Detectors and Photogates on the two digital
+  // ports. Each port gets the sampling mode its own sensor needs, and the edges
+  // come through untouched for `sensors/digitalDecoder.ts` to read per port.
+  digital: {
+    channels: [
+      { channel: NGIO_CHANNEL_ID.DIGITAL1, required: false },
+      { channel: NGIO_CHANNEL_ID.DIGITAL2, required: false },
+    ],
+    accepts: (sensorId) => isMotionSensor(sensorId) || isPhotogateSensor(sensorId),
+    decode: 'digital',
+    requireAny: true,
+    fallbackName: 'Digital sensor',
+    describeMissing: () =>
+      'No Motion Detector or Photogate detected on DIG 1 or DIG 2. Plug one in and reconnect.',
+    describeWrong: (channel, sensorId) =>
+      `${portName(channel)} has ${nameOf(sensorId)} attached, which the Sensor Lab cannot read yet. ` +
+      'Use Hardware tools to probe it.',
+    lookingFor: 'Looking for sensors on DIG 1 and DIG 2',
+    configuring: 'Configuring the sensors',
   },
   // Hardware probe: identify whatever is on any port and stream it undecoded,
   // so the raw analog bytes can be read from the traffic log and the decoder
@@ -407,7 +429,8 @@ const consumeEdges = (state: SessionState, payload: Uint8Array): StepResult => {
  */
 const consumeMeasurement = (state: SessionState, packet: NgioPacket): StepResult => {
   if (packet.kind !== 'measurement') return nothing(state);
-  if (profileOf(state).decode === 'edges') return consumeEdges(state, packet.payload);
+  const decode = profileOf(state).decode;
+  if (decode === 'edges' || decode === 'digital') return consumeEdges(state, packet.payload);
   // Raw: count the blob, keep the bytes in the transport's traffic log.
   if (profileOf(state).decode === 'raw') {
     return nothing({ ...state, sampleCount: state.sampleCount + 1 });
@@ -635,6 +658,12 @@ export const describePhase = (state: SessionState): string => {
       const wiring = photogateWiring(state);
       if (wiring === 'two-port') return 'Photogates ready on DIG 1 and DIG 2';
       if (wiring === 'one-port') return 'Photogate ready on DIG 1 (Gate B daisy-chained)';
+      if (state.profileId === 'digital') {
+        const names = state.activeChannels.map(
+          (channel) => `${nameOf(state.channelSensorIds[channel])} on ${portName(channel)}`,
+        );
+        return `Streaming: ${names.join(', ')}`;
+      }
       return `Streaming from ${state.sensorName}`;
     }
     case 'stopping':

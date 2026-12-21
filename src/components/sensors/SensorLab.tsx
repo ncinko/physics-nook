@@ -31,6 +31,7 @@ import {
 } from '../../lib/sensors/recording';
 import type { SensorSource, SensorSourceStatus } from '../../lib/sensors/source';
 import { createSimulatedSource } from '../../lib/sensors/simulatedSource';
+import { createWebUsbSensorSource } from '../../lib/sensors/webUsbSource';
 import type { SensorChannel, SensorRun, TimeRange } from '../../lib/sensors/types';
 
 const STORAGE_KEY = 'physics-nook-sensor-lab-runs-v1';
@@ -94,6 +95,8 @@ export default function SensorLab() {
   /** Stream time at which the current recording began; null when not recording. */
   const recStartRef = useRef<number | null>(null);
 
+  /** Latest source status, readable inside the connect routine's awaits. */
+  const statusRef = useRef<SensorSourceStatus>({ kind: 'idle', message: 'Not connected' });
   const [status, setStatus] = useState<SensorSourceStatus>({ kind: 'idle', message: 'Not connected' });
   const [channels, setChannels] = useState<SensorChannel[]>([]);
   const [channelId, setChannelId] = useState<string>('');
@@ -163,6 +166,8 @@ export default function SensorLab() {
   const channel = channels.find((entry) => entry.id === channelId) ?? channels[0] ?? null;
   const activeRun = runs.find((run) => run.id === activeRunId) ?? null;
   const connected = status.kind === 'ready' || status.kind === 'streaming';
+  /** A real interface is identifying its sensors; the stream has not begun. */
+  const linking = status.kind === 'connecting';
   const canAnalyze = activeRun !== null && !overlay;
   const analyzing = mode === 'analyze' && canAnalyze;
 
@@ -185,11 +190,16 @@ export default function SensorLab() {
     });
   }, []);
 
-  const connectSimulated = async () => {
+  const connectSource = async (source: SensorSource) => {
     await sourceRef.current?.disconnect();
-    const source = createSimulatedSource();
     sourceRef.current = source;
-    source.onStatus(setStatus);
+    // Whatever channels the last source announced belong to it, not this one.
+    setChannels([]);
+    statusRef.current = { kind: 'idle', message: '' };
+    source.onStatus((next) => {
+      statusRef.current = next;
+      setStatus(next);
+    });
     source.subscribeChannels((next) => {
       setChannels(next);
       setChannelId((current) => (next.some((entry) => entry.id === current) ? current : (next[0]?.id ?? '')));
@@ -224,9 +234,18 @@ export default function SensorLab() {
       }
     });
     liveRef.current = { t: [], v: {} };
+    latestRef.current = {};
+    // Zero offsets are per channel id, and ids like "dig1" can name a different
+    // sensor on the next connection.
+    offsetsRef.current = {};
     await source.connect();
+    // A refused picker, a wrong device or a failed claim reports itself through
+    // the status; starting anyway would overwrite that message.
+    if (statusRef.current.kind !== 'ready') return;
     await source.start(PERIOD_S);
   };
+  const connectSimulated = () => connectSource(createSimulatedSource());
+  const connectLabQuest = () => connectSource(createWebUsbSensorSource());
 
   const disconnect = async () => {
     if (recorderRef.current) finishRecording();
@@ -323,7 +342,7 @@ export default function SensorLab() {
       const origin = recStartRef.current;
       const points = live.t
         .map((t, i) => ({ x: origin === null ? t : t - origin, y: y[i], sigmaX: null, sigmaY: null }))
-        .filter((point) => origin === null || point.x >= 0);
+        .filter((point) => Number.isFinite(point.y) && (origin === null || point.x >= 0));
       return [
         {
           key: 'live',
@@ -344,7 +363,12 @@ export default function SensorLab() {
           label: run.label,
           color: trackColor(overlay ? order : 0),
           shape: trackShape(overlay ? order : 0),
-          points: decimate(run.t.map((x, i) => ({ x, y: run.values[index][i], sigmaX: null, sigmaY: null }))),
+          // A NaN is a dropout (an echo out of range): leave a gap, not a point.
+          points: decimate(
+            run.t
+              .map((x, i) => ({ x, y: run.values[index][i], sigmaX: null, sigmaY: null }))
+              .filter((point) => Number.isFinite(point.y)),
+          ),
           faded: false,
         },
       ];
@@ -424,26 +448,38 @@ export default function SensorLab() {
         className="rounded-lg border border-[var(--grid-line)] bg-[var(--surface-elevated)] px-3 py-2"
       >
         <div className="flex flex-wrap items-center gap-3">
-          {connected ? (
+          {connected || linking ? (
             <Button variant="secondary" onClick={() => void disconnect()}>
-              Disconnect
+              {linking ? 'Cancel' : 'Disconnect'}
             </Button>
           ) : (
-            <Button onClick={() => void connectSimulated()}>
-              <Cable aria-hidden="true" className="mr-1.5 inline h-4 w-4 align-text-bottom" />
-              Use simulated sensors
-            </Button>
+            <>
+              {supportsUsb ? (
+                <Button onClick={() => void connectLabQuest()} disabled={probing}>
+                  <Cable aria-hidden="true" className="mr-1.5 inline h-4 w-4 align-text-bottom" />
+                  Connect LabQuest
+                </Button>
+              ) : null}
+              <Button
+                variant={supportsUsb ? 'secondary' : 'primary'}
+                onClick={() => void connectSimulated()}
+                disabled={probing}
+              >
+                Use simulated sensors
+              </Button>
+            </>
           )}
           <span role="status" className="type-supporting text-[var(--text-muted)]">
             {probing ? probeProgress : status.message}
           </span>
-          {supportsUsb && isProbeSupported() && !connected ? (
+          {supportsUsb && isProbeSupported() && !connected && !linking ? (
             <details className="ml-auto text-sm">
               <summary className="cursor-pointer text-[var(--text-muted)]">Hardware tools</summary>
               <div className="mt-2 flex flex-col gap-2">
                 <p className="type-supporting m-0 max-w-prose text-[var(--text-muted)]">
-                  LabQuest analog sensors (force, force plate) are not connectable yet. Plug sensors into the
-                  LabQuest and run the probe to capture what it sends.
+                  Motion Detectors and Photogates on DIG 1 and DIG 2 connect above. Analog sensors (CH 1,
+                  CH 2) are not connectable yet: plug them in and run the probe to capture what the
+                  LabQuest sends.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Button variant="secondary" onClick={() => void probe()} disabled={probing}>
@@ -610,7 +646,19 @@ export default function SensorLab() {
                 </Button>
               </div>
               <Readout variant="inline">
-                <Readout.Value label={channel.quantity} value={fmt(latest)} unit={channel.unit} />
+                {channels.length > 1 ? (
+                  // Every connected channel reads out at once, whichever one is graphed.
+                  channels.map((entry) => (
+                    <Readout.Value
+                      key={entry.id}
+                      label={entry.name}
+                      value={fmt(latestRef.current[entry.id])}
+                      unit={entry.unit}
+                    />
+                  ))
+                ) : (
+                  <Readout.Value label={channel.quantity} value={fmt(latest)} unit={channel.unit} />
+                )}
               </Readout>
               <div className="flex flex-wrap items-center gap-3">
                 <Select label="Record for" value={duration} onChange={setDuration} options={DURATION_OPTIONS} />

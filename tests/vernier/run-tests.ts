@@ -1380,4 +1380,80 @@ const runEdges = (
   assert.equal(after.samples.length, 0);
 }
 
+// --- digital profile: motion detectors and photogates, any mix ---------------
+{
+  const drive = (ids: Record<number, number>) => {
+    const opened = startSession({ profile: 'digital' });
+    let state: SessionState = opened.state;
+    let writes = opened.writes;
+    const sent: Uint8Array[] = [...writes];
+    for (let guard = 0; guard < 40 && state.phase !== 'streaming' && state.phase !== 'failed'; guard += 1) {
+      const written = writes[0];
+      const payload =
+        written[4] === NGIO_CMD_ID.GET_SENSOR_ID
+          ? [ids[written[5]] ?? 0, 0, 0, 0, 1, 0, 0, 0]
+          : [NGIO_STATUS.SUCCESS];
+      const result = step(state, { type: 'report', bytes: replyTo(written, payload) });
+      state = result.state;
+      writes = result.writes;
+      sent.push(...writes);
+    }
+    return { state, sent };
+  };
+
+  // A Motion Detector on DIG 1 and a Photogate on DIG 2: each port is put in
+  // the sampling mode its own sensor needs.
+  const { state, sent } = drive({
+    [NGIO_CHANNEL_ID.DIGITAL1]: 2,
+    [NGIO_CHANNEL_ID.DIGITAL2]: PHOTOGATE_ID,
+  });
+  assert.equal(state.phase, 'streaming', state.error ?? '');
+  assert.deepEqual(state.activeChannels, [NGIO_CHANNEL_ID.DIGITAL1, NGIO_CHANNEL_ID.DIGITAL2]);
+  assert.deepEqual(
+    sent
+      .filter((packet) => packet[4] === NGIO_CMD_ID.SET_SAMPLING_MODE)
+      .map((packet) => Array.from(packet.slice(5, 7))),
+    [
+      setSamplingModeParams(NGIO_CHANNEL_ID.DIGITAL1, NGIO_SAMPLING_MODE.PERIODIC_MOTION_DETECT),
+      setSamplingModeParams(NGIO_CHANNEL_ID.DIGITAL2, NGIO_SAMPLING_MODE.APERIODIC_EDGE_DETECT),
+    ],
+  );
+  assert.match(describePhase(state), /Motion Detector on DIG 1, Photogate on DIG 2/);
+
+  // Edges from both ports pass through undecoded; the sonar is not paired here.
+  const streamed = step(state, {
+    type: 'report',
+    bytes: measurementFrame([
+      { edge: 0, channel: NGIO_CHANNEL_ID.DIGITAL1, ticks: 1000 },
+      { edge: 1, channel: NGIO_CHANNEL_ID.DIGITAL1, ticks: 30000 },
+      { edge: 1, channel: NGIO_CHANNEL_ID.DIGITAL2, ticks: 31000 },
+      { edge: 1, channel: NGIO_CHANNEL_ID.ANALOG1, ticks: 32000 },
+    ]),
+  });
+  assert.equal(streamed.samples.length, 0);
+  assert.deepEqual(
+    streamed.edges.map((edge) => [edge.channel, edge.edge, edge.ticks]),
+    [
+      [NGIO_CHANNEL_ID.DIGITAL1, 0, 1000],
+      [NGIO_CHANNEL_ID.DIGITAL1, 1, 30000],
+      [NGIO_CHANNEL_ID.DIGITAL2, 1, 31000],
+    ],
+  );
+
+  // One sensor alone, on DIG 2, is enough.
+  const alone = drive({ [NGIO_CHANNEL_ID.DIGITAL2]: 2 });
+  assert.equal(alone.state.phase, 'streaming', alone.state.error ?? '');
+  assert.deepEqual(alone.state.activeChannels, [NGIO_CHANNEL_ID.DIGITAL2]);
+
+  // Nothing plugged in says so; a sensor the lab cannot read names its port and
+  // points at the probe.
+  const empty = drive({});
+  assert.equal(empty.state.phase, 'failed');
+  assert.match(empty.state.error ?? '', /No Motion Detector or Photogate detected on DIG 1 or DIG 2/);
+  const wrong = drive({ [NGIO_CHANNEL_ID.DIGITAL1]: 77 });
+  assert.equal(wrong.state.phase, 'failed');
+  assert.match(wrong.state.error ?? '', /DIG 1 has an unrecognised sensor \(ID 77\)/);
+  assert.match(wrong.state.error ?? '', /probe/i);
+}
+
 console.log('vernier device layer tests passed');

@@ -21,6 +21,13 @@ import {
 import { boundsOf, clampWindow, withBound, zoomRange } from '../../src/lib/sensors/axis.ts';
 import { nearestPoint, placeLabels } from '../../src/lib/sensors/hover.ts';
 import type { SensorChannel } from '../../src/lib/sensors/types.ts';
+import {
+  createDigitalDecoder,
+  digitalChannels,
+  hasPeriodicSensor,
+} from '../../src/lib/sensors/digitalDecoder.ts';
+import { NGIO_CHANNEL_ID, NGIO_EDGE_TICK_SECONDS } from '../../src/lib/vernier/ngioPackets.ts';
+import { speedOfSound } from '../../src/lib/vernier/sensorIds.ts';
 
 const near = (a: number, b: number, tol = 1e-9) =>
   assert.ok(Math.abs(a - b) <= tol, `${a} not within ${tol} of ${b}`);
@@ -245,6 +252,114 @@ near(simulatedSignal(BUMP_PERIOD_S + BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9)
   const marker = { x: 212, y: 120, width: 16, height: 16 };
   const avoid = placeLabels([{ cx: 200, cy: 150, width: 120, height: 20 }], bounds, [marker])[0];
   assert.ok(!overlap(avoid, marker));
+}
+
+// --- digital decoder: Motion Detector + Photogate edges -> samples ------------
+{
+  const DIG1 = NGIO_CHANNEL_ID.DIGITAL1;
+  const DIG2 = NGIO_CHANNEL_ID.DIGITAL2;
+  const MOTION = 2;
+  const GATE = 4;
+  const ticksFor = (seconds: number) => Math.round(seconds / NGIO_EDGE_TICK_SECONDS);
+  // Round trip of a target at 1 m, at the default 20 C.
+  const oneMeter = ticksFor((2 * 1) / speedOfSound(20));
+
+  assert.deepEqual(
+    digitalChannels({ [DIG1]: MOTION, [DIG2]: GATE }).map((c) => [c.id, c.unit]),
+    [
+      ['dig1', 'm'],
+      ['dig2', 'blocked = 1'],
+    ],
+  );
+  assert.deepEqual(digitalChannels({ [DIG1]: 0 }), [], 'an empty port gives no channel');
+  assert.deepEqual(digitalChannels({ [DIG1]: 999 }), [], 'an unknown sensor gives no channel');
+  assert.ok(hasPeriodicSensor({ [DIG1]: MOTION }));
+  assert.ok(!hasPeriodicSensor({ [DIG1]: GATE, [DIG2]: GATE }));
+
+  // A ping and its echo make one distance, stamped at the ping.
+  {
+    const decoder = createDigitalDecoder({ [DIG1]: MOTION });
+    assert.equal(decoder.push({ edge: 0, channel: DIG1, ticks: 1000 }), null, 'a ping alone is no sample');
+    const sample = decoder.push({ edge: 1, channel: DIG1, ticks: 1000 + oneMeter })!;
+    near(sample.channels.dig1, 1, 0.002);
+    near(sample.t, 0, 1e-12);
+
+    // A ping that never got an echo is dropped, not paired with the next ping.
+    decoder.push({ edge: 0, channel: DIG1, ticks: 500000 });
+    decoder.push({ edge: 0, channel: DIG1, ticks: 600000 });
+    const next = decoder.push({ edge: 1, channel: DIG1, ticks: 600000 + oneMeter })!;
+    near(next.channels.dig1, 1, 0.002);
+    near(next.t, (600000 - 1000) * NGIO_EDGE_TICK_SECONDS, 1e-9);
+
+    // An echo outside the detector's range is a dropout, shown as NaN.
+    decoder.push({ edge: 0, channel: DIG1, ticks: 700000 });
+    const lost = decoder.push({ edge: 1, channel: DIG1, ticks: 700000 + ticksFor(0.0001) })!;
+    assert.ok(Number.isNaN(lost.channels.dig1));
+    // An echo with no ping before it is ignored.
+    assert.equal(decoder.push({ edge: 1, channel: DIG1, ticks: 800000 }), null);
+  }
+
+  // Gates: the first edge is the clear level; a different level is blocked.
+  {
+    const decoder = createDigitalDecoder({ [DIG1]: GATE, [DIG2]: GATE });
+    const start = decoder.push({ edge: 1, channel: DIG1, ticks: 100 })!;
+    assert.equal(start.channels.dig1, 0);
+    assert.ok(Number.isNaN(start.channels.dig2), 'a gate not heard from yet is unknown');
+    decoder.push({ edge: 1, channel: DIG2, ticks: 100 });
+    const cut = decoder.push({ edge: 0, channel: DIG1, ticks: 100 + ticksFor(0.5) })!;
+    assert.equal(cut.channels.dig1, 1);
+    assert.equal(cut.channels.dig2, 0, 'the other gate keeps its own state');
+    near(cut.t, 0.5, 1e-9);
+    const restored = decoder.push({ edge: 1, channel: DIG1, ticks: 100 + ticksFor(0.52) })!;
+    assert.equal(restored.channels.dig1, 0);
+  }
+
+  // A mixed pair shares one timeline and one sample shape.
+  {
+    const decoder = createDigitalDecoder({ [DIG1]: MOTION, [DIG2]: GATE });
+    decoder.push({ edge: 1, channel: DIG2, ticks: 0 });
+    decoder.push({ edge: 0, channel: DIG1, ticks: 1000 });
+    const sample = decoder.push({ edge: 1, channel: DIG1, ticks: 1000 + oneMeter })!;
+    assert.deepEqual(Object.keys(sample.channels).sort(), ['dig1', 'dig2']);
+    assert.equal(sample.channels.dig2, 0);
+    near(sample.channels.dig1, 1, 0.002);
+  }
+
+  // Sample times never run backwards: a gate edge between a ping and its echo
+  // would otherwise be followed by a sample stamped at the earlier ping.
+  {
+    const decoder = createDigitalDecoder({ [DIG1]: MOTION, [DIG2]: GATE });
+    decoder.push({ edge: 1, channel: DIG2, ticks: 0 });
+    decoder.push({ edge: 0, channel: DIG1, ticks: ticksFor(0.001) });
+    const gate = decoder.push({ edge: 0, channel: DIG2, ticks: ticksFor(0.002) })!;
+    const echo = decoder.push({ edge: 1, channel: DIG1, ticks: ticksFor(0.001) + oneMeter })!;
+    assert.ok(echo.t >= gate.t);
+  }
+
+  // The 32-bit capture clock wraps; time keeps counting through it.
+  {
+    const decoder = createDigitalDecoder({ [DIG1]: GATE });
+    decoder.push({ edge: 1, channel: DIG1, ticks: 0xffffff00 });
+    const across = decoder.push({ edge: 0, channel: DIG1, ticks: 0x100 })!;
+    near(across.t, 0x200 * NGIO_EDGE_TICK_SECONDS, 1e-12);
+  }
+
+  // Holding the last values fills quiet time, and says nothing before any value.
+  {
+    const decoder = createDigitalDecoder({ [DIG1]: GATE });
+    assert.equal(decoder.hold(1), null);
+    decoder.push({ edge: 1, channel: DIG1, ticks: 0 });
+    const held = decoder.hold(2)!;
+    assert.equal(held.channels.dig1, 0);
+    assert.equal(held.t, 2);
+    assert.equal(decoder.hold(1)!.t, 2, 'a held sample never goes back in time');
+  }
+
+  // Edges from a port with no sensor are ignored.
+  {
+    const decoder = createDigitalDecoder({ [DIG1]: GATE });
+    assert.equal(decoder.push({ edge: 1, channel: DIG2, ticks: 10 }), null);
+  }
 }
 
 console.log('Sensor lab library tests passed.');

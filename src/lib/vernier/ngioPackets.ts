@@ -404,9 +404,9 @@ export interface NgioAnalogBlob {
 /**
  * Decodes an analog blob payload: `00 00 mask count`, then `count` rows of one
  * 16-bit little-endian reading per channel in `mask`. Measured with mask 02
- * (CH 1 alone) and 06 (CH 1 and CH 2), always with a count of 1. That readings
- * within a row run in ascending channel order is assumed, not yet measured.
- * Returns null for any other shape.
+ * (CH 1 alone) and 06 (CH 1 and CH 2), always with a count of 1. Readings within
+ * a row run in ascending channel order: tapping CH 1 and then CH 2 moved the
+ * first reading and then the second. Returns null for any other shape.
  */
 export const decodeAnalogPayload = (payload: Uint8Array): Omit<NgioAnalogBlob, 'counter'> | null => {
   if (payload.length < 6 || payload[0] !== 0 || payload[1] !== 0) return null;

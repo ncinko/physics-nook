@@ -36,6 +36,7 @@ import {
   findVernierDevice,
   webUsbFilters,
 } from '../deviceIds.ts';
+import { NGIO_CMD_ID, encodeCommand } from '../ngioPackets.ts';
 import {
   DEFAULT_PERIOD_SECONDS,
   describePhase,
@@ -114,12 +115,15 @@ const RESPONSE_TIMEOUT_MS = 1500;
 const DISCONNECT_STOP_TIMEOUT_MS = 250;
 
 /**
- * A LabQuest left idle, or through a computer's sleep, can ignore INIT until the
- * USB device is closed and reopened. These are how many times to do that before
- * asking for the cable to be replugged, and how long closing may take.
+ * A LabQuest whose last session ended without a stop (the computer slept, the
+ * tab was closed) goes on streaming and ignores INIT; seen on a LabQuest Mini.
+ * So a retry reopens the device and sends a stop first. These are how many times
+ * to retry before asking for the cable to be replugged, how long closing may
+ * take, and how long to let a stop settle before the next INIT.
  */
 const MAX_WAKE_ATTEMPTS = 2;
 const CLOSE_TIMEOUT_MS = 1000;
+const STOP_SETTLE_MS = 100;
 
 /**
  * Receive buffer for each bulk read, matching the 30000 Vernier's own WebUSB
@@ -442,14 +446,28 @@ export const createNgioUsbTransport = ({
    * write to a device that is not listening can hang, and must still time out.
    * A rejected write is already noted by `write`, and times out the same way.
    */
-  const beginSession = (periodSeconds: number) => {
+  const beginSession = (periodSeconds: number, stopFirst = false) => {
     const opened = startSession({ profile, periodSeconds });
     session = opened.state;
     setStatus({ kind: 'connecting', message: describePhase(session), sensorName: null });
     armWatchdog();
-    opened.writes.forEach((packet) => {
-      void write(packet).catch(() => {});
-    });
+
+    const mine = generation;
+    const sendInit = () => {
+      if (mine !== generation) return;
+      opened.writes.forEach((packet) => {
+        void write(packet).catch(() => {});
+      });
+    };
+
+    if (!stopFirst) {
+      sendInit();
+      return;
+    }
+    // Its reply, if any, is ignored: the session is waiting for INIT's.
+    const stopPacket = encodeCommand({ command: NGIO_CMD_ID.STOP_MEASUREMENTS, rollingCounter: 0 });
+    void write(stopPacket).catch(() => {});
+    setTimeout(sendInit, STOP_SETTLE_MS);
   };
 
   /** Closing the device abandons any hung transfer; then start over. */
@@ -472,7 +490,7 @@ export const createNgioUsbTransport = ({
       new Promise((resolve) => setTimeout(resolve, CLOSE_TIMEOUT_MS)),
     ]);
     if (mine !== generation) return;
-    if (await openDevice(chosen)) beginSession(periodSeconds);
+    if (await openDevice(chosen)) beginSession(periodSeconds, true);
   };
 
   return {

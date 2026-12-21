@@ -288,7 +288,8 @@ export const createNgioUsbTransport = ({
   };
 
   const handleSessionReport = (bytes: Uint8Array) => {
-    if (!session) return;
+    // Data still arriving after a failure must not replace the failure message.
+    if (!session || session.phase === 'failed') return;
 
     const result = step(session, { type: 'report', bytes });
     const previousPhase = session.phase;

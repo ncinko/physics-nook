@@ -132,6 +132,8 @@ export default function SensorLab() {
   const [triggerMode, setTriggerMode] = useState<TriggerMode>('immediate');
   const [triggerLevel, setTriggerLevel] = useState('1');
   const [overlay, setOverlay] = useState(false);
+  /** Draw every channel that shares the selected one's quantity and unit. */
+  const [together, setTogether] = useState(true);
   const [mode, setMode] = useState<Mode>('explore');
   const [fitRange, setFitRange] = useState<TimeRange | null>(null);
   const [fitKind, setFitKind] = useState<FitKind>('none');
@@ -179,7 +181,7 @@ export default function SensorLab() {
   useEffect(() => {
     // Pins are points on one particular view of one run.
     setPins([]);
-  }, [activeRunId, overlay, channelId]);
+  }, [activeRunId, overlay, channelId, together]);
 
   // The run extent, so a zoomed view can be turned into an analysis window.
   const runExtent = (): AxisRange | null =>
@@ -406,45 +408,51 @@ export default function SensorLab() {
   );
   const fitCurve = fitSummary && windowRange ? sampleFit(fitSummary, windowRange) : null;
 
+  // Channels that can share the selected channel's axis, itself included.
+  const alike = channel
+    ? channels.filter((entry) => entry.quantity === channel.quantity && entry.unit === channel.unit)
+    : [];
+  const plotted = channel ? (together && alike.length > 1 ? alike : [channel]) : [];
+
   const buildSeries = (): PlotSeries[] => {
     if (!channel) return [];
+    const styled = (order: number) => ({ color: trackColor(order), shape: trackShape(order) });
     if (!activeRun && !overlay) {
       const live = liveRef.current;
-      const y = live.v[channel.id] ?? [];
       const origin = recStartRef.current;
-      const points = live.t
-        .map((t, i) => ({ x: origin === null ? t : t - origin, y: y[i], sigmaX: null, sigmaY: null }))
-        .filter((point) => Number.isFinite(point.y) && (origin === null || point.x >= 0));
-      return [
-        {
-          key: 'live',
-          label: `${channel.name} (live)`,
-          color: trackColor(0),
-          shape: trackShape(0),
+      return plotted.map((entry, order) => {
+        const y = live.v[entry.id] ?? [];
+        const points = live.t
+          .map((t, i) => ({ x: origin === null ? t : t - origin, y: y[i], sigmaX: null, sigmaY: null }))
+          .filter((point) => Number.isFinite(point.y) && (origin === null || point.x >= 0));
+        return {
+          key: `live-${entry.id}`,
+          label: `${entry.name} (live)`,
+          ...styled(order),
           points: decimate(points),
-        },
-      ];
+        };
+      });
     }
     const shown = overlay ? runs : activeRun ? [activeRun] : [];
-    return shown.flatMap((run, order) => {
-      const index = channelIndex(run, channel.id);
-      if (index === -1) return [];
-      return [
-        {
-          key: run.id,
-          label: run.label,
-          color: trackColor(overlay ? order : 0),
-          shape: trackShape(overlay ? order : 0),
-          // A NaN is a dropout (an echo out of range): leave a gap, not a point.
-          points: decimate(
-            run.t
-              .map((x, i) => ({ x, y: run.values[index][i], sigmaX: null, sigmaY: null }))
-              .filter((point) => Number.isFinite(point.y)),
-          ),
-          faded: false,
-        },
-      ];
-    });
+    return shown
+      .flatMap((run) =>
+        plotted.flatMap((entry) => {
+          const index = channelIndex(run, entry.id);
+          return index === -1 ? [] : [{ run, entry, index }];
+        }),
+      )
+      .map(({ run, entry, index }, order) => ({
+        key: `${run.id}-${entry.id}`,
+        label: plotted.length > 1 ? `${run.label}, ${entry.name}` : run.label,
+        ...styled(order),
+        // A NaN is a dropout (an echo out of range): leave a gap, not a point.
+        points: decimate(
+          run.t
+            .map((x, i) => ({ x, y: run.values[index][i], sigmaX: null, sigmaY: null }))
+            .filter((point) => Number.isFinite(point.y)),
+        ),
+        faded: false,
+      }));
   };
   // Not memoised: the live branch reads refs and must follow every tick render.
   const series = buildSeries();
@@ -464,7 +472,7 @@ export default function SensorLab() {
   const viewingLive = activeRunId === null && !overlay;
 
   const formatHover = (point: PlotPin) =>
-    `${overlay ? `${point.seriesLabel}: ` : ''}t = ${fmt(point.x)} s · ${channel?.quantity ?? 'value'} = ${fmt(point.y)} ${channel?.unit ?? ''}`.trim();
+    `${overlay || plotted.length > 1 ? `${point.seriesLabel}: ` : ''}t = ${fmt(point.x)} s · ${channel?.quantity ?? 'value'} = ${fmt(point.y)} ${channel?.unit ?? ''}`.trim();
 
   // --- export ---------------------------------------------------------------
   const exportRuns = overlay || !activeRun ? runs : [activeRun];
@@ -941,6 +949,18 @@ export default function SensorLab() {
                   Zero
                 </Button>
               </div>
+              {alike.length > 1 ? (
+                <label className="inline-flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={together}
+                    onChange={(event) => setTogether(event.target.checked)}
+                  />
+                  <span>
+                    Graph all {channel.quantity.toLowerCase()} sensors together
+                  </span>
+                </label>
+              ) : null}
               <Readout variant="inline">
                 {channels.length > 1 ? (
                   // Every connected channel reads out at once, whichever one is graphed.

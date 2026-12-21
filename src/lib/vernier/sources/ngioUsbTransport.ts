@@ -114,6 +114,14 @@ const RESPONSE_TIMEOUT_MS = 1500;
 const DISCONNECT_STOP_TIMEOUT_MS = 250;
 
 /**
+ * A LabQuest left idle, or through a computer's sleep, can ignore INIT until the
+ * USB device is closed and reopened. These are how many times to do that before
+ * asking for the cable to be replugged, and how long closing may take.
+ */
+const MAX_WAKE_ATTEMPTS = 2;
+const CLOSE_TIMEOUT_MS = 1000;
+
+/**
  * Receive buffer for each bulk read, matching the 30000 Vernier's own WebUSB
  * transport uses.
  *
@@ -196,6 +204,9 @@ export const createNgioUsbTransport = ({
   let session: SessionState | null = null;
   let reading = false;
   let watchdog: ReturnType<typeof setTimeout> | null = null;
+  /** Bumped on every close, so a read loop or reopen left over from before stops. */
+  let generation = 0;
+  let wakeAttempts = 0;
   /**
    * Counted so the diagnostics can distinguish the three ways a probe fails:
    * writes rejected, writes accepted but device mute, or device answering in a
@@ -233,9 +244,19 @@ export const createNgioUsbTransport = ({
     clearWatchdog();
     watchdog = setTimeout(() => {
       if (!session) return;
+      const waking = session.phase === 'init';
+      if (waking && wakeAttempts < MAX_WAKE_ATTEMPTS) {
+        wakeAttempts += 1;
+        void reopen(session.periodSeconds);
+        return;
+      }
       const result = step(session, { type: 'timeout' });
       session = result.state;
-      fail(result.state.error ?? 'The interface stopped responding.');
+      fail(
+        waking
+          ? 'The interface did not wake up. Unplug its USB cable, plug it back in, and connect again.'
+          : (result.state.error ?? 'The interface stopped responding.'),
+      );
     }, RESPONSE_TIMEOUT_MS);
   };
 
@@ -318,11 +339,11 @@ export const createNgioUsbTransport = ({
    * Bulk endpoints have no event to subscribe to; the read loop polls from the
    * moment the interface is claimed until disconnect.
    */
-  const readLoop = async () => {
-    while (reading && device) {
+  const readLoop = async (mine: number) => {
+    while (reading && device && mine === generation) {
       try {
         const result = await device.transferIn(inEndpoint, BULK_RECEIVE_BUFSIZE);
-        if (!reading) break;
+        if (!reading || mine !== generation) break;
 
         // Never swallow a non-ok status. Discarding these silently is what
         // made a stalled pipe indistinguishable from a mute device.
@@ -346,13 +367,112 @@ export const createNgioUsbTransport = ({
         framesReceived += 1;
         handleSessionReport(bytes);
       } catch (error) {
-        if (reading) {
+        if (reading && mine === generation) {
           notes.push(`transferIn threw: ${String(error)}`);
           fail('Lost the USB connection to the interface.');
         }
         break;
       }
     }
+  };
+
+  /** Opens, resets and claims the device, then starts reading from it. */
+  const openDevice = async (chosen: UsbDevice): Promise<boolean> => {
+    const mine = generation;
+    try {
+      if (!chosen.opened) await chosen.open();
+      await chosen.selectConfiguration(1);
+
+      // Vernier's own transport resets every device except the LabQuest 3
+      // before claiming it, and tolerates the reset failing. Windows often
+      // rejects it; a Mini left mid-session by Logger Pro needs it.
+      if (chosen.productId !== 0x0015) {
+        await chosen.reset().catch((error: unknown) => {
+          notes.push(`device.reset() failed (expected on Windows): ${String(error)}`);
+        });
+      }
+
+      const usbInterface = pickInterface(chosen.configuration);
+      if (!usbInterface) {
+        fail('The interface exposes no USB interface to claim.');
+        return false;
+      }
+
+      interfaceNumber = usbInterface.interfaceNumber;
+      await chosen.claimInterface(interfaceNumber);
+
+      const incoming = pickEndpoint(usbInterface, 'in');
+      const outgoing = pickEndpoint(usbInterface, 'out');
+
+      if (!incoming || !outgoing) {
+        fail('Could not find the USB endpoints to talk to the interface.');
+        return false;
+      }
+
+      inEndpoint = incoming.endpointNumber;
+      outEndpoint = outgoing.endpointNumber;
+      // A pipe left halted by an earlier session stays halted until cleared.
+      await chosen.clearHalt('in', inEndpoint).catch(() => {});
+      await chosen.clearHalt('out', outEndpoint).catch(() => {});
+      notes.push(
+        `Claimed interface ${interfaceNumber}; ${incoming.type} IN ${inEndpoint}, ${outgoing.type} OUT ${outEndpoint}.`,
+      );
+    } catch (error) {
+      notes.push(`claim failed: ${String(error)}`);
+      fail(
+        'The browser could not claim the interface. Close Logger Pro, Graphical Analysis, or ' +
+          'any other tab holding the LabQuest, then try again.',
+      );
+      return false;
+    }
+
+    // Disconnected while this was opening: leave nothing held.
+    if (mine !== generation) {
+      await chosen.close().catch(() => {});
+      return false;
+    }
+
+    reading = true;
+    void readLoop(mine);
+    return true;
+  };
+
+  /**
+   * Sends INIT. The watchdog is armed first and the write is not awaited: a
+   * write to a device that is not listening can hang, and must still time out.
+   * A rejected write is already noted by `write`, and times out the same way.
+   */
+  const beginSession = (periodSeconds: number) => {
+    const opened = startSession({ profile, periodSeconds });
+    session = opened.state;
+    setStatus({ kind: 'connecting', message: describePhase(session), sensorName: null });
+    armWatchdog();
+    opened.writes.forEach((packet) => {
+      void write(packet).catch(() => {});
+    });
+  };
+
+  /** Closing the device abandons any hung transfer; then start over. */
+  const reopen = async (periodSeconds: number) => {
+    const chosen = device;
+    if (!chosen) return;
+    notes.push(`No reply to INIT; reopening the interface (attempt ${wakeAttempts}).`);
+    setStatus({ kind: 'connecting', message: 'No reply. Resetting the interface', sensorName: null });
+
+    session = null;
+    reading = false;
+    generation += 1;
+    const mine = generation;
+    await Promise.race([
+      chosen
+        .releaseInterface(interfaceNumber)
+        .catch(() => {})
+        .then(() => chosen.close())
+        .catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, CLOSE_TIMEOUT_MS)),
+    ]);
+    if (mine !== generation) return;
+    if (await openDevice(chosen)) beginSession(periodSeconds);
   };
 
   return {
@@ -393,52 +513,7 @@ export const createNgioUsbTransport = ({
         return;
       }
 
-      try {
-        if (!chosen.opened) await chosen.open();
-        await chosen.selectConfiguration(1);
-
-        // Vernier's own transport resets every device except the LabQuest 3
-        // before claiming it, and tolerates the reset failing. Windows often
-        // rejects it; a Mini left mid-session by Logger Pro needs it.
-        if (known.productId !== 0x0015) {
-          await chosen.reset().catch((error: unknown) => {
-            notes.push(`device.reset() failed (expected on Windows): ${String(error)}`);
-          });
-        }
-
-        const usbInterface = pickInterface(chosen.configuration);
-        if (!usbInterface) {
-          fail('The interface exposes no USB interface to claim.');
-          return;
-        }
-
-        interfaceNumber = usbInterface.interfaceNumber;
-        await chosen.claimInterface(interfaceNumber);
-
-        const incoming = pickEndpoint(usbInterface, 'in');
-        const outgoing = pickEndpoint(usbInterface, 'out');
-
-        if (!incoming || !outgoing) {
-          fail('Could not find the USB endpoints to talk to the interface.');
-          return;
-        }
-
-        inEndpoint = incoming.endpointNumber;
-        outEndpoint = outgoing.endpointNumber;
-        notes.push(
-          `Claimed interface ${interfaceNumber}; ${incoming.type} IN ${inEndpoint}, ${outgoing.type} OUT ${outEndpoint}.`,
-        );
-      } catch (error) {
-        notes.push(`claim failed: ${String(error)}`);
-        fail(
-          'The browser could not claim the interface. Close Logger Pro, Graphical Analysis, or ' +
-            'any other tab holding the LabQuest, then try again.',
-        );
-        return;
-      }
-
-      reading = true;
-      void readLoop();
+      if (!(await openDevice(chosen))) return;
 
       setStatus({ kind: 'ready', message: 'Interface ready', sensorName: null });
     },
@@ -449,14 +524,8 @@ export const createNgioUsbTransport = ({
         return;
       }
 
-      const opened = startSession({ profile, periodSeconds });
-      session = opened.state;
-      setStatus({ kind: 'connecting', message: describePhase(session), sensorName: null });
-
-      for (const packet of opened.writes) {
-        await write(packet);
-      }
-      armWatchdog();
+      wakeAttempts = 0;
+      beginSession(periodSeconds);
     },
 
     setPeriod: async (periodSeconds: number) => {
@@ -513,6 +582,7 @@ export const createNgioUsbTransport = ({
       }
 
       reading = false;
+      generation += 1;
       if (device?.opened) {
         await device.releaseInterface(interfaceNumber).catch(() => {});
         await device.close().catch(() => {});

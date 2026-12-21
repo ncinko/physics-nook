@@ -434,6 +434,11 @@ near(simulatedSignal(BUMP_PERIOD_S + BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9)
   const second = createAnalogDecoder({ 2: 51 }, 0.05);
   assert.equal(second.push({ counter: 0, channels: [2], rows: [[13100]] })[0].channels.ch2, 0);
 
+  // An unplugged plate reads nothing while the other carries on.
+  const [half] = two.push({ counter: 1, channels: [1, 2], rows: [[13100, 20000]] }, [2]);
+  assert.equal(half.channels.ch1, 0);
+  assert.ok(Number.isNaN(half.channels.ch2));
+
   // Calibration composes with the gain in force and refuses bad input.
   const first = calibrateForce(650, 70);
   assert.ok(first.ok && Math.abs(first.gain - (70 * 9.80665) / 650) < 1e-9);

@@ -214,6 +214,10 @@ export interface SessionState {
    * status alone.
    */
   retuning: boolean;
+  /** Analog channels whose sensor has been pulled out while streaming. */
+  unplugged: number[];
+  /** The sensor-ID check awaiting its reply while streaming. */
+  idPoll: { channel: number; counter: number } | null;
   /** Ping edge awaiting its echo, in capture-clock ticks. */
   pendingPingTicks: number | null;
   /** Timestamp of the first ping, so sample times start at zero. */
@@ -243,6 +247,8 @@ export type SessionEvent =
   | { type: 'report'; bytes: Uint8Array }
   | { type: 'stop' }
   | { type: 'timeout' }
+  /** While streaming analog channels, ask whether the next one is still there. */
+  | { type: 'poll' }
   /** Change the sample rate without tearing the session down. */
   | { type: 'set-period'; periodSeconds: number };
 
@@ -280,6 +286,8 @@ const createState = (options: SessionOptions = {}): SessionState => {
     sensorName: 'Unknown',
     sampleCount: 0,
     retuning: false,
+    unplugged: [],
+    idPoll: null,
     pendingPingTicks: null,
     originTicks: null,
     error: null,
@@ -505,8 +513,25 @@ const consumeResponse = (state: SessionState, packet: NgioPacket): StepResult =>
   // Graphical Analysis polling GET_SENSOR_ID throughout a run, and we change
   // the sample rate mid-stream. None of those replies may touch the phase or
   // the sample clock, which resetting `originTicks` here would silently do.
+  // The one exception is our own check that an analog sensor is still plugged
+  // in. Only a full reply counts: a one-byte one is a "busy", not an ID of zero.
   if (state.phase === 'streaming') {
-    return nothing(state);
+    const poll = state.idPoll;
+    if (
+      !poll ||
+      packet.command !== NGIO_CMD_ID.GET_SENSOR_ID ||
+      packet.requestCounter !== poll.counter ||
+      packet.payload.length < 4
+    ) {
+      return nothing(state);
+    }
+    const present = parseSensorIdPayload(packet.payload) === state.channelSensorIds[poll.channel];
+    const others = state.unplugged.filter((channel) => channel !== poll.channel);
+    return nothing({
+      ...state,
+      idPoll: { ...poll, counter: -1 },
+      unplugged: present ? others : [...others, poll.channel],
+    });
   }
 
   // Ignore anything that is not the reply we are waiting on. The device also
@@ -624,6 +649,25 @@ export const step = (state: SessionState, event: SessionEvent): StepResult => {
     // A stop that lands mid-retune abandons it; what follows is a stop, not a
     // rate change that will come back.
     return advanceTo({ ...state, retuning: false }, 'stopping');
+  }
+
+  if (event.type === 'poll') {
+    const analog = state.activeChannels.filter(isAnalogChannel);
+    if (state.phase !== 'streaming' || state.profileId !== 'lab' || analog.length === 0) {
+      return nothing(state);
+    }
+    const channel = analog[(analog.indexOf(state.idPoll?.channel ?? -1) + 1) % analog.length];
+    const counter = nextRollingCounter(state.rollingCounter);
+    return {
+      ...nothing({ ...state, rollingCounter: counter, idPoll: { channel, counter } }),
+      writes: [
+        encodeCommand({
+          command: NGIO_CMD_ID.GET_SENSOR_ID,
+          rollingCounter: counter,
+          params: getSensorIdParams(channel),
+        }),
+      ],
+    };
   }
 
   if (event.type === 'set-period') {

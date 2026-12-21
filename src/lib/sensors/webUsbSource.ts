@@ -19,6 +19,8 @@ const hasAnalog = (activeChannels: readonly number[]): boolean =>
     (channel) => channel === NGIO_CHANNEL_ID.ANALOG1 || channel === NGIO_CHANNEL_ID.ANALOG2,
   );
 
+const ID_POLL_MS = 400;
+
 export const createWebUsbSensorSource = (): SensorSource => {
   const samples = createEmitter<SensorSample>();
   const channelEvents = createEmitter<SensorChannel[]>();
@@ -27,12 +29,18 @@ export const createWebUsbSensorSource = (): SensorSource => {
   let analogDecoder: AnalogDecoder | null = null;
   let heartbeat: ReturnType<typeof setInterval> | null = null;
   let periodSeconds = 0.05;
+  /** Checks, one channel per tick, that analog sensors are still plugged in. */
+  let idPoll: ReturnType<typeof setInterval> | null = null;
   /** Host time of the first device edge, i.e. device time zero. */
   let wallOrigin: number | null = null;
 
   const stopHeartbeat = () => {
     if (heartbeat !== null) clearInterval(heartbeat);
     heartbeat = null;
+  };
+  const stopIdPoll = () => {
+    if (idPoll !== null) clearInterval(idPoll);
+    idPoll = null;
   };
 
   const transport = createNgioUsbTransport({
@@ -47,11 +55,13 @@ export const createWebUsbSensorSource = (): SensorSource => {
     // A (re)start re-zeroes the device clock, so a new decoder starts a new timeline.
     onStreamStart: (session) => {
       stopHeartbeat();
+      stopIdPoll();
       if (hasAnalog(session.activeChannels)) {
         decoder = null;
         analogDecoder = createAnalogDecoder(session.channelSensorIds, periodSeconds);
         channels = analogDecoder.channels;
         channelEvents.emit(channels);
+        idPoll = setInterval(() => transport.poll(), ID_POLL_MS);
         return;
       }
       analogDecoder = null;
@@ -76,9 +86,9 @@ export const createWebUsbSensorSource = (): SensorSource => {
       }
     },
 
-    onStreaming: (result) => {
+    onStreaming: (result, session) => {
       result.analog.forEach((blob) => {
-        analogDecoder?.push(blob).forEach((sample) => samples.emit(sample));
+        analogDecoder?.push(blob, session.unplugged).forEach((sample) => samples.emit(sample));
       });
       if (!decoder) return;
       if (wallOrigin === null && result.edges.length > 0) wallOrigin = performance.now();
@@ -103,11 +113,13 @@ export const createWebUsbSensorSource = (): SensorSource => {
 
     stop: async () => {
       stopHeartbeat();
+      stopIdPoll();
       await transport.stop();
     },
 
     disconnect: async () => {
       stopHeartbeat();
+      stopIdPoll();
       await transport.disconnect();
       decoder = null;
       analogDecoder = null;

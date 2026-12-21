@@ -184,6 +184,8 @@ export interface NgioUsbTransport {
   connect: () => Promise<void>;
   start: (options?: StartOptions) => Promise<void>;
   setPeriod: (periodSeconds: number) => Promise<void>;
+  /** Asks, mid-stream, whether an analog sensor is still plugged in. */
+  poll: () => void;
   stop: () => Promise<void>;
   disconnect: () => Promise<void>;
   onStatus: (listener: (status: SourceStatus) => void) => () => void;
@@ -558,6 +560,15 @@ export const createNgioUsbTransport = ({
       // needs the same watchdog. Without it a device that goes quiet part way
       // through leaves the stream stopped and nothing ever says so.
       if (result.writes.length > 0) armWatchdog();
+    },
+
+    poll: () => {
+      if (!session) return;
+      const result = step(session, { type: 'poll' });
+      session = result.state;
+      result.writes.forEach((packet) => {
+        void write(packet).catch(() => {});
+      });
     },
 
     stop: async () => {

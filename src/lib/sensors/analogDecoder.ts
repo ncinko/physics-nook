@@ -35,7 +35,8 @@ export const createAnalogDecoder = (
   return {
     channels,
 
-    push: (blob: NgioAnalogBlob): SensorSample[] => {
+    /** `unplugged` channels read NaN: an empty port floats rather than reading zero. */
+    push: (blob: NgioAnalogBlob, unplugged: readonly number[] = []): SensorSample[] => {
       // Blobs that went missing still took their time. The counter wraps at 256.
       if (lastCounter !== null) {
         const skipped = ((blob.counter - lastCounter + 256) % 256) - 1;
@@ -51,7 +52,9 @@ export const createAnalogDecoder = (
               const raw = row[blob.channels.indexOf(port)];
               return [
                 id,
-                raw === undefined ? Number.NaN : sensor.toPhysical(raw, DEFAULT_SENSOR_CONTEXT),
+                raw === undefined || unplugged.includes(port)
+                  ? Number.NaN
+                  : sensor.toPhysical(raw, DEFAULT_SENSOR_CONTEXT),
               ];
             }),
           ),

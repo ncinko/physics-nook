@@ -1474,6 +1474,19 @@ const runEdges = (
     assert.deepEqual(result.edges, []);
   });
 
+  // A plate pulled out mid-stream is noticed, and so is putting it back.
+  const polled = step(plate.state, { type: 'poll' });
+  const request = polled.writes[0];
+  assert.deepEqual([request[4], request[5]], [NGIO_CMD_ID.GET_SENSOR_ID, NGIO_CHANNEL_ID.ANALOG1]);
+  const busy = step(polled.state, { type: 'report', bytes: replyTo(request, [0x30]) });
+  assert.deepEqual(busy.state.unplugged, [], 'a busy reply is not an empty port');
+  const gone = step(polled.state, { type: 'report', bytes: replyTo(request, [0, 0, 0, 0, 0, 0, 0, 0]) });
+  assert.deepEqual(gone.state.unplugged, [NGIO_CHANNEL_ID.ANALOG1]);
+  assert.equal(gone.state.phase, 'streaming');
+  const again = step(gone.state, { type: 'poll' });
+  const back = step(again.state, { type: 'report', bytes: replyTo(again.writes[0], [51, 0, 0, 0, 1, 0, 0, 0]) });
+  assert.deepEqual(back.state.unplugged, []);
+
   // A plate alongside a digital sensor is refused.
   const mixed = drive({ [NGIO_CHANNEL_ID.ANALOG1]: 51, [NGIO_CHANNEL_ID.DIGITAL1]: 2 });
   assert.equal(mixed.state.phase, 'failed');

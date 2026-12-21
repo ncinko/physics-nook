@@ -9,6 +9,8 @@ import {
   seriesStats,
   smooth,
 } from '../../src/lib/sensors/analysis.ts';
+import { createAnalogDecoder } from '../../src/lib/sensors/analogDecoder.ts';
+import { calibrateForce, readStoredGain } from '../../src/lib/sensors/forceCalibration.ts';
 import { createRecorder, nextRunLabel, tareOffset } from '../../src/lib/sensors/recording.ts';
 import { serializeSensorRuns } from '../../src/lib/sensors/export.ts';
 import { cell } from '../../src/lib/sensors/delimited.ts';
@@ -404,6 +406,37 @@ near(simulatedSignal(BUMP_PERIOD_S + BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9)
   assert.equal(ramp.fit, 'quadratic');
   assert.deepEqual(ramp.missing, []);
   assert.equal(ramp.triggerMode, 'immediate');
+}
+
+// --- force plate --------------------------------------------------------------
+{
+  const decoder = createAnalogDecoder(1, 51, 0.25);
+  assert.deepEqual(decoder.channels, [
+    { id: 'ch1', name: 'Force Plate (CH 1)', unit: 'N', quantity: 'Force' },
+  ]);
+
+  // Captured means: about 13118 empty, 22637 with a person of about 160 lb.
+  const [empty] = decoder.push({ counter: 254, readings: [13118] });
+  const [loaded] = decoder.push({ counter: 255, readings: [22637] });
+  assert.equal(empty.t, 0);
+  assert.equal(loaded.t, 0.25);
+  assert.ok(Math.abs(loaded.channels.ch1 - empty.channels.ch1 - 712) < 3);
+
+  // The counter wraps, and a lost blob still takes its time.
+  assert.equal(decoder.push({ counter: 0, readings: [13100] })[0].t, 0.5);
+  assert.equal(decoder.push({ counter: 2, readings: [13100] })[0].t, 1);
+
+  // Calibration composes with the gain in force and refuses bad input.
+  const first = calibrateForce(650, 70);
+  assert.ok(first.ok && Math.abs(first.gain - (70 * 9.80665) / 650) < 1e-9);
+  const again = calibrateForce(70 * 9.80665, 70, first.ok ? first.gain : 1);
+  assert.ok(first.ok && again.ok && Math.abs(again.gain - first.gain) < 1e-9);
+  assert.equal(calibrateForce(9.8, 1).ok, false, 'too light');
+  assert.equal(calibrateForce(0, 70).ok, false, 'empty plate');
+  assert.equal(calibrateForce(650, Number.NaN).ok, false);
+  assert.equal(readStoredGain(null), 1);
+  assert.equal(readStoredGain('junk'), 1);
+  assert.equal(readStoredGain('1.05'), 1.05);
 }
 
 console.log('Sensor lab library tests passed.');

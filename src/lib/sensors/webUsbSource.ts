@@ -1,23 +1,30 @@
 /**
- * A LabQuest's digital ports as a sensor-lab source, over WebUSB.
+ * A LabQuest as a sensor-lab source, over WebUSB.
  *
- * Motion Detectors and Photogates on DIG 1 and DIG 2, in any mix. The device
- * work is `vernier/sources/ngioUsbTransport.ts`; turning edges into samples is
- * `digitalDecoder.ts`. What is left here is wiring and one timer.
- *
- * Analog ports (CH 1, CH 2) are not read: there is no decoder for them yet.
+ * Motion Detectors and Photogates on DIG 1 and DIG 2, in any mix, or one Force
+ * Plate on CH 1 or CH 2. The device work is `vernier/sources/ngioUsbTransport.ts`;
+ * turning edges into samples is `digitalDecoder.ts`, and analog readings
+ * `analogDecoder.ts`. What is left here is wiring and one timer.
  */
 
+import { NGIO_CHANNEL_ID } from '../vernier/ngioPackets.ts';
 import { createNgioUsbTransport } from '../vernier/sources/ngioUsbTransport.ts';
+import { createAnalogDecoder, type AnalogDecoder } from './analogDecoder.ts';
 import { createDigitalDecoder, hasPeriodicSensor, type DigitalDecoder } from './digitalDecoder.ts';
 import { createEmitter, type SensorSource, type SensorSourceStatus } from './source.ts';
 import type { SensorChannel, SensorSample } from './types.ts';
+
+const analogPort = (activeChannels: readonly number[]): number | undefined =>
+  activeChannels.find(
+    (channel) => channel === NGIO_CHANNEL_ID.ANALOG1 || channel === NGIO_CHANNEL_ID.ANALOG2,
+  );
 
 export const createWebUsbSensorSource = (): SensorSource => {
   const samples = createEmitter<SensorSample>();
   const channelEvents = createEmitter<SensorChannel[]>();
   let channels: SensorChannel[] = [];
   let decoder: DigitalDecoder | null = null;
+  let analogDecoder: AnalogDecoder | null = null;
   let heartbeat: ReturnType<typeof setInterval> | null = null;
   let periodSeconds = 0.05;
   /** Host time of the first device edge, i.e. device time zero. */
@@ -29,15 +36,26 @@ export const createWebUsbSensorSource = (): SensorSource => {
   };
 
   const transport = createNgioUsbTransport({
-    profile: 'digital',
-    // Only a Motion Detector pings on a fixed period. Gates sending nothing
-    // are waiting, not stalled.
-    streamingWatchdog: (session) => hasPeriodicSensor(session.channelSensorIds),
-    sourceLabel: 'LabQuest digital ports over USB (WebUSB)',
+    profile: 'lab',
+    // A Motion Detector and an analog sensor report on a fixed period. Gates
+    // sending nothing are waiting, not stalled.
+    streamingWatchdog: (session) =>
+      analogPort(session.activeChannels) !== undefined ||
+      hasPeriodicSensor(session.channelSensorIds),
+    sourceLabel: 'LabQuest over USB (WebUSB)',
 
     // A (re)start re-zeroes the device clock, so a new decoder starts a new timeline.
     onStreamStart: (session) => {
       stopHeartbeat();
+      const port = analogPort(session.activeChannels);
+      if (port !== undefined) {
+        decoder = null;
+        analogDecoder = createAnalogDecoder(port, session.channelSensorIds[port], periodSeconds);
+        channels = analogDecoder.channels;
+        channelEvents.emit(channels);
+        return;
+      }
+      analogDecoder = null;
       decoder = createDigitalDecoder(session.channelSensorIds);
       channels = decoder.channels;
       channelEvents.emit(channels);
@@ -60,6 +78,9 @@ export const createWebUsbSensorSource = (): SensorSource => {
     },
 
     onStreaming: (result) => {
+      result.analog.forEach((blob) => {
+        analogDecoder?.push(blob).forEach((sample) => samples.emit(sample));
+      });
       if (!decoder) return;
       if (wallOrigin === null && result.edges.length > 0) wallOrigin = performance.now();
       result.edges.forEach((edge) => {
@@ -90,6 +111,7 @@ export const createWebUsbSensorSource = (): SensorSource => {
       stopHeartbeat();
       await transport.disconnect();
       decoder = null;
+      analogDecoder = null;
       channels = [];
       samples.clear();
       channelEvents.clear();

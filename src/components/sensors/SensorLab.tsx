@@ -22,6 +22,11 @@ import {
   seriesStats,
   type FitKind,
 } from '../../lib/sensors/analysis';
+import {
+  FORCE_GAIN_STORAGE_KEY,
+  calibrateForce,
+  readStoredGain,
+} from '../../lib/sensors/forceCalibration';
 import { serializeSensorRuns, type ExportLayout } from '../../lib/sensors/export';
 import { isProbeSupported, runHardwareProbe } from '../../lib/sensors/hardwareProbe';
 import { SENSOR_LABS, findLab, resolveLab } from '../../lib/sensors/labs';
@@ -102,6 +107,8 @@ export default function SensorLab() {
   const liveRef = useRef<{ t: number[]; v: Record<string, number[]> }>({ t: [], v: {} });
   const latestRef = useRef<Record<string, number>>({});
   const offsetsRef = useRef<Record<string, number>>({});
+  /** Slope corrections by channel id, applied after the zero offset. */
+  const gainsRef = useRef<Record<string, number>>({});
   const plotRef = useRef<SVGSVGElement | null>(null);
   /** The fit a loaded lab starts its analysis with, read when a run finishes. */
   const labFitRef = useRef<FitKind>('none');
@@ -133,11 +140,19 @@ export default function SensorLab() {
   const [notice, setNotice] = useState<string | null>(null);
   const [, setTick] = useState(0);
   const [probing, setProbing] = useState(false);
+  const [forceGain, setForceGain] = useState(1);
+  const [massKg, setMassKg] = useState('');
+  const [calibrationNote, setCalibrationNote] = useState('');
   const [probeProgress, setProbeProgress] = useState('');
   const [probeText, setProbeText] = useState<string | null>(null);
 
   useEffect(() => {
     setRuns(loadRuns());
+    try {
+      setForceGain(readStoredGain(window.localStorage.getItem(FORCE_GAIN_STORAGE_KEY)));
+    } catch {
+      /* storage blocked: start uncalibrated */
+    }
     setLoaded(true);
   }, []);
   useEffect(() => {
@@ -223,7 +238,7 @@ export default function SensorLab() {
       const live = liveRef.current;
       live.t.push(sample.t);
       Object.entries(sample.channels).forEach(([id, raw]) => {
-        const value = raw - (offsetsRef.current[id] ?? 0);
+        const value = (raw - (offsetsRef.current[id] ?? 0)) * (gainsRef.current[id] ?? 1);
         latestRef.current[id] = value;
         (live.v[id] ??= []).push(value);
       });
@@ -304,12 +319,42 @@ export default function SensorLab() {
     setNotice(null);
   };
 
+  // The Force Plate is the only analog sensor, on whichever analog port it sits.
+  const isForcePlate =
+    sourceRef.current?.isReal === true && (channel?.id === 'ch1' || channel?.id === 'ch2');
+  // Refs, not state, feed the stream; keep them in step with the stored gain.
+  gainsRef.current = { ch1: forceGain, ch2: forceGain };
+
+  const applyForceGain = (gain: number, note: string) => {
+    // Buffered readings carry the old gain; drop them so Zero cannot mix the two.
+    liveRef.current = { t: [], v: {} };
+    latestRef.current = {};
+    gainsRef.current = { ch1: gain, ch2: gain };
+    setForceGain(gain);
+    setCalibrationNote(note);
+    try {
+      window.localStorage.setItem(FORCE_GAIN_STORAGE_KEY, String(gain));
+    } catch {
+      /* storage blocked: the calibration lasts until the page closes */
+    }
+  };
+
+  const calibrate = () => {
+    if (!channel) return;
+    const recent = (liveRef.current.v[channel.id] ?? []).slice(-20);
+    const measured = recent.length > 0 ? tareOffset(recent) : Number.NaN;
+    const result = calibrateForce(measured, Number.parseFloat(massKg), forceGain);
+    if (result.ok) applyForceGain(result.gain, 'Calibrated and saved in this browser.');
+    else setCalibrationNote(result.message);
+  };
+
   const tare = () => {
     if (!channel) return;
     const recent = (liveRef.current.v[channel.id] ?? []).slice(-10);
     // Live values already have the old offset removed; add it back, then average.
     const previous = offsetsRef.current[channel.id] ?? 0;
-    offsetsRef.current[channel.id] = previous + tareOffset(recent);
+    offsetsRef.current[channel.id] =
+      previous + tareOffset(recent) / (gainsRef.current[channel.id] ?? 1);
   };
 
   const showLive = () => {
@@ -666,9 +711,8 @@ export default function SensorLab() {
               <summary className="cursor-pointer text-[var(--text-muted)]">Hardware tools</summary>
               <div className="mt-2 flex flex-col gap-2">
                 <p className="type-supporting m-0 max-w-prose text-[var(--text-muted)]">
-                  Motion Detectors and Photogates on DIG 1 and DIG 2 connect above. Analog sensors (CH 1,
-                  CH 2) are not connectable yet: plug them in and run the probe to capture what the
-                  LabQuest sends.
+                  Motion Detectors, Photogates and the Force Plate connect above. For any other sensor,
+                  plug it in and run the probe to capture what the LabQuest sends.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Button variant="secondary" onClick={() => void probe()} disabled={probing}>
@@ -900,6 +944,43 @@ export default function SensorLab() {
                   <Readout.Value label={channel.quantity} value={fmt(latest)} unit={channel.unit} />
                 )}
               </Readout>
+              {isForcePlate ? (
+                <details className="text-sm">
+                  <summary className="cursor-pointer font-medium">Calibrate with a known weight</summary>
+                  <p className="type-supporting my-2 text-[var(--text-muted)]">
+                    Zero the empty plate. Put a known mass on it, keep it still, then press Calibrate.
+                    Heavier is better: your own weight from a bathroom scale works well.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="inline-flex items-center gap-2">
+                      <span className="font-medium">Mass</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={massKg}
+                        onChange={(event) => setMassKg(event.target.value)}
+                        className="w-20 rounded-md border border-[var(--grid-line)] bg-[var(--surface-plot)] px-2 py-1 text-right font-mono tabular-nums"
+                      />
+                      <span className="text-[var(--text-muted)]">kg</span>
+                    </label>
+                    <Button variant="secondary" onClick={calibrate} disabled={recording}>
+                      Calibrate
+                    </Button>
+                    {forceGain !== 1 ? (
+                      <Button
+                        variant="secondary"
+                        onClick={() => applyForceGain(1, 'Calibration reset.')}
+                        disabled={recording}
+                      >
+                        Reset
+                      </Button>
+                    ) : null}
+                  </div>
+                  <p role="status" className="type-supporting mb-0 mt-2">
+                    {calibrationNote}
+                  </p>
+                </details>
+              ) : null}
               <div className="flex flex-wrap items-center gap-3">
                 <Select label="Record for" value={duration} onChange={setDuration} options={DURATION_OPTIONS} />
                 <Select

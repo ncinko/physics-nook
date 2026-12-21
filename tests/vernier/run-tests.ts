@@ -1380,10 +1380,10 @@ const runEdges = (
   assert.equal(after.samples.length, 0);
 }
 
-// --- digital profile: motion detectors and photogates, any mix ---------------
+// --- lab profile: digital sensors in any mix, or one Force Plate --------------
 {
   const drive = (ids: Record<number, number>) => {
-    const opened = startSession({ profile: 'digital' });
+    const opened = startSession({ profile: 'lab' });
     let state: SessionState = opened.state;
     let writes = opened.writes;
     const sent: Uint8Array[] = [...writes];
@@ -1449,11 +1449,41 @@ const runEdges = (
   // points at the probe.
   const empty = drive({});
   assert.equal(empty.state.phase, 'failed');
-  assert.match(empty.state.error ?? '', /No Motion Detector or Photogate detected on DIG 1 or DIG 2/);
+  assert.match(empty.state.error ?? '', /No readable sensor found/);
   const wrong = drive({ [NGIO_CHANNEL_ID.DIGITAL1]: 77 });
   assert.equal(wrong.state.phase, 'failed');
   assert.match(wrong.state.error ?? '', /DIG 1 has an unrecognised sensor \(ID 77\)/);
   assert.match(wrong.state.error ?? '', /probe/i);
+
+  // A Force Plate alone is configured for level snapshots on its analog port.
+  const plate = drive({ [NGIO_CHANNEL_ID.ANALOG1]: 51 });
+  assert.equal(plate.state.phase, 'streaming', plate.state.error ?? '');
+  assert.deepEqual(plate.state.activeChannels, [NGIO_CHANNEL_ID.ANALOG1]);
+  assert.match(describePhase(plate.state), /Force Plate on CH 1/);
+
+  // Three blobs as captured from a LabQuest Mini: empty, loaded, and a repeat.
+  const hex = (text: string) => Uint8Array.from(text.split(' ').map((byte) => Number.parseInt(byte, 16)));
+  const captured = [
+    ['20 0a 00 9e 00 00 02 01 3e 33', 0, 13118],
+    ['20 0a 01 1e 00 00 02 01 98 58', 1, 22680],
+    ['20 0a 02 8f 00 00 02 01 07 59', 2, 22791],
+  ] as const;
+  captured.forEach(([frame, counter, reading]) => {
+    const result = step(plate.state, { type: 'report', bytes: hex(frame) });
+    assert.deepEqual(result.analog, [{ counter, readings: [reading] }]);
+    assert.deepEqual(result.edges, []);
+  });
+
+  // A plate alongside a digital sensor, or a second plate, is refused.
+  const mixed = drive({ [NGIO_CHANNEL_ID.ANALOG1]: 51, [NGIO_CHANNEL_ID.DIGITAL1]: 2 });
+  assert.equal(mixed.state.phase, 'failed');
+  assert.match(mixed.state.error ?? '', /on its own/);
+  assert.equal(drive({ [NGIO_CHANNEL_ID.ANALOG1]: 51, [NGIO_CHANNEL_ID.ANALOG2]: 51 }).state.phase, 'failed');
+
+  // An unreadable analog sensor does not block the digital ports.
+  const ignored = drive({ [NGIO_CHANNEL_ID.ANALOG1]: 77, [NGIO_CHANNEL_ID.DIGITAL1]: 2 });
+  assert.equal(ignored.state.phase, 'streaming', ignored.state.error ?? '');
+  assert.deepEqual(ignored.state.activeChannels, [NGIO_CHANNEL_ID.DIGITAL1]);
 }
 
 console.log('vernier device layer tests passed');

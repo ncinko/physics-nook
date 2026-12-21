@@ -391,6 +391,29 @@ export const decodeMeasurementPayload = (payload: Uint8Array): NgioEdgeEvent[] =
   return events;
 };
 
+/** The readings in one analog measurement blob. */
+export interface NgioAnalogBlob {
+  /** The packet's one-byte sequence counter. */
+  counter: number;
+  readings: number[];
+}
+
+/**
+ * Decodes an analog blob payload, `00 00 02 xx` followed by 16-bit little-endian
+ * readings. Returns nothing for any other shape. See `sensors/analogDecoder.ts`
+ * for what is and is not established about the header.
+ */
+export const decodeAnalogPayload = (payload: Uint8Array): number[] => {
+  if (payload.length < 6 || payload[0] !== 0 || payload[2] !== 2 || payload.length % 2 !== 0) {
+    return [];
+  }
+  const readings: number[] = [];
+  for (let offset = 4; offset < payload.length; offset += 2) {
+    readings.push(payload[offset] | (payload[offset + 1] << 8));
+  }
+  return readings;
+};
+
 export const toHex = (bytes: Uint8Array | readonly number[]): string =>
   Array.from(bytes)
     .map((byte) => byte.toString(16).padStart(2, '0'))

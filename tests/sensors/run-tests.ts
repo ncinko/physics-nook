@@ -12,6 +12,7 @@ import {
 import { parseSensorRecord } from '../../src/lib/vernier/sensorRecord.ts';
 import { FORCE_PLATE_RECORD, MAGNET_RECORD } from '../vernier/sensor-records.ts';
 import { convertValue } from '../../src/lib/sensors/units.ts';
+import { rateChoices, wantedPeriod } from '../../src/lib/sensors/rates.ts';
 import { createMixedMerger } from '../../src/lib/sensors/mixedMerger.ts';
 import { createAnalogDecoder } from '../../src/lib/sensors/analogDecoder.ts';
 import { calibrateForce, readStoredGain } from '../../src/lib/sensors/forceCalibration.ts';
@@ -410,6 +411,15 @@ near(simulatedSignal(BUMP_PERIOD_S + BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9)
   assert.equal(ramp.fit, 'quadratic');
   assert.deepEqual(ramp.missing, []);
   assert.equal(ramp.triggerMode, 'immediate');
+}
+
+// --- sample rates -------------------------------------------------------------
+{
+  assert.equal(wantedPeriod(null, false), 0.05, 'live readouts stay quick');
+  assert.equal(wantedPeriod(null, true), 1, 'an idle Motion Detector clicks once a second');
+  assert.equal(wantedPeriod(0.02, true), 0.02, 'collecting uses the chosen rate');
+  assert.ok(rateChoices(false).includes(100));
+  assert.equal(Math.max(...rateChoices(true)), 50);
 }
 
 // --- analog and digital together ----------------------------------------------

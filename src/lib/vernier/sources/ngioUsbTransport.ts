@@ -117,11 +117,13 @@ const DISCONNECT_STOP_TIMEOUT_MS = 250;
 /**
  * A LabQuest whose last session ended without a stop (the computer slept, the
  * tab was closed) goes on streaming and ignores INIT; seen on a LabQuest Mini.
- * So a retry reopens the device and sends a stop first. These are how many times
- * to retry before asking for the cable to be replugged, how long closing may
+ * So a retry reopens the device and sends a stop first, and leaving the page
+ * sends one so the next visit does not start that way. Two retries were not
+ * always enough: a connection has succeeded on the fourth INIT after three went
+ * unanswered. These are how many times to retry before asking for the cable to be replugged, how long closing may
  * take, and how long to let a stop settle before the next INIT.
  */
-const MAX_WAKE_ATTEMPTS = 2;
+const MAX_WAKE_ATTEMPTS = 4;
 const CLOSE_TIMEOUT_MS = 1000;
 const STOP_SETTLE_MS = 100;
 
@@ -248,6 +250,11 @@ export const createNgioUsbTransport = ({
 
   const armWatchdog = () => {
     clearWatchdog();
+    // Slow sampling leaves long, normal gaps between measurements.
+    const patience =
+      session?.phase === 'streaming'
+        ? Math.max(RESPONSE_TIMEOUT_MS, session.periodSeconds * 3000)
+        : RESPONSE_TIMEOUT_MS;
     watchdog = setTimeout(() => {
       if (!session) return;
       const waking = session.phase === 'init';
@@ -263,7 +270,17 @@ export const createNgioUsbTransport = ({
           ? 'The interface did not wake up. Unplug its USB cable, plug it back in, and connect again.'
           : (result.state.error ?? 'The interface stopped responding.'),
       );
-    }, RESPONSE_TIMEOUT_MS);
+    }, patience);
+  };
+
+  /**
+   * Closing or reloading the tab runs no cleanup, and a LabQuest left streaming
+   * may ignore the next visit. The write is issued at once and not awaited.
+   */
+  const stopOnLeave = () => {
+    if (!session || !device?.opened) return;
+    const packet = encodeCommand({ command: NGIO_CMD_ID.STOP_MEASUREMENTS, rollingCounter: 0 });
+    void write(packet).catch(() => {});
   };
 
   /**
@@ -440,6 +457,7 @@ export const createNgioUsbTransport = ({
     }
 
     reading = true;
+    if (typeof window !== 'undefined') window.addEventListener('pagehide', stopOnLeave);
     void readLoop(mine);
     return true;
   };
@@ -611,6 +629,7 @@ export const createNgioUsbTransport = ({
         ]);
       }
 
+      if (typeof window !== 'undefined') window.removeEventListener('pagehide', stopOnLeave);
       reading = false;
       generation += 1;
       if (device?.opened) {

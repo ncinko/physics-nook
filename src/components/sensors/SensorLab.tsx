@@ -28,6 +28,7 @@ import {
   calibrateForce,
   readStoredGain,
 } from '../../lib/sensors/forceCalibration';
+import { DEFAULT_RATE_HZ, IDLE_PERIOD_S, rateChoices } from '../../lib/sensors/rates';
 import { convertValue, type Scale } from '../../lib/sensors/units';
 import { serializeSensorRuns, type ExportLayout } from '../../lib/sensors/export';
 import { isProbeSupported, runHardwareProbe } from '../../lib/sensors/hardwareProbe';
@@ -48,7 +49,6 @@ const STORAGE_KEY = 'physics-nook-sensor-lab-runs-v1';
 const MAX_RUNS = 12;
 const LIVE_WINDOW_S = 10;
 const LIVE_REFRESH_MS = 100;
-const PERIOD_S = 0.05;
 const MAX_PLOT_POINTS = 700;
 /** Graph height in plot units (width is 720): taller than the shared 380 default. */
 const PLOT_HEIGHT = 480;
@@ -135,6 +135,9 @@ export default function SensorLab() {
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
   const [duration, setDuration] = useState('manual');
+  const [rateHz, setRateHz] = useState(String(DEFAULT_RATE_HZ));
+  /** Between pressing Collect and the stream running at the chosen rate. */
+  const [starting, setStarting] = useState(false);
   const [triggerMode, setTriggerMode] = useState<TriggerMode>('immediate');
   const [triggerLevel, setTriggerLevel] = useState('1');
   const [overlay, setOverlay] = useState(false);
@@ -229,6 +232,7 @@ export default function SensorLab() {
     recorderRef.current = null;
     recStartRef.current = null;
     setRecording(false);
+    void sourceRef.current?.collect(null);
     setRuns((previous) => {
       const run = recorder.finish(nextRunLabel(previous), `run-${Date.now()}`, Date.now());
       if (run.t.length === 0) {
@@ -317,7 +321,7 @@ export default function SensorLab() {
     // A refused picker, a wrong device or a failed claim reports itself through
     // the status; starting anyway would overwrite that message.
     if (statusRef.current.kind !== 'ready') return;
-    await source.start(PERIOD_S);
+    await source.start(IDLE_PERIOD_S);
   };
   const connectSimulated = () => connectSource(createSimulatedSource());
   const connectLabQuest = () => connectSource(createWebUsbSensorSource());
@@ -339,8 +343,13 @@ export default function SensorLab() {
     return () => window.clearInterval(id);
   }, [connected]);
 
-  const startRecording = () => {
-    if (!channel) return;
+  const startRecording = async () => {
+    const source = sourceRef.current;
+    if (!channel || !source) return;
+    setStarting(true);
+    await source.collect(1 / Number(rate));
+    setStarting(false);
+    if (sourceRef.current !== source || statusRef.current.kind === 'error') return;
     const level = Number.parseFloat(triggerLevel);
     recorderRef.current = createRecorder({
       channels: liveChannels,
@@ -365,6 +374,9 @@ export default function SensorLab() {
     setNotice(null);
   };
 
+  const rates = rateChoices(sourceRef.current?.isReal === true && liveChannels.some((entry) => entry.quantity === 'Position'));
+  const rate = rates.includes(Number(rateHz)) ? rateHz : String(rates[rates.length - 1]);
+
   // Refs, not state, feed the stream; keep them in step with the stored gains.
   gainsRef.current = forceGains;
 
@@ -385,8 +397,11 @@ export default function SensorLab() {
     }
   };
 
-  const recentMean = (id: string, count: number) => {
-    const recent = (liveRef.current.v[id] ?? []).slice(-count);
+  /** The mean over the last `seconds` of live readings, at least one of them. */
+  const recentMean = (id: string, seconds: number) => {
+    const { t, v } = liveRef.current;
+    const from = (t[t.length - 1] ?? 0) - seconds;
+    const recent = (v[id] ?? []).filter((_, index) => t[index] > from);
     return recent.some(Number.isFinite) ? tareOffset(recent) : Number.NaN;
   };
 
@@ -395,14 +410,14 @@ export default function SensorLab() {
     const shown = entry.scales?.find((scale) => scale.unit === entry.unit);
     const newtons = entry.scales?.find((scale) => scale.unit === 'N');
     const toNewtons = shown && newtons ? newtons.b / shown.b : 1;
-    const result = calibrateForce(recentMean(entry.id, 20) * toNewtons, massKg, forceGains[entry.id] ?? 1);
+    const result = calibrateForce(recentMean(entry.id, 1) * toNewtons, massKg, forceGains[entry.id] ?? 1);
     if (!result.ok) return result.message;
     applyForceGain(entry.id, result.gain);
     return 'Calibrated and saved in this browser.';
   };
 
   const tare = (id: string) => {
-    const mean = recentMean(id, 10);
+    const mean = recentMean(id, 0.5);
     if (!Number.isFinite(mean)) return;
     // Live values already have the old offset removed; add it back.
     offsetsRef.current[id] = (offsetsRef.current[id] ?? 0) + mean / (gainsRef.current[id] ?? 1);
@@ -777,6 +792,20 @@ export default function SensorLab() {
           <span role="status" className="type-supporting text-[var(--text-muted)]">
             {probing ? probeProgress : status.message}
           </span>
+          {status.kind === 'error' && sourceRef.current?.report ? (
+            <Button
+              variant="secondary"
+              onClick={async () =>
+                setNotice(
+                  (await copyText(sourceRef.current?.report?.() ?? ''))
+                    ? 'Connection log copied.'
+                    : 'The browser blocked copying.',
+                )
+              }
+            >
+              Copy connection log
+            </Button>
+          ) : null}
           {supportsUsb && isProbeSupported() && !connected && !linking ? (
             <details className="ml-auto text-sm">
               <summary className="cursor-pointer text-[var(--text-muted)]">Hardware tools</summary>
@@ -1040,6 +1069,12 @@ export default function SensorLab() {
           {connected && channel && liveChannels.length > 0 ? (
             <section aria-label="Collect" className="flex flex-col gap-3">
               <div className="flex flex-wrap items-center gap-3">
+                <Select
+                  label="Sample rate"
+                  value={rate}
+                  onChange={setRateHz}
+                  options={rates.map((value) => ({ value: String(value), label: `${value} Hz` }))}
+                />
                 <Select label="Record for" value={duration} onChange={setDuration} options={DURATION_OPTIONS} />
                 <Select
                   label="Start"
@@ -1065,7 +1100,9 @@ export default function SensorLab() {
                 {recording ? (
                   <Button onClick={finishRecording}>Stop</Button>
                 ) : (
-                  <Button onClick={startRecording}>Collect</Button>
+                  <Button onClick={startRecording} disabled={starting}>
+                    Collect
+                  </Button>
                 )}
                 {recording && recorderRef.current && !recorderRef.current.triggered() ? (
                   <span className="type-supporting text-[var(--text-muted)]">Waiting for trigger…</span>

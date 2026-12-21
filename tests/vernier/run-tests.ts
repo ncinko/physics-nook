@@ -1520,6 +1520,24 @@ const runEdges = (
   assert.equal(sonar.analog.length, 0);
   assert.deepEqual(sonar.edges.map((edge) => [edge.channel, edge.edge]), [[5, 0], [5, 1]]);
 
+  // A change of rate stops, sets the period, reapplies the modes and restarts.
+  let retune = step(mixed.state, { type: 'set-period', periodSeconds: 1 });
+  const retuneCommands: number[] = [];
+  while (retune.state.phase !== 'streaming') {
+    const request = retune.writes[0];
+    retuneCommands.push(request[4]);
+    retune = step(retune.state, { type: 'report', bytes: replyTo(request, [NGIO_STATUS.SUCCESS]) });
+  }
+  assert.deepEqual(retuneCommands, [
+    NGIO_CMD_ID.STOP_MEASUREMENTS,
+    NGIO_CMD_ID.SET_MEASUREMENT_PERIOD,
+    NGIO_CMD_ID.SET_SAMPLING_MODE,
+    NGIO_CMD_ID.SET_SAMPLING_MODE,
+    NGIO_CMD_ID.START_MEASUREMENTS,
+  ]);
+  assert.equal(retune.state.periodSeconds, 1);
+  assert.deepEqual(retune.state.activeChannels, mixed.state.activeChannels);
+
   // Two plates share each blob; this one is as captured.
   const pair = drive({ [NGIO_CHANNEL_ID.ANALOG1]: 51, [NGIO_CHANNEL_ID.ANALOG2]: 51 });
   assert.equal(pair.state.phase, 'streaming', pair.state.error ?? '');

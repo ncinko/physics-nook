@@ -1470,15 +1470,20 @@ const runEdges = (
   ] as const;
   captured.forEach(([frame, counter, reading]) => {
     const result = step(plate.state, { type: 'report', bytes: hex(frame) });
-    assert.deepEqual(result.analog, [{ counter, readings: [reading] }]);
+    assert.deepEqual(result.analog, [{ counter, channels: [1], rows: [[reading]] }]);
     assert.deepEqual(result.edges, []);
   });
 
-  // A plate alongside a digital sensor, or a second plate, is refused.
+  // A plate alongside a digital sensor is refused.
   const mixed = drive({ [NGIO_CHANNEL_ID.ANALOG1]: 51, [NGIO_CHANNEL_ID.DIGITAL1]: 2 });
   assert.equal(mixed.state.phase, 'failed');
-  assert.match(mixed.state.error ?? '', /on its own/);
-  assert.equal(drive({ [NGIO_CHANNEL_ID.ANALOG1]: 51, [NGIO_CHANNEL_ID.ANALOG2]: 51 }).state.phase, 'failed');
+  assert.match(mixed.state.error ?? '', /not both at once/);
+
+  // Two plates share each blob; this one is as captured.
+  const pair = drive({ [NGIO_CHANNEL_ID.ANALOG1]: 51, [NGIO_CHANNEL_ID.ANALOG2]: 51 });
+  assert.equal(pair.state.phase, 'streaming', pair.state.error ?? '');
+  const both = step(pair.state, { type: 'report', bytes: hex('20 0c c1 31 00 00 06 01 c0 30 1a 33') });
+  assert.deepEqual(both.analog, [{ counter: 193, channels: [1, 2], rows: [[12480, 13082]] }]);
 
   // An unreadable analog sensor does not block the digital ports.
   const ignored = drive({ [NGIO_CHANNEL_ID.ANALOG1]: 77, [NGIO_CHANNEL_ID.DIGITAL1]: 2 });

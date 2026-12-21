@@ -395,23 +395,32 @@ export const decodeMeasurementPayload = (payload: Uint8Array): NgioEdgeEvent[] =
 export interface NgioAnalogBlob {
   /** The packet's one-byte sequence counter. */
   counter: number;
-  readings: number[];
+  /** Channel numbers the blob carries, ascending. */
+  channels: number[];
+  /** One row per sample time, holding a reading for each of `channels`. */
+  rows: number[][];
 }
 
 /**
- * Decodes an analog blob payload, `00 00 02 xx` followed by 16-bit little-endian
- * readings. Returns nothing for any other shape. See `sensors/analogDecoder.ts`
- * for what is and is not established about the header.
+ * Decodes an analog blob payload: `00 00 mask count`, then `count` rows of one
+ * 16-bit little-endian reading per channel in `mask`. Measured with mask 02
+ * (CH 1 alone) and 06 (CH 1 and CH 2), always with a count of 1. That readings
+ * within a row run in ascending channel order is assumed, not yet measured.
+ * Returns null for any other shape.
  */
-export const decodeAnalogPayload = (payload: Uint8Array): number[] => {
-  if (payload.length < 6 || payload[0] !== 0 || payload[2] !== 2 || payload.length % 2 !== 0) {
-    return [];
-  }
-  const readings: number[] = [];
-  for (let offset = 4; offset < payload.length; offset += 2) {
-    readings.push(payload[offset] | (payload[offset + 1] << 8));
-  }
-  return readings;
+export const decodeAnalogPayload = (payload: Uint8Array): Omit<NgioAnalogBlob, 'counter'> | null => {
+  if (payload.length < 6 || payload[0] !== 0 || payload[1] !== 0) return null;
+  const [mask, count] = [payload[2], payload[3]];
+  const channels = [1, 2, 3, 4].filter((channel) => mask & (1 << channel));
+  if (channels.length === 0 || payload.length !== 4 + 2 * channels.length * count) return null;
+
+  const rows = Array.from({ length: count }, (_, row) =>
+    channels.map((_channel, column) => {
+      const offset = 4 + 2 * (row * channels.length + column);
+      return payload[offset] | (payload[offset + 1] << 8);
+    }),
+  );
+  return { channels, rows };
 };
 
 export const toHex = (bytes: Uint8Array | readonly number[]): string =>

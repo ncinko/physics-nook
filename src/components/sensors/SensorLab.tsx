@@ -54,6 +54,10 @@ const MAX_LIVE_SAMPLES = 12000;
 
 type Mode = 'explore' | 'analyze';
 
+// CH 1 keeps the bare key, where its calibration was already being saved.
+const gainKey = (id: string) =>
+  id === 'ch1' ? FORCE_GAIN_STORAGE_KEY : `${FORCE_GAIN_STORAGE_KEY}-${id}`;
+
 const loadRuns = (): SensorRun[] => {
   try {
     const parsed: unknown = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '[]');
@@ -140,7 +144,8 @@ export default function SensorLab() {
   const [notice, setNotice] = useState<string | null>(null);
   const [, setTick] = useState(0);
   const [probing, setProbing] = useState(false);
-  const [forceGain, setForceGain] = useState(1);
+  /** Force Plate calibration by channel id; each plate has its own slope. */
+  const [forceGains, setForceGains] = useState<Record<string, number>>({});
   const [massKg, setMassKg] = useState('');
   const [calibrationNote, setCalibrationNote] = useState('');
   const [probeProgress, setProbeProgress] = useState('');
@@ -149,7 +154,11 @@ export default function SensorLab() {
   useEffect(() => {
     setRuns(loadRuns());
     try {
-      setForceGain(readStoredGain(window.localStorage.getItem(FORCE_GAIN_STORAGE_KEY)));
+      setForceGains(
+        Object.fromEntries(
+          ['ch1', 'ch2'].map((id) => [id, readStoredGain(window.localStorage.getItem(gainKey(id)))]),
+        ),
+      );
     } catch {
       /* storage blocked: start uncalibrated */
     }
@@ -164,6 +173,7 @@ export default function SensorLab() {
     setXRange(null);
     setYRange(null);
     setOpenAxis(null);
+    setCalibrationNote('');
   }, [channelId]);
 
   useEffect(() => {
@@ -319,21 +329,23 @@ export default function SensorLab() {
     setNotice(null);
   };
 
-  // The Force Plate is the only analog sensor, on whichever analog port it sits.
+  // Force Plates are the only analog sensors.
   const isForcePlate =
     sourceRef.current?.isReal === true && (channel?.id === 'ch1' || channel?.id === 'ch2');
   // Refs, not state, feed the stream; keep them in step with the stored gain.
-  gainsRef.current = { ch1: forceGain, ch2: forceGain };
+  gainsRef.current = forceGains;
+  const forceGain = forceGains[channel?.id ?? ''] ?? 1;
 
   const applyForceGain = (gain: number, note: string) => {
+    if (!channel) return;
     // Buffered readings carry the old gain; drop them so Zero cannot mix the two.
     liveRef.current = { t: [], v: {} };
     latestRef.current = {};
-    gainsRef.current = { ch1: gain, ch2: gain };
-    setForceGain(gain);
+    gainsRef.current = { ...forceGains, [channel.id]: gain };
+    setForceGains(gainsRef.current);
     setCalibrationNote(note);
     try {
-      window.localStorage.setItem(FORCE_GAIN_STORAGE_KEY, String(gain));
+      window.localStorage.setItem(gainKey(channel.id), String(gain));
     } catch {
       /* storage blocked: the calibration lasts until the page closes */
     }

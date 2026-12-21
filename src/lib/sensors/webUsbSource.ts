@@ -1,8 +1,8 @@
 /**
  * A LabQuest as a sensor-lab source, over WebUSB.
  *
- * Motion Detectors and Photogates on DIG 1 and DIG 2, in any mix, or one Force
- * Plate on CH 1 or CH 2. The device work is `vernier/sources/ngioUsbTransport.ts`;
+ * Motion Detectors and Photogates on DIG 1 and DIG 2, in any mix, or Force
+ * Plates on CH 1 and CH 2. The device work is `vernier/sources/ngioUsbTransport.ts`;
  * turning edges into samples is `digitalDecoder.ts`, and analog readings
  * `analogDecoder.ts`. What is left here is wiring and one timer.
  */
@@ -14,8 +14,8 @@ import { createDigitalDecoder, hasPeriodicSensor, type DigitalDecoder } from './
 import { createEmitter, type SensorSource, type SensorSourceStatus } from './source.ts';
 import type { SensorChannel, SensorSample } from './types.ts';
 
-const analogPort = (activeChannels: readonly number[]): number | undefined =>
-  activeChannels.find(
+const hasAnalog = (activeChannels: readonly number[]): boolean =>
+  activeChannels.some(
     (channel) => channel === NGIO_CHANNEL_ID.ANALOG1 || channel === NGIO_CHANNEL_ID.ANALOG2,
   );
 
@@ -40,17 +40,16 @@ export const createWebUsbSensorSource = (): SensorSource => {
     // A Motion Detector and an analog sensor report on a fixed period. Gates
     // sending nothing are waiting, not stalled.
     streamingWatchdog: (session) =>
-      analogPort(session.activeChannels) !== undefined ||
+      hasAnalog(session.activeChannels) ||
       hasPeriodicSensor(session.channelSensorIds),
     sourceLabel: 'LabQuest over USB (WebUSB)',
 
     // A (re)start re-zeroes the device clock, so a new decoder starts a new timeline.
     onStreamStart: (session) => {
       stopHeartbeat();
-      const port = analogPort(session.activeChannels);
-      if (port !== undefined) {
+      if (hasAnalog(session.activeChannels)) {
         decoder = null;
-        analogDecoder = createAnalogDecoder(port, session.channelSensorIds[port], periodSeconds);
+        analogDecoder = createAnalogDecoder(session.channelSensorIds, periodSeconds);
         channels = analogDecoder.channels;
         channelEvents.emit(channels);
         return;

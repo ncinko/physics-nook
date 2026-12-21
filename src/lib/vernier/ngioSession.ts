@@ -117,7 +117,7 @@ const PROFILES: Record<SessionProfileId, SessionProfile> = {
     configuring: 'Configuring the photogates',
   },
   // Sensor Lab: any mix of Motion Detectors and Photogates on the two digital
-  // ports, or one Force Plate on an analog port. Each port gets the sampling
+  // ports, or Force Plates on the analog ports. Each port gets the sampling
   // mode its own sensor needs, and the data comes through for the decoders in
   // `sensors/` to read. Analog and digital together is refused: how the two
   // would arrive in one stream has never been captured.
@@ -440,11 +440,11 @@ const consumeEdges = (state: SessionState, payload: Uint8Array): StepResult => {
 
 /** Analog readings carry their packet counter, which is all the timing they have. */
 const consumeAnalog = (state: SessionState, counter: number, payload: Uint8Array): StepResult => {
-  const readings = decodeAnalogPayload(payload);
-  if (readings.length === 0) return nothing(state);
+  const blob = decodeAnalogPayload(payload);
+  if (!blob) return nothing(state);
   return {
-    ...nothing({ ...state, sampleCount: state.sampleCount + readings.length }),
-    analog: [{ counter, readings }],
+    ...nothing({ ...state, sampleCount: state.sampleCount + blob.rows.length }),
+    analog: [{ counter, ...blob }],
   };
 };
 
@@ -581,12 +581,12 @@ const consumeResponse = (state: SessionState, packet: NgioPacket): StepResult =>
     if (
       profile.decode === 'lab' &&
       analogCount > 0 &&
-      identified.activeChannels.length > 1
+      analogCount < identified.activeChannels.length
     ) {
       return fail(
         identified,
-        'The Sensor Lab can read one Force Plate on its own, or digital sensors. ' +
-          'Unplug the others and reconnect.',
+        'The Sensor Lab can read Force Plates or digital sensors, not both at once. ' +
+          'Unplug one kind and reconnect.',
       );
     }
 

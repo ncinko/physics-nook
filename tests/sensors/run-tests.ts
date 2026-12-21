@@ -410,21 +410,29 @@ near(simulatedSignal(BUMP_PERIOD_S + BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9)
 
 // --- force plate --------------------------------------------------------------
 {
-  const decoder = createAnalogDecoder(1, 51, 0.25);
+  const decoder = createAnalogDecoder({ 1: 51 }, 0.25);
   assert.deepEqual(decoder.channels, [
     { id: 'ch1', name: 'Force Plate (CH 1)', unit: 'N', quantity: 'Force' },
   ]);
 
   // Captured means: about 13118 empty, 22637 with a person of about 160 lb.
-  const [empty] = decoder.push({ counter: 254, readings: [13118] });
-  const [loaded] = decoder.push({ counter: 255, readings: [22637] });
+  const [empty] = decoder.push({ counter: 254, channels: [1], rows: [[13118]] });
+  const [loaded] = decoder.push({ counter: 255, channels: [1], rows: [[22637]] });
   assert.equal(empty.t, 0);
   assert.equal(loaded.t, 0.25);
   assert.ok(Math.abs(loaded.channels.ch1 - empty.channels.ch1 - 712) < 3);
 
   // The counter wraps, and a lost blob still takes its time.
-  assert.equal(decoder.push({ counter: 0, readings: [13100] })[0].t, 0.5);
-  assert.equal(decoder.push({ counter: 2, readings: [13100] })[0].t, 1);
+  assert.equal(decoder.push({ counter: 0, channels: [1], rows: [[13100]] })[0].t, 0.5);
+  assert.equal(decoder.push({ counter: 2, channels: [1], rows: [[13100]] })[0].t, 1);
+
+  // Two plates give two channels from one row; a CH 2 plate alone works too.
+  const two = createAnalogDecoder({ 1: 51, 2: 51 }, 0.05);
+  const [sample] = two.push({ counter: 0, channels: [1, 2], rows: [[13100, 14100]] });
+  assert.equal(sample.channels.ch1, 0);
+  assert.ok(Math.abs(sample.channels.ch2 - 74.8) < 1e-9);
+  const second = createAnalogDecoder({ 2: 51 }, 0.05);
+  assert.equal(second.push({ counter: 0, channels: [2], rows: [[13100]] })[0].channels.ch2, 0);
 
   // Calibration composes with the gain in force and refuses bad input.
   const first = calibrateForce(650, 70);

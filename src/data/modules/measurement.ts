@@ -77,11 +77,11 @@ export const measurementModule: ModuleMeta = {
       title: 'Sensor Lab',
       shortTitle: 'Sensor Lab',
       description:
-        'Connect Vernier sensors, record any channel against time, and graph, fit, and export the data.',
+        'Follow a guided lab with a Motion Detector and a cart, or record and graph any Vernier sensor.',
       seo: {
         title: 'Sensor Lab',
         description:
-          'Record force, position, and other Vernier sensor channels against time, set a trigger, select an interval, read the statistics and area, fit a line, and export the data to a spreadsheet.',
+          'Follow a guided lab: connect a Motion Detector, record a cart on a ramp, and find its acceleration. Or record, graph, fit and export data from other Vernier sensors.',
         canonicalPath: '/measurement/sensor-lab',
         image: '/social/physics-nook-card.svg',
       },

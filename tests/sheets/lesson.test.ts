@@ -5,12 +5,18 @@ import { enter, fillDown, fillRight, pick, showDecimals } from '../../src/lib/sh
 import { stepDecimals } from '../../src/lib/sheets/formatting.ts';
 import type { Entries } from '../../src/lib/sheets/lessons/build.ts';
 import { all, decimals, did, formulas, heading, numbers, selected } from '../../src/lib/sheets/lessons/checks.ts';
+import { createRng } from '../../src/lib/shared/rng.ts';
+import { computeFit } from '../../src/lib/sensors/analysis.ts';
+import { velocity } from '../../src/lib/sensors/derived.ts';
+import { either } from '../../src/lib/sheets/lessons/checks.ts';
+import { runProblem } from '../../src/lib/sheets/lessons/motion.ts';
+import { lessonFor, readRun, writeRun } from '../../src/lib/sheets/lessons/runData.ts';
 import { LESSONS, findLesson } from '../../src/lib/sheets/lessons/index.ts';
 import { TIMES } from '../../src/lib/sheets/lessons/data.ts';
 import { addChart } from '../../src/lib/sheets/chartActions.ts';
 import { selectRange } from '../../src/lib/sheets/selection.ts';
 import { LessonRun } from '../../src/lib/sheets/lessons/run.ts';
-import type { Check, CheckResult, Lesson } from '../../src/lib/sheets/lessons/types.ts';
+import type { Check, CheckResult, Lesson, LessonData } from '../../src/lib/sheets/lessons/types.ts';
 import { SHORTCUTS } from '../../src/lib/sheets/shortcuts.ts';
 import { Session } from '../../src/lib/sheets/session.ts';
 import { parseWorkbook, serializeWorkbook } from '../../src/lib/sheets/workbook.ts';
@@ -168,10 +174,35 @@ const showing = (): void => {
   assert.match(now().problem!, /Only some of the cells changed/);
 };
 
+/** A cart at 20 readings per second, with about 1 mm of noise, as the selected interval of a run. */
+const rolling = ({ a = 0.8, rest = 0, count = 30, gaps = [], noise = 0.001 }: { a?: number; rest?: number; count?: number; gaps?: number[]; noise?: number } = {}): LessonData => {
+  const rng = createRng(1609);
+  // Sensor Lab also uses the readings around the interval, so the run goes on for half a second on both sides.
+  const around = rest ? 0 : 10;
+  const t = Array.from({ length: count + 2 * around }, (_, i) => 1.2 + i * 0.0500003);
+  const position = t.map((time, i) => {
+    const since = Math.max(0, time - t[0] - rest);
+    return gaps.includes(i - around) ? Number.NaN : 0.5 + 0.1 * since + 0.5 * a * since ** 2 + noise * (rng.next() * 2 - 1);
+  });
+  const inside = (values: number[]): number[] => values.slice(around, around + count);
+  const fit = computeFit('linear', inside(t), inside(velocity(t, position)), null)!;
+  return { t: inside(t), position: inside(position), labAcceleration: fit.coefficients[1] };
+};
+const own = (data: LessonData): Lesson => lessonFor(findLesson('motion')!, readRun(writeRun({ id: 'r1', data })));
+
+const RUN_LESSONS: Record<string, Lesson> = {
+  clean: own(rolling()),
+  gaps: own(rolling({ gaps: [0, 1, 6, 11, 12, 29] })),
+  still: own(rolling({ rest: 0.4, noise: 0 })),
+  slowing: own(rolling({ a: -0.5 })),
+  alone: own({ ...rolling(), labAcceleration: undefined }),
+  short: own(rolling({ count: 5 })),
+};
+
 const everyLesson = (): void => {
   assert.equal(new Set(LESSONS.map(({ id }) => id)).size, LESSONS.length);
   assert.equal(findLesson('nothing'), null);
-  for (const lesson of LESSONS) {
+  for (const lesson of [...LESSONS, ...Object.values(RUN_LESSONS)]) {
     const name = (id: string): string => `${lesson.id}, ${id}`;
     assert.equal(new Set(lesson.steps.map(({ id }) => id)).size, lesson.steps.length);
     const session = new Session(parseWorkbook(serializeWorkbook(lesson.workbook())));
@@ -205,8 +236,8 @@ const everyLesson = (): void => {
 const describe = (attempt: unknown): string => (typeof attempt === 'function' ? String(attempt) : JSON.stringify(attempt));
 
 /** Tries entries in one step after another. The last of each is right. */
-const tryOut = (id: string, attempts: Record<string, [Entries | ((session: Session) => void), RegExp | null][]>): void => {
-  const lesson = findLesson(id)!;
+const tryOut = (id: string | Lesson, attempts: Record<string, [Entries | ((session: Session) => void), RegExp | null][]>): void => {
+  const lesson = typeof id === 'string' ? findLesson(id)! : id;
   const session = new Session(lesson.workbook());
   const run = new LessonRun(lesson, session);
   run.start();
@@ -326,6 +357,90 @@ const motionLesson = (): void => {
   });
 };
 
+/** The motion lesson with a student's own run. */
+const ownRunLesson = (): void => {
+  const steps = (lesson: Lesson): string => lesson.steps.map(({ id }) => id).join(' ');
+  const { clean, gaps, still, slowing, alone } = RUN_LESSONS;
+  assert.equal(steps(clean), 'velocity fill graph slope compare');
+  assert.equal(steps(gaps), 'clean velocity fill graph slope compare');
+  assert.equal(steps(alone), 'velocity fill graph slope');
+  assert.equal(lessonFor(findLesson('motion')!, null), findLesson('motion'));
+  assert.equal(readRun('{'), null);
+  assert.ok(runProblem({ t: [0, 1, 2, 3, 4], position: [1, 2, Number.NaN, 4, 5] }));
+  assert.equal(runProblem(rolling({ count: 5 })), null);
+
+  // Every digit of the run is in the sheet.
+  const run = rolling();
+  const start = new Session(clean.workbook());
+  assert.equal(start.engine.value(start.activeSheetId, 1, 0), run.t[0]);
+  assert.equal(start.engine.value(start.activeSheetId, 30, 1), run.position[29]);
+  assert.equal(start.engine.value(start.activeSheetId, 33, 1), run.labAcceleration);
+
+  // The two accelerations agree.
+  for (const [name, lesson] of Object.entries({ clean, gaps, slowing })) {
+    const session = new Session(lesson.workbook());
+    const going = new LessonRun(lesson, session);
+    while (going.step) going.next();
+    const { rows } = session.engine.usedSize(session.activeSheetId);
+    const [found, lab, difference] = [3, 2, 1].map((up) => session.engine.value(session.activeSheetId, rows - up, 1) as number);
+    assert.ok(Math.abs(found / lab - 1) < 0.05, `${name}: ${found} and ${lab}`);
+    assert.ok(Math.abs(difference - Math.abs(found / lab - 1) * 100) < 1e-9, name);
+  }
+
+  const columns: [(s: Session) => void, null] = [(s) => { columnsOf(s, 0, 2); addChart(s); }, null];
+  const right = '=(B4-B2)/(A4-A2)';
+  const compare: Record<string, [Entries, RegExp | null][]> = {
+    compare: [
+      [{ B35: '=ABS(B33-B34)/B34' }, /Multiply by 100/], [{ B35: '=ABS(B33-B34)*100' }, /Divide the difference by `B34`/], [{ B35: '=B33/B34*100' }, /before you divide/],
+      [{ B35: '=B33-B34/B34*100' }, /in brackets/], [{ B35: 1.5 }, /typed number/], [{ B35: '=(B33-B34)/B34*100' }, null],
+    ],
+  };
+  tryOut(clean, {
+    velocity: [
+      [{ C1: 'v (m/s)', C3: '=B4-B2/A4-A2' }, /in brackets/], [{ C3: '=(A4-A2)/(B4-B2)' }, /upside down/], [{ C3: '=(B2-B4)/(A4-A2)' }, /sign is wrong/], [{ C3: '=B3/A3' }, /position divided by time/],
+      [{ C3: '=(B4-B3)/(A4-A3)' }, /rows 3 and 4/], [{ C3: '=(B3-B2)/(A3-A2)' }, /rows 2 and 3/], [{ C3: right }, null],
+    ],
+    fill: [[(s) => fillDown(s, 'C3', 31), /`C31` uses the empty row/], [{ C31: '' }, null]],
+    graph: [columns],
+    slope: [[{ B33: '=SLOPE(A3:A30,C3:C30)' }, /y values first/], [{ B33: '=SLOPE(B3:B30,A3:A30)' }, /slope of position/], [{ B33: '=SLOPE(C3:C29,A3:A29)' }, /uses `C3:C29`/], [{ B33: '=SLOPE(C3:C30,A3:A30)' }, null]],
+    ...compare,
+  });
+  tryOut(clean, { compare: [[{ B35: '=(B34-B33)/B34*100' }, null]] });
+  tryOut(slowing, compare);
+
+  // Rows 6, 11 and 12: what was missing at the ends is not there at all.
+  const row = (at: number) => (s: Session): void => { pick(s, `A${at}:B${at}`); s.deleteLines('row'); };
+  assert.match(gaps.steps[0].body[1], /^Rows 6, 11 and 12 have no position/);
+  tryOut(gaps, {
+    clean: [
+      [row(12), /Row 6 has no position/], [{ B6: 0 }, /no measured position/], [row(6), /Row 10 has no position/], [row(4), /missing or changed at row 4/], [(s) => { s.undo(); row(10)(s); }, null],
+    ],
+    graph: [columns],
+  });
+
+  // At rest every wrong formula gives 0 as well. The advice must still fit what was typed.
+  tryOut(still, {
+    velocity: [
+      [{ C1: 'v (m/s)', C3: '=(B4-B3)/(A4-A3)' }, /rows 3 and 4/], [{ C3: '=(A4-A2)/(B4-B2)' }, /#DIV\/0!/], [{ C3: '=B3/A3' }, /position divided by time/], [{ C3: right }, null],
+    ],
+  });
+  const alike = formulas({ cells: 'D1', like: '=C1', mistakes: [{ like: '=A1', say: 'Not A1.' }, { like: '=B1', say: 'Not B1.' }, { like: '=A1+3', say: 'Not A1 + 3.' }], wrong: 'Look again.' });
+  fails(alike, { A1: 2, B1: 2, C1: 5, D1: '=B1' }, /Look again/);
+  fails(alike, { A1: 2, B1: 2, C1: 5, D1: '=A1+3' }, /Not A1 \+ 3/);
+  passes(either(numbers({ A1: 1 }), numbers({ A1: 2 })), { A1: 2 }, 'the second');
+  fails(either(numbers({ A1: 1 }), numbers({ A1: 2 })), { A1: 3 }, /should be `1`/);
+
+  // A long run is still checked quickly after every change.
+  const long = own(rolling({ count: 1000, a: 0.01 }));
+  const session = new Session(long.workbook());
+  const going = new LessonRun(long, session);
+  going.next();
+  const before = performance.now();
+  long.steps[1].solve!(session);
+  assert.ok(long.steps[1].check!({ session, events: [] }).done);
+  assert.ok(performance.now() - before < 3000, `${performance.now() - before} ms`);
+};
+
 const simulationLesson = (): void => {
   const rows = (a: string, b: string, c: string) => (s: Session): void => { enter(s, { A8: a, B8: b, C8: c }); fillDown(s, 'A8:C8', 47); };
   const [time, position, velocity] = ['=A7+$B$1', '=B7+C7*$B$1', '=C7+$B$4*$B$1'];
@@ -381,6 +496,7 @@ export const runLessonTests = (): void => {
   constantsLesson();
   trialsLesson();
   motionLesson();
+  ownRunLesson();
   simulationLesson();
   statedResults();
 };

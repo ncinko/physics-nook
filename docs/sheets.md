@@ -58,6 +58,14 @@ Exponential and power trendlines fit the logarithms, as `LOGEST` does, and their
 
 Tabs showing the same workbook follow each other. If both change it at once, the later one is saved as a copy, so nothing is lost. The saved form has a version number: raise it in `workbook.ts` when the format changes, and convert older ones when loading.
 
+### Data from another tool
+
+`handoff.ts` turns a `DataTable` (a title and columns with headings, values and decimals) into a workbook. Values keep full precision, and a value that is not a number becomes an empty cell. `tableProblem` says why a table cannot be sent.
+
+`openInSheets(table)` in `src/components/sheets/openInSheets.ts` saves the workbook and opens it in a new tab. Call it directly in a click handler, or the browser blocks the tab. It returns `opened`, `blocked` with a link to show, or `failed` with a message. Sensor Lab makes its table in `src/lib/sensors/sheetTable.ts`.
+
+### Locked cells
+
 A range can be locked for a lesson with the `locks` feature of a sheet. Changes to locked cells are refused with the lock's message.
 
 Rows and columns are zero-based in code. A cell key is `cellKey(row, col)`.
@@ -100,6 +108,17 @@ Lessons are data in `src/lib/sheets/lessons/`. Copy `cells.ts`, and add the new 
 - In texts, put things to type in backquotes and keys in `[[Enter]]`. A shortcut id such as `[[fillDown]]` shows the keys of this computer.
 - `after` is shown when the step is done, and the lesson then waits for Next. Without it the lesson goes on by itself.
 - A target is `{ cells: 'C2:C6' }`, `{ action: 'chart', path: ['Insert'] }` (a toolbar button or menu item, and the menus that lead to it) or `{ part: 'formulaBar' }`. Add an `action` to a `cells` target to mark both.
+
+### A lesson built from data
+
+“Motion sensor data” (`motion.ts`) also runs on a student's own data. `withData` in a lesson takes a `LessonData` (times, positions, and the acceleration from Sensor Lab) and returns the same lesson with its own sheet, steps and checks. Work out row numbers, answers and hints from the data; do not write them into the text.
+
+- `openMotionLesson(data)` in `openInSheets.ts` stores the run with the lesson's sheet and opens `/sheets?lesson=motion`. `lessonFor` in `runData.ts` builds the lesson from the stored run.
+- Each run has an id, and the place in the lesson belongs to that run. A new run starts the lesson over, and work on the earlier one is kept as an ordinary spreadsheet.
+- `runProblem` says why a run cannot be used.
+- `tests/sheets/lesson.test.ts` tries the lesson on a clean run, a run with gaps and a slow start. Add a case there when the steps change.
+
+### Checks
 
 The checks are in `checks.ts`:
 

@@ -886,6 +886,7 @@
 
 .nook-sheets .ns-lesson-ask > div {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -906,9 +907,17 @@
   color: var(--ns-text);
 }
 
+/* On the left, where a chart or another panel cannot cover it. A phone keeps it below the cells. */
+@media (min-width: 641px) {
+  .nook-sheets .ns-main > .ns-lesson {
+    border-right: 1px solid var(--ns-panel-line);
+    border-left: 0;
+  }
+}
+
 /* No room for two panels beside the cells. The lesson comes back when the other one closes. */
 @media (max-width: 1100px) {
-  .nook-sheets .ns-panel:not(.ns-lesson) + .ns-lesson {
+  .nook-sheets .ns-main:has(> .ns-panel:not(.ns-lesson)) > .ns-lesson {
     display: none;
   }
 }
@@ -1761,6 +1770,7 @@
 
   .nook-sheets .ns-main > .ns-lesson {
     position: static;
+    order: 1;
     height: 46%;
     max-height: none;
     box-shadow: none;

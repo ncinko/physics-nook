@@ -59,24 +59,6 @@ export const SENSOR_LABS: readonly SensorLabPreset[] = [
     fit: 'none',
   },
   {
-    id: 'cart-ramp',
-    title: 'Cart on a ramp',
-    summary: 'Position against time for a cart rolling down an incline.',
-    needs: ['Position'],
-    setup: [
-      'Put the Motion Detector at the top of the ramp, pointing down it.',
-      'Plug it into DIG 1 (or DIG 2).',
-      'Keep the cart at least 15 cm from the detector at the start.',
-    ],
-    steps: [
-      'Press Collect, then release the cart.',
-      'Switch to Analyze and drag the dashed handles to cover only the rolling.',
-      'Choose a Quadratic fit. For constant acceleration the t² coefficient is half the acceleration.',
-    ],
-    recording: { duration: '5', trigger: { mode: 'immediate', level: 0 }, graph: 'Position' },
-    fit: 'quadratic',
-  },
-  {
     id: 'impact-force',
     title: 'Impact force',
     summary: 'Catch a short force pulse and find its impulse.',

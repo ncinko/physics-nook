@@ -1,5 +1,6 @@
 /** Which channels each graph in the sensor lab shows. DOM-free. */
 
+import { baseId, isDerived } from './derived.ts';
 import type { SensorChannel } from './types.ts';
 
 export const MAX_PLOTS = 4;
@@ -60,14 +61,15 @@ export const shownIds = (
 export const toggled = (ids: readonly string[], id: string): string[] =>
   ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id];
 
-/** A new graph starts on something not yet shown, if anything is left. */
+/** A new graph starts on something not yet shown, if anything is left: first the velocity of a position that is. */
 export const nextPlot = (
   plots: readonly PlotSpec[],
   channels: readonly SensorChannel[],
   preferred: string,
 ): PlotSpec => {
   const used = new Set(plots.flatMap((plot) => shownIds(plot, channels, preferred)));
-  const spare = channels.find((channel) => !used.has(channel.id)) ?? channels[0];
+  const unused = channels.filter((channel) => !used.has(channel.id));
+  const spare = unused.find(({ id }) => isDerived(id) && used.has(baseId(id))) ?? unused[0] ?? channels[0];
   return {
     key: Math.max(0, ...plots.map((plot) => plot.key)) + 1,
     show: spare ? [spare.id] : null,

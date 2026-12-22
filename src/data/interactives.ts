@@ -443,7 +443,7 @@ export const interactiveEntries: InteractiveEntry[] = [
     id: 'sensor-lab',
     title: 'Sensor Lab',
     description:
-      'Record any Vernier sensor channel against time, select an interval, and read statistics, area, and a line fit.',
+      'Record motion, force and other Vernier sensors, and analyze the graphs. A guided lab goes from a Motion Detector to the acceleration of a cart.',
     href: '/measurement/sensor-lab#sensor-lab',
     module: 'Measurement',
     kind: 'standalone',

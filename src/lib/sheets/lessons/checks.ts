@@ -84,13 +84,18 @@ const inputsOf = (engine: Engine, homeId: string, range: CellRange): { sheetId: 
   return found;
 };
 
+interface Mistake {
+  like: string;
+  say: string;
+}
+
 interface FormulaCheck {
   /** Where the answers go. */
   cells: string;
   /** A formula that is right for the first of them. It is filled to the others. */
   like: string;
   /** Wrong formulas people write, and what to say about each. */
-  mistakes?: { like: string; say: string }[];
+  mistakes?: Mistake[];
   /** Said when nothing more exact is known. */
   wrong?: string;
 }
@@ -110,6 +115,11 @@ export const formulas = ({ cells, like, mistakes = [], wrong }: FormulaCheck): C
   const expect = (on: Engine, formula: string, { row, col }: CellPos): Scalar => {
     const value = on.evaluateFormula(shiftFormula(formula, row - first.row, col - first.col), sheetId, row, col);
     return isArray(value) ? (value.data[0] ?? null) : value;
+  };
+  /** What to say about a value. Two mistakes can give the same value when readings hardly change; then neither is named. */
+  const mistakeAt = (on: Engine, value: Scalar, pos: CellPos): string | undefined => {
+    const found = mistakes.filter((mistake) => same(value, expect(on, mistake.like, pos)));
+    return found.length === 1 ? found[0].say : undefined;
   };
   let right = 0;
   let problem: string | undefined;
@@ -132,8 +142,8 @@ export const formulas = ({ cells, like, mistakes = [], wrong }: FormulaCheck): C
       continue;
     }
     problem ??= (() => {
-      const found = mistakes.find((mistake) => same(value, expect(engine, mistake.like, pos)));
-      if (found) return found.say;
+      const found = mistakeAt(engine, value, pos);
+      if (found) return found;
       const moved = formula && movedReference(formula, sheet.cells.get(cellKey(first.row, first.col))?.f, like, pos, first);
       if (moved) return moved;
       if (isError(value)) return `${code(name)} shows ${code(value.code)}. ${explainError(value).cause}`;
@@ -179,8 +189,12 @@ export const formulas = ({ cells, like, mistakes = [], wrong }: FormulaCheck): C
     const target = cellName(targets[stuck].row, targets[stuck].col);
     const source = rangeName(refRange(lastRefs[stuck][i]));
     const formula = sheet.cells.get(cellKey(targets[stuck].row, targets[stuck].col))?.f ?? '';
+    const isUsed = refsIn(formula).some((ref) => rangeName(refRange(ref)) === source);
     return no(
-      (source.includes(':') ? wrongRange(formula, shiftFormula(like, targets[stuck].row - first.row, targets[stuck].col - first.col)) : null)
+      // A wrong formula that is right for these numbers by chance shows itself now.
+      mistakeAt(copy, copy.value(sheetId, targets[stuck].row, targets[stuck].col), targets[stuck])
+      ?? (source.includes(':') ? wrongRange(formula, shiftFormula(like, targets[stuck].row - first.row, targets[stuck].col - first.col)) : null)
+      ?? (isUsed ? wrong : undefined)
       ?? `${code(target)} does not depend on ${code(source)}. Refer to ${code(source)} in the formula instead of typing its value.`,
       progress,
     );
@@ -335,6 +349,12 @@ export const selected = (cells: string): Check => ({ session }) => {
 /** Something was used since the step opened: a shortcut, a menu item or button, or a named command such as "fill". */
 export const did = (kind: 'shortcut' | 'menu' | 'command', ...ids: string[]): Check => ({ events }) =>
   ({ done: events.some((event) => event.type === kind && ids.includes(event.type === 'command' ? event.name : (event as { id: string }).id)) });
+
+/** One of them is enough. The first says what is wrong. */
+export const either = (...checks: Check[]): Check => (context) => {
+  const results = checks.map((check) => check(context));
+  return results.find(({ done }) => done) ?? results[0];
+};
 
 /** All of them at once. The first problem is the one shown. */
 export const all = (...checks: Check[]): Check => (context) => {

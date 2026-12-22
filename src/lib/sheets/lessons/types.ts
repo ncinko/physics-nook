@@ -49,8 +49,22 @@ export interface Step {
   link?: { href: string; label: string; /** Saves a file with this name instead of opening a page. */ download?: string };
 }
 
+/** One run from a motion detector. A position that is not a number is a missing reading. */
+export interface LessonData {
+  /** In seconds. */
+  t: readonly number[];
+  /** In metres. */
+  position: readonly number[];
+  /** The acceleration that Sensor Lab found, in m/s². */
+  labAcceleration?: number;
+}
+
 export interface Lesson {
   id: string;
+  /** The run that this lesson was built from; none for the lesson as written. */
+  runId?: string;
+  /** The same lesson for a student's own run. */
+  withData?: (data: LessonData) => Lesson;
   title: string;
   summary: string;
   minutes: number;
@@ -59,4 +73,6 @@ export interface Lesson {
   steps: Step[];
   /** Said at the end. */
   closing: string[];
+  /** Another page, offered at the end. */
+  link?: { href: string; label: string };
 }

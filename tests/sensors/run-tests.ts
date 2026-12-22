@@ -22,20 +22,34 @@ import {
   withSensorsWidth,
 } from '../../src/lib/sensors/layout.ts';
 import { lineRuns, nextPlot, shownIds, toggled } from '../../src/lib/sensors/plots.ts';
+import { findRoll, walkProblem, windowProblem, withoutJumps } from '../../src/lib/sensors/motionRuns.ts';
+import { motion as motionLesson } from '../../src/lib/sheets/lessons/motion.ts';
+import { GuideRun, MOTION_GUIDE, NEW_GUIDE, NO_LAB, ROLL_ADVICE, WALK_ADVICE, WINDOW_ADVICE, isGuideLink, readGuide, writeGuide, type LabState } from '../../src/lib/sensors/guide.ts';
+import { RUN_SECONDS, sampleRun } from '../../src/lib/sensors/sampleRuns.ts';
 import { createMixedMerger } from '../../src/lib/sensors/mixedMerger.ts';
 import { createAnalogDecoder } from '../../src/lib/sensors/analogDecoder.ts';
 import { calibrateForce, readStoredGain } from '../../src/lib/sensors/forceCalibration.ts';
 import { createRecorder, nextRunLabel, tareOffset } from '../../src/lib/sensors/recording.ts';
 import { serializeSensorRuns } from '../../src/lib/sensors/export.ts';
+import { sheetTable } from '../../src/lib/sensors/sheetTable.ts';
+import { tableProblem, tableWorkbook } from '../../src/lib/sheets/handoff.ts';
+import { cellKey, parseCellName } from '../../src/lib/sheets/address.ts';
+import { parseWorkbook, serializeWorkbook } from '../../src/lib/sheets/workbook.ts';
 import { cell } from '../../src/lib/sensors/delimited.ts';
 import {
   BUMP_PEAK_N,
   BUMP_PERIOD_S,
   BUMP_WIDTH_S,
+  CART,
+  SCENE_NOISE_M,
+  WALK,
+  createSimulatedSource,
+  scenePosition,
   simulatedSignal,
 } from '../../src/lib/sensors/simulatedSource.ts';
 import { boundsOf, clampWindow, withBound, zoomRange } from '../../src/lib/sensors/axis.ts';
 import { nearestPoint, placeLabels } from '../../src/lib/sensors/hover.ts';
+import { createRng } from '../../src/lib/shared/rng.ts';
 import type { SensorChannel } from '../../src/lib/sensors/types.ts';
 import { SENSOR_LABS, findLab, resolveLab } from '../../src/lib/sensors/labs.ts';
 import {
@@ -170,6 +184,75 @@ assert.equal(cell('a\tb', '\t'), 'a b');
 near(simulatedSignal(BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9);
 near(simulatedSignal(BUMP_WIDTH_S + 0.1).force, 0);
 near(simulatedSignal(BUMP_PERIOD_S + BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9);
+
+// --- simulated scenes --------------------------------------------------------
+{
+  const walk = (since: number | null) => scenePosition('walk', 50, since);
+  near(walk(null), WALK.near);
+  near(walk(1.9), WALK.near);
+  near(walk(6), WALK.far);
+  near(walk(10), WALK.near);
+  near(walk(30), WALK.near);
+  const cart = (since: number | null) => scenePosition('cart', 50, since);
+  near(cart(null), CART.start);
+  near(cart(CART.release), CART.start);
+  near(cart(CART.release + 1), CART.start + CART.acceleration / 2);
+  near(cart(5), CART.end);
+  near(scenePosition('hold', 50, 3), 0.2);
+  const checks = Array.from({ length: 80 }, (_, index) => scenePosition('check', index * 0.05, null));
+  assert.ok(Math.max(...checks) - Math.min(...checks) > 0.3, 'enough movement for the check');
+
+  // As recorded: still, forward, still, backward, with no jumps.
+  const rng = createRng(7);
+  const t = Array.from({ length: 201 }, (_, index) => index * 0.05);
+  const noisy = (position: number) => position + SCENE_NOISE_M * (2 * rng.next() - 1);
+  const speeds = velocity(t, t.map((time) => noisy(walk(time))));
+  const between = (from: number, to: number) => speeds.filter((_, index) => t[index] >= from && t[index] <= to);
+  assert.ok(between(0.3, 1.7).every((v) => Math.abs(v) < 0.03), 'still at first');
+  assert.ok(between(2.7, 4.3).every((v) => v > 0.4), 'away');
+  assert.ok(between(5.3, 6.7).every((v) => Math.abs(v) < 0.03), 'still again');
+  assert.ok(between(7.7, 9.3).every((v) => v < -0.4), 'back');
+  assert.ok(speeds.every((v) => Math.abs(v) < 0.7), 'no jumps');
+
+  // The rolling part gives the acceleration, in Sensor Lab and with the lesson's formulas.
+  const x = t.map((time) => noisy(cart(time)));
+  const roll = { min: CART.release + 0.25, max: CART.release + 1.4 };
+  const lab = computeFit('linear', t, velocity(t, x), roll)!;
+  near(lab.coefficients[1], CART.acceleration, 0.03);
+  assert.ok(lab.rSquared > 0.99);
+  const twoPoint = computeFit('linear', t, derivative(t, x), roll)!;
+  assert.ok(Math.abs(twoPoint.coefficients[1] / lab.coefficients[1] - 1) < 0.05);
+
+  // The motion starts with the run, and goes back to its start afterwards.
+  const source = createSimulatedSource();
+  let latest = Number.NaN;
+  let ids: string[] = [];
+  source.subscribe((sample) => {
+    latest = sample.channels['sim-position'];
+    ids = Object.keys(sample.channels);
+  });
+  const announced: string[][] = [];
+  source.subscribeChannels((channels) => announced.push(channels.map(({ id }) => id)));
+  const wait = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms); });
+  await source.connect();
+  source.setScene!('hold');
+  source.setScene!('cart');
+  await source.start(0.02);
+  await wait(60);
+  near(latest, CART.start, SCENE_NOISE_M);
+  assert.deepEqual(ids, ['sim-position'], 'a scene has no force');
+  await source.collect(0.02);
+  await wait(CART.release * 1000 + 600);
+  assert.ok(latest > CART.start + 0.05, 'the cart rolls after Collect');
+  await source.collect(null);
+  await wait(120);
+  near(latest, CART.start, SCENE_NOISE_M);
+  source.setScene!(null);
+  await wait(120);
+  assert.deepEqual(ids, ['sim-force', 'sim-position']);
+  assert.deepEqual(announced, [['sim-force', 'sim-position'], ['sim-position'], ['sim-force', 'sim-position']]);
+  await source.disconnect();
+}
 
 // --- axis ranges ------------------------------------------------------------
 {
@@ -415,11 +498,9 @@ near(simulatedSignal(BUMP_PERIOD_S + BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9)
   assert.equal(none.duration, '2');
 
   // A mixed set picks the channel of the quantity the lab graphs.
-  const ramp = resolveLab(findLab('cart-ramp')!, [gate('dig2'), motion]);
-  assert.equal(ramp.channelId, 'dig1');
-  assert.equal(ramp.fit, 'quadratic');
-  assert.deepEqual(ramp.missing, []);
-  assert.equal(ramp.triggerMode, 'immediate');
+  const mixed = resolveLab(marble, [motion, gate('dig2'), gate('ch1')]);
+  assert.equal(mixed.channelId, 'dig2');
+  assert.deepEqual(mixed.missing, []);
 }
 
 // --- derived channels and plot choices ----------------------------------------
@@ -452,8 +533,9 @@ near(simulatedSignal(BUMP_PERIOD_S + BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9)
   assert.deepEqual(shownIds({ key: 1, show: ['gone'] }, all, ''), ['ch1', 'ch2']);
   assert.deepEqual(toggled(['ch1'], 'dig1'), ['ch1', 'dig1']);
   assert.deepEqual(toggled(['ch1', 'dig1'], 'ch1'), ['dig1']);
-  assert.deepEqual(nextPlot([first], all, 'dig1'), { key: 2, show: ['ch1'] });
+  assert.deepEqual(nextPlot([first], all, 'dig1'), { key: 2, show: ['dig1:velocity'] }, 'velocity goes under its position');
   assert.deepEqual(nextPlot([first, { key: 2, show: ['dig1'] }], all, ''), { key: 3, show: ['dig1:velocity'] });
+  assert.deepEqual(nextPlot([first, { key: 2, show: ['dig1:velocity'] }], all, 'dig1'), { key: 3, show: ['ch1'] });
 }
 
 // --- sample rates -------------------------------------------------------------
@@ -564,6 +646,299 @@ near(simulatedSignal(BUMP_PERIOD_S + BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9)
   for (const junk of [null, 'junk', '3', '{"sensorsWidth":"x","heights":4}']) {
     assert.deepEqual(parseLayout(junk), DEFAULT_LAYOUT);
   }
+}
+
+// --- a run in Nook Sheets ------------------------------------------------------
+{
+  const position = (id: string, name: string): SensorChannel => ({ id, name, unit: 'm', quantity: 'Position' });
+  const run = {
+    id: 'r1',
+    label: 'Run 1',
+    createdAt: 0,
+    channels: [position('dig1', 'Motion Detector (DIG 1)'), force],
+    t: [0, 0.05000000000000071, 0.1, 0.15],
+    // A run read back from local storage has null where a reading was missing.
+    values: [[0.2512345678901234, Number.NaN, 0, null as unknown as number], [1, 2, 3, 1 / 3]],
+  };
+  const cellsOf = (...args: Parameters<typeof sheetTable>) => {
+    const workbook = parseWorkbook(serializeWorkbook(tableWorkbook(sheetTable(...args))));
+    const at = (address: string) => {
+      const { row, col } = parseCellName(address)!;
+      return workbook.sheets[0].cells.get(cellKey(row, col));
+    };
+    return { workbook, at };
+  };
+
+  const whole = cellsOf([run]);
+  assert.equal(whole.workbook.title, 'Sensor Lab Run 1');
+  assert.deepEqual(
+    ['A1', 'B1', 'C1', 'D1'].map((address) => whole.at(address)?.v),
+    ['Time (s)', 'Position (m)', 'Force (N)', undefined],
+  );
+  assert.equal(whole.at('A3')?.v, run.t[1], 'full precision');
+  assert.equal(whole.at('B2')?.v, run.values[0][0], 'full precision');
+  assert.equal(whole.at('C5')?.v, 1 / 3, 'full precision');
+  assert.equal(whole.at('B3'), undefined, 'a missing reading is blank');
+  assert.equal(whole.at('B4')?.v, 0, 'a real zero stays');
+  assert.equal(whole.at('B5'), undefined, 'a missing reading from storage is blank');
+  assert.equal(whole.at('A3')?.style?.numberFormat, '0.00');
+  assert.equal(whole.at('B2')?.style?.numberFormat, '0.000');
+
+  const part = cellsOf([run], { min: 0.05, max: 0.1 });
+  assert.deepEqual(
+    ['A2', 'A3', 'A4'].map((address) => part.at(address)?.v),
+    [run.t[1], run.t[2], undefined],
+    'only the interval',
+  );
+  assert.equal(part.at('C2')?.v, 2);
+
+  const headings = (channels: SensorChannel[]) =>
+    sheetTable([{ ...run, channels, values: channels.map(() => run.t) }]).columns.map(({ heading }) => heading);
+  assert.deepEqual(headings([run.channels[0], position('dig2', 'Motion Detector (DIG 2)'), force]), [
+    'Time (s)',
+    'Position DIG 1 (m)',
+    'Position DIG 2 (m)',
+    'Force (N)',
+  ]);
+
+  const both = cellsOf([run, { ...run, label: 'Run 2', t: [0], values: [[0.5], [4]] }]);
+  assert.deepEqual(
+    ['A1', 'D1', 'E1'].map((address) => both.at(address)?.v),
+    ['Run 1: Time (s)', 'Run 2: Time (s)', 'Run 2: Position (m)'],
+  );
+  assert.equal(both.at('E2')?.v, 0.5);
+  assert.equal(both.at('D3'), undefined, 'a shorter run ends');
+
+  const at60Hz = Array.from({ length: 5 }, (_, index) => index / 60);
+  assert.equal(sheetTable([{ ...run, channels: [], values: [], t: at60Hz }]).columns[0].decimals, 3);
+
+  assert.equal(tableProblem(sheetTable([run])), null);
+  assert.ok(tableProblem(sheetTable([run], { min: 5, max: 6 })), 'nothing selected');
+  const long = (length: number) => ({
+    title: '',
+    columns: [{ heading: 't', values: Array.from({ length }, (_, index) => index), decimals: 2 }],
+  });
+  assert.equal(tableWorkbook(long(5000)).sheets[0].rows, 5001);
+  assert.ok(tableProblem(long(60_000)), 'too long for a sheet');
+}
+
+// --- finding the walk and the roll -----------------------------------------------
+const cartTimes = Array.from({ length: 101 }, (_, i) => i * 0.05);
+const cartRun = ({ a = 0.8, release = 1, push = 0, start = 0.2, end = 1.4, bounce = 0, noise = 0.001 } = {}) => {
+  const rng = createRng(3);
+  let hit = 0;
+  return cartTimes.map((time) => {
+    const since = Math.max(0, time - release);
+    let x = start + push * since + 0.5 * a * since ** 2;
+    if (x >= end) {
+      hit ||= time;
+      const after = time - hit;
+      x = Math.min(end, end - bounce * after + 0.5 * a * after ** 2);
+    }
+    return x + rng.range(-noise, noise);
+  });
+};
+const changed = (values: number[], at: (index: number) => number | null) => values.map((value, i) => at(i) ?? value);
+{
+  const rollProblem = (x: number[]) => {
+    const roll = findRoll(cartTimes, x);
+    return roll.ok ? null : roll.problem;
+  };
+  for (const a of [0.3, 0.5, 0.8, 1.5]) {
+    const roll = findRoll(cartTimes, cartRun({ a, noise: 0.002 }));
+    assert.ok(roll.ok);
+    near(roll.acceleration, a, 0.05 * a);
+  }
+  assert.equal(rollProblem(cartRun({ bounce: 0.6 })), null, 'a bounce at the stop');
+  assert.equal(rollProblem(changed(cartRun(), (i) => (i === 80 ? 3 : null))), null, 'a bad echo after the roll');
+  assert.equal(rollProblem(changed(cartRun(), (i) => (i === 35 || i === 40 ? NaN : null))), null, 'two gaps');
+  assert.equal(rollProblem(changed(cartRun(), (i) => (i === 35 ? 2.5 : null))), 'echo');
+  assert.equal(rollProblem(changed(cartRun(), (i) => (i % 3 ? null : NaN))), 'gaps');
+  assert.equal(rollProblem(cartTimes.map(() => NaN)), 'gaps');
+  assert.equal(rollProblem([]), 'gaps');
+  assert.equal(rollProblem(cartRun({ push: 0.4 })), 'pushed');
+  assert.equal(rollProblem(cartRun({ a: 0.02, push: 0.5 })), 'pushed', 'a level track');
+  assert.equal(rollProblem(cartRun({ start: 0.1 })), 'close');
+  assert.equal(rollProblem(cartRun({ release: 9 })), 'still');
+  assert.equal(rollProblem(cartRun({ release: -0.5 })), 'early');
+  assert.equal(rollProblem(cartRun({ end: 0.45 })), 'short');
+  assert.equal(rollProblem(cartRun().map((x) => 1.6 - x)), 'wrong-way');
+
+  const times = Array.from({ length: 201 }, (_, i) => i * 0.05);
+  const rng = createRng(4);
+  const walk = times.map((time) => scenePosition('walk', 0, time) + 0.02 * Math.sin(time * 5) + rng.range(-0.004, 0.004));
+  const isLate = (i: number) => i > 120;
+  assert.equal(walkProblem(times, walk), null);
+  assert.equal(walkProblem(times, changed(walk, (i) => (i === 60 ? 4 : i % 25 === 3 ? NaN : null))), null, 'a bad echo and gaps');
+  assert.equal(walkProblem(times, changed(walk, (i) => (i % 3 ? null : NaN))), 'gaps');
+  assert.equal(walkProblem(times, times.map(() => 1)), 'still');
+  assert.equal(walkProblem(times, changed(walk, (i) => (isLate(i) ? 2.5 : null))), 'no-back');
+  assert.equal(walkProblem(times, changed(walk, (i) => (isLate(i) ? null : 2.5))), 'no-away');
+  assert.equal(walkProblem(times, times.map((time) => 1.8 - 0.8 * Math.cos((time * Math.PI) / 5))), 'no-pause');
+  const person = findRoll(times, walk);
+  assert.ok(!person.ok && person.problem === 'uneven', 'a person is not a cart');
+
+  assert.deepEqual(withoutJumps([1, 1.01, 3, 1.02, 1.03]), [1, 1.01, NaN, 1.02, 1.03]);
+  const straight = { min: 1.2, max: 2.4 };
+  assert.equal(windowProblem(straight, straight), null);
+  assert.equal(windowProblem({ min: 1.4, max: 2.3 }, straight), null);
+  assert.equal(windowProblem({ min: 0.5, max: 2.3 }, straight), 'before');
+  assert.equal(windowProblem({ min: 1.3, max: 2.8 }, straight), 'after');
+  assert.equal(windowProblem({ min: 1.6, max: 2 }, straight), 'narrow');
+}
+
+// --- sample runs: the lab and the lesson find the same acceleration ----------------------
+{
+  const walk = sampleRun('walk');
+  assert.equal(walkProblem(walk.t, walk.values[0]), null);
+  assert.equal(walk.t.at(-1), Number(RUN_SECONDS.walk));
+  const cart = sampleRun('cart');
+  assert.deepEqual(cart, sampleRun('cart'), 'the same every time');
+  const roll = findRoll(cart.t, cart.values[0]);
+  assert.ok(roll.ok);
+  near(roll.acceleration, CART.acceleration, 0.02);
+  // The lesson: average velocity between neighbouring readings, placed at the middle time.
+  const inside = cart.t.flatMap((time, i) => (time >= roll.straight.min && time <= roll.straight.max ? [i] : []));
+  const pairs = inside.slice(1).map((i) => [
+    (cart.t[i] + cart.t[i - 1]) / 2,
+    (cart.values[0][i] - cart.values[0][i - 1]) / (cart.t[i] - cart.t[i - 1]),
+  ]);
+  const lesson = computeFit('linear', pairs.map(([time]) => time), pairs.map(([, v]) => v), { min: 0, max: 9 });
+  near(lesson!.coefficients[1] / roll.acceleration, 1, 0.05);
+}
+
+// --- the guide's checks -------------------------------------------------------------------
+{
+  const lab = (change: Partial<LabState>): LabState => ({ ...NO_LAB, connection: 'ready', ...change });
+  const check = (id: string, change: Partial<LabState>) => MOTION_GUIDE.find((step) => step.id === id)!.check!(lab(change));
+  const isDone = (id: string, change: Partial<LabState>) => check(id, change).done;
+  const problem = (id: string, change: Partial<LabState>) => {
+    const result = check(id, change);
+    assert.equal(result.done, false);
+    return result.problem;
+  };
+
+  assert.ok(isDone('connect', {}));
+  assert.equal(problem('connect', { connection: 'off' }), undefined);
+  assert.match(problem('connect', { connection: 'empty' })!, /DIG 1/);
+  assert.match(problem('connect', { connection: 'error' })!, /Logger Pro/);
+  assert.equal(problem('connect', { connection: 'linking' }), undefined);
+
+  // Once a second, as a Motion Detector reports between runs.
+  const seconds = (x: number[]) => ({ live: { t: x.map((_, i) => i), x } });
+  assert.ok(isDone('reading', seconds([0.5, 0.5, 0.7, 0.95, 1])));
+  assert.ok(!isDone('reading', seconds([0.5, 0.5, 0.52, 0.5, 0.51])));
+  assert.ok(!isDone('reading', seconds([0.5, 0.5, 3, 0.5, 0.51])), 'one bad echo');
+  assert.ok(!isDone('reading', seconds([])));
+  assert.match(problem('reading', seconds([NaN, NaN, NaN, NaN, NaN]))!, /echo/);
+
+  assert.ok(isDone('ramp', seconds([0.6, 0.4, 0.2, 0.201, 0.2, 0.199])));
+  assert.ok(!isDone('ramp', seconds([0.2, 0.2])), 'too soon');
+  assert.ok(!isDone('ramp', seconds([0.2, 0.25, 0.3, 0.35])), 'moving');
+  assert.match(check('ramp', seconds([0.1, 0.1, 0.1, 0.1])).progress!, /15 cm/);
+  assert.match(check('ramp', seconds([2, 2, 2, 2])).progress!, /20 cm/);
+  assert.match(check('ramp', seconds([NaN, NaN, NaN, NaN])).progress!, /echo/);
+
+  const runOf = (motion: 'walk' | 'cart', id: string = motion) => {
+    const { t, values } = sampleRun(motion);
+    return { id, t, x: values[0] };
+  };
+  const [walk, cart] = [runOf('walk'), runOf('cart')];
+  assert.ok(isDone('walk', { run: walk }));
+  assert.ok(!isDone('walk', { run: walk, elapsed: 3 }), 'still recording');
+  assert.equal(check('walk', { elapsed: 3 }).progress, 'Walk away.');
+  assert.equal(problem('walk', { run: cart }), WALK_ADVICE['no-back']);
+  assert.equal(problem('walk', {}), undefined);
+  assert.ok(isDone('cart', { run: cart }));
+  assert.ok(problem('cart', { run: walk }), 'a walk is not a roll');
+  assert.equal(problem('cart', { run: { id: 'pushed', t: cartTimes, x: cartRun({ push: 0.4 }) } }), ROLL_ADVICE.pushed);
+
+  assert.ok(isDone('add', { graphs: [['Position'], ['Velocity']] }));
+  assert.equal(problem('add', { graphs: [['Position']] }), undefined);
+  assert.match(problem('add', { graphs: [['Position'], ['Force']] })!, /Velocity/);
+
+  const analysis = { quantity: 'Velocity', window: { min: 1.3, max: 2.3 }, fit: 'none' as const, slope: null };
+  assert.ok(isDone('select', { run: cart, analysis }));
+  assert.equal(problem('select', { run: cart }), undefined);
+  assert.match(problem('select', { run: cart, analysis: { ...analysis, quantity: 'Position' } })!, /not the velocity graph/);
+  assert.equal(problem('select', { run: cart, analysis: { ...analysis, window: { min: 0, max: 5 } } }), undefined, 'no line moved yet');
+  assert.equal(problem('select', { run: cart, analysis: { ...analysis, window: { min: 0.5, max: 5 } } }), WINDOW_ADVICE.before);
+  assert.ok(problem('select', { run: walk, analysis }), 'the wrong run');
+  assert.ok(isDone('fit', { run: cart, analysis: { ...analysis, fit: 'linear', slope: 0.8 } }));
+  assert.equal(problem('fit', { run: cart, analysis }), undefined);
+  assert.match(problem('fit', { run: cart, analysis: { ...analysis, fit: 'quadratic' } })!, /Linear fit/);
+  assert.ok(isDone('sheets', { run: cart, sentRunId: 'cart' }));
+  assert.ok(!isDone('sheets', { run: cart, sentRunId: 'another' }));
+
+  for (const { question } of MOTION_GUIDE) {
+    if (question) assert.equal(question.choices.filter(({ wrong }) => wrong === undefined).length, 1);
+  }
+
+  // Following it from start to end.
+  const guide = new GuideRun(MOTION_GUIDE, NEW_GUIDE);
+  const at = () => guide.step?.id;
+  guide.look(NO_LAB);
+  assert.equal(guide.target, 'connect');
+  guide.look({ ...NO_LAB, supportsUsb: false });
+  assert.equal(guide.target, 'simulated');
+  assert.match(guide.body[0], /Chrome or Edge/);
+  guide.look(lab({}));
+  assert.equal(guide.phase, 'done');
+  guide.goTo(1);
+  guide.look(lab({ connection: 'off' }));
+  assert.match(guide.missing!, /Connect LabQuest/);
+  assert.equal(at(), 'reading', 'an unplugged detector keeps the step');
+  guide.look(lab({ connection: 'empty' }));
+  assert.match(guide.missing!, /DIG 1/);
+  guide.look(lab(seconds([0.5, 0.5, 0.7, 0.95, 1])));
+  assert.equal(guide.phase, 'done');
+
+  guide.look(lab({ run: runOf('walk', 'old') }));
+  guide.goTo(2);
+  guide.look(lab({ run: runOf('walk', 'old') }));
+  assert.equal(guide.phase, 'open', 'a run from before the step does not count');
+  guide.look(lab({ run: walk }));
+  assert.equal(guide.phase, 'done');
+  assert.equal(guide.progress.runs.walk, 'walk');
+
+  const reopened = new GuideRun(MOTION_GUIDE, { ...NEW_GUIDE, index: 2 }, undefined, lab({ run: walk }));
+  reopened.look(lab({ run: walk }));
+  assert.equal(reopened.phase, 'open', 'nor does it after the page is loaded again');
+
+  guide.goTo(3);
+  guide.choose(0);
+  assert.equal(guide.phase, 'open');
+  assert.ok(guide.result.problem);
+  guide.choose(1);
+  assert.equal(guide.progress.outcomes.position, 'done');
+
+  guide.goTo(7);
+  guide.markShown('shown', 'sample-cart');
+  assert.equal(guide.progress.runs.cart, 'sample-cart');
+  guide.look(lab({ run: cart }));
+  guide.goTo(8);
+  guide.look(lab({ run: cart, analysis }));
+  assert.deepEqual(guide.progress.window, analysis.window);
+  assert.equal(guide.progress.outcomes.select, 'done');
+
+  // Another run of the cart needs another selection.
+  guide.goTo(7);
+  assert.equal(guide.phase, 'already');
+  guide.look(lab({ run: runOf('cart', 'second') }));
+  assert.equal(guide.progress.runs.cart, 'second');
+  assert.equal(guide.progress.window, null);
+  assert.equal(guide.progress.outcomes.select, undefined);
+
+  assert.ok(isGuideLink(new URL(motionLesson.link!.href, 'https://example.com').search));
+  assert.ok(isGuideLink('?guide=motion') && isGuideLink('?a=1&guide=motion'));
+  assert.ok(!isGuideLink('') && !isGuideLink('?guide=other'));
+  assert.deepEqual(readGuide(writeGuide(true, guide.progress)), { isOpen: true, progress: guide.progress });
+  for (const bad of [null, '', '{}', 'null', writeGuide(true, NEW_GUIDE).replace('connect', 'other')]) {
+    assert.deepEqual(readGuide(bad), { isOpen: false, progress: NEW_GUIDE });
+  }
+  guide.goTo(11);
+  assert.equal(guide.step, null);
+  assert.ok(guide.progress.finished);
 }
 
 console.log('Sensor lab library tests passed.');

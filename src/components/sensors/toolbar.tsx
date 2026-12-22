@@ -17,13 +17,16 @@ interface PickProps {
   onChange: (value: string) => void;
   options: { value: string; label: string }[];
   className?: string;
+  /** Names it for the guided lab. */
+  part?: string;
 }
 
 /** A drop-down named by its row, not by a visible label of its own. */
-export function Pick({ label, value, onChange, options, className = '' }: PickProps) {
+export function Pick({ label, value, onChange, options, className = '', part }: PickProps) {
   return (
     <select
       aria-label={label}
+      data-lab-part={part}
       value={value}
       onChange={(event) => onChange(event.target.value)}
       className={`${inputClass} ${className}`.trim()}

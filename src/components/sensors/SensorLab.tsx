@@ -1,9 +1,14 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Cable, PanelRight, Plus, X } from 'lucide-react';
 import { type PlotPin, type PlotSeries } from '../kinematics/videoAnalysis/AnalysisPlot';
 import { downloadBlob, savePlotWithCaption } from '../kinematics/videoAnalysis/exportPlot';
 import { trackColor, trackShape } from '../kinematics/videoAnalysis/trackColors';
 import { Button } from '../shared/InlineControls';
+import { openInSheets, openMotionLesson, type OpenResult } from '../sheets/openInSheets';
+import GuidePanel from './GuidePanel';
+import { useLabGuide } from './useLabGuide';
+import type { LabState } from '../../lib/sensors/guide';
+import { RUN_SECONDS, sampleRun } from '../../lib/sensors/sampleRuns';
 import AnalysisStrip from './AnalysisStrip';
 import ConnectionControl from './ConnectionControl';
 import Divider from './Divider';
@@ -42,6 +47,8 @@ import {
 import { DEFAULT_RATE_HZ, IDLE_PERIOD_S, rateChoices } from '../../lib/sensors/rates';
 import { convertValue, type Scale } from '../../lib/sensors/units';
 import { serializeSensorRuns, type ExportLayout } from '../../lib/sensors/export';
+import { sheetTable } from '../../lib/sensors/sheetTable';
+import { SHEETS_NAME } from '../../lib/sheets/appName';
 import { isProbeSupported, runHardwareProbe } from '../../lib/sensors/hardwareProbe';
 import { SENSOR_LABS, findLab, resolveLab } from '../../lib/sensors/labs';
 import {
@@ -61,6 +68,9 @@ const MAX_RUNS = 12;
 const LIVE_WINDOW_S = 10;
 const LIVE_REFRESH_MS = 100;
 const MAX_PLOT_POINTS = 700;
+/** Beside the guide, graphs narrower than this hide the readings. */
+const GUIDE_WIDTH = 320;
+const LEAST_PLOT_WIDTH = 480;
 /** The margin the plot adds around automatic bounds, so shared time axes match. */
 const paddedRange = ({ min, max }: AxisRange): AxisRange => {
   const pad = (max - min || 1) * 0.06;
@@ -113,6 +123,9 @@ export default function SensorLab() {
   /** The source's channels, to tell which ones a sensor swap replaced. */
   const channelsRef = useRef<SensorChannel[]>([]);
   const plotsRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  /** Stream time at which the guide's current step opened. */
+  const stepFromRef = useRef<{ step: string | null; t: number }>({ step: null, t: 0 });
   /** Sizes when a divider was picked up. */
   const dragRef = useRef({ width: 0, heights: [] as number[], total: 1, trade: false });
   /** The fit a loaded lab starts its analysis with, read when a run finishes. */
@@ -153,8 +166,12 @@ export default function SensorLab() {
   const [yRanges, setYRanges] = useState<Record<number, AxisRange | null>>({});
   const [exportLayout, setExportLayout] = useState<ExportLayout>('wide');
   const [layout, setLayout] = useState<LabLayout>(DEFAULT_LAYOUT);
+  const [sentRunId, setSentRunId] = useState<string | null>(null);
+  /** Set by the readings button while the guide is open, until the next step. */
+  const [readingsChoice, setReadingsChoice] = useState<boolean | null>(null);
+  const [hasRoom, setHasRoom] = useState(true);
   const [labId, setLabId] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<ReactNode>(null);
   const [, setTick] = useState(0);
   const [probing, setProbing] = useState(false);
   /** Force Plate calibration by channel id; each plate has its own slope. */
@@ -591,6 +608,27 @@ export default function SensorLab() {
     const ok = await copyText(serializeSensorRuns(exportRuns, { delimiter: '\t', layout: exportLayout }));
     setNotice(ok ? 'Copied. Paste into a spreadsheet.' : 'The browser blocked copying.');
   };
+  const reportOpened = (result: OpenResult, title: string) => {
+    if (result.kind === 'opened') setNotice(null);
+    else if (result.kind === 'failed') setNotice(result.message);
+    else {
+      setNotice(
+        <>
+          The browser blocked the new tab.{' '}
+          <a
+            href={result.href}
+            target="_blank"
+            rel="noopener"
+            className="text-[var(--accent-blue)] underline underline-offset-2"
+            onClick={() => setNotice(null)}
+          >
+            Open {title} in {SHEETS_NAME}
+          </a>
+        </>,
+      );
+    }
+  };
+  const openSheet = async (table: ReturnType<typeof sheetTable>) => reportOpened(await openInSheets(table), table.title);
   const savePlot = async (svg: SVGSVGElement, yLabel: string, fit: typeof fitSummary) => {
     try {
       await savePlotWithCaption(
@@ -691,6 +729,158 @@ export default function SensorLab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [channels]);
 
+  // --- guided lab -----------------------------------------------------------
+  const positionChannel = viewChannels.find((entry) => entry.quantity === 'Position' && entry.unit === 'm') ?? null;
+  const velocityId = viewChannels.find((entry) => isDerived(entry.id) && baseId(entry.id) === positionChannel?.id)?.id;
+  const livePosition = liveChannels.find((entry) => entry.quantity === 'Position');
+  const guideRun = useMemo(() => {
+    const index = activeRun?.channels.findIndex((entry) => entry.quantity === 'Position') ?? -1;
+    return activeRun && index !== -1 ? { id: activeRun.id, t: activeRun.t, x: activeRun.values[index] } : null;
+  }, [activeRun]);
+
+  /** Live positions since the guide's step opened. */
+  const liveSince = (step: string | null): LabState['live'] => {
+    const { t, v } = liveRef.current;
+    const last = t[t.length - 1] ?? 0;
+    // The clock starts again when a sensor is swapped or the rate changes.
+    if (stepFromRef.current.step !== step) stepFromRef.current = { step, t: last };
+    else if (last < stepFromRef.current.t) stepFromRef.current.t = -1;
+    const x = (livePosition && v[livePosition.id]) ?? [];
+    const kept = t.flatMap((time, index) => (time > stepFromRef.current.t && index < x.length ? [index] : []));
+    return { t: kept.map((index) => t[index]), x: kept.map((index) => x[index]) };
+  };
+
+  const showGraphs = (count: 1 | 2) => {
+    if (!positionChannel) return;
+    const shows = (id: string | undefined) => plots.some((plot) => id && shownIds(plot, viewChannels, channelId).includes(id));
+    if (shows(positionChannel.id) && (count === 1 || shows(velocityId))) return;
+    setPlots([
+      { key: 1, show: [positionChannel.id] },
+      ...(count === 2 && velocityId ? [{ key: 2, show: [velocityId] }] : []),
+    ]);
+    setChannelId(positionChannel.id);
+    setActiveKey(1);
+    setMode('explore');
+    setYRanges({});
+    setPins({});
+  };
+
+  const guideStepRef = useRef<string | null>(null);
+  const guide = useLabGuide({
+    rootRef,
+    isLoaded: loaded,
+    positionId: positionChannel?.id ?? null,
+    state: {
+      connection: linking
+        ? 'linking'
+        : status.kind === 'error'
+          ? 'error'
+          : !connected
+            ? 'off'
+            : livePosition
+              ? 'ready'
+              : status.kind === 'streaming' ? 'empty' : 'linking',
+      isSimulated: connected && sourceRef.current?.isReal === false,
+      supportsUsb: typeof navigator !== 'undefined' && 'usb' in navigator,
+      live: guideStepRef.current === 'reading' || guideStepRef.current === 'ramp' ? liveSince(guideStepRef.current) : { t: [], x: [] },
+      elapsed: recording && recStartRef.current !== null
+        ? Math.max(0, (liveRef.current.t[liveRef.current.t.length - 1] ?? 0) - recStartRef.current)
+        : null,
+      run: recording ? null : guideRun,
+      graphs: graphs.map(({ ids }) => viewChannels.filter((entry) => ids.includes(entry.id)).map((entry) => entry.quantity)),
+      analysis: analyzing && channel && windowRange
+        ? {
+            quantity: channel.quantity,
+            window: windowRange,
+            fit: fitKind,
+            slope: fitSummary?.kind === 'linear' ? fitSummary.coefficients[1] : null,
+          }
+        : null,
+      sentRunId,
+    },
+    controls: {
+      reset: () => {
+        closeLab();
+        setPlots([{ key: 1, show: positionChannel ? [positionChannel.id] : null }]);
+        setActiveKey(1);
+        setXRange(null);
+        setYRanges({});
+        setSentRunId(null);
+        if (connected) showLive();
+      },
+      setScene: (scene) => sourceRef.current?.setScene?.(scene),
+      prepareRecording: (motion) => {
+        setDuration(RUN_SECONDS[motion]);
+        setRateHz(String(DEFAULT_RATE_HZ));
+        setTriggerMode('immediate');
+      },
+      showLive: () => {
+        if (!recording) showLive();
+      },
+      showRun: (id) => {
+        if (!runs.some((run) => run.id === id)) return false;
+        if (id !== activeRunId || overlay) showRun(id);
+        return true;
+      },
+      showSample: (motion) => {
+        const sample = sampleRun(motion, livePosition, Date.now());
+        if (recording) finishRecording();
+        setRuns((previous) => [...previous.filter((run) => run.id !== sample.id), sample].slice(-MAX_RUNS));
+        showRun(sample.id);
+        return sample.id;
+      },
+      setGraphs: showGraphs,
+      analyze: (range, fit) => {
+        const plot = plots.find((entry) => velocityId && shownIds(entry, viewChannels, channelId).includes(velocityId));
+        if (!plot || !velocityId) return;
+        setActiveKey(plot.key);
+        setChannelId(velocityId);
+        setMode('analyze');
+        setFitRange(range);
+        if (fit) setFitKind(fit);
+      },
+    },
+  });
+  const guideStep = guide.run?.step ?? null;
+  guideStepRef.current = guideStep?.id ?? null;
+
+  /** The guide's last step goes on in the lesson; anywhere else the button makes a sheet. */
+  const openInterval = async () => {
+    if (!activeRun) return;
+    if (guideStep?.id !== 'sheets' || !guideRun || !windowRange) {
+      await openSheet(sheetTable([activeRun], windowRange));
+      return;
+    }
+    const inside = guideRun.t.flatMap((time, index) => (time >= windowRange.min && time <= windowRange.max ? [index] : []));
+    const result = await openMotionLesson({
+      t: inside.map((index) => guideRun.t[index]),
+      position: inside.map((index) => guideRun.x[index]),
+      labAcceleration: fitSummary?.kind === 'linear' ? fitSummary.coefficients[1] : undefined,
+    });
+    reportOpened(result, 'your run');
+    if (result.kind !== 'failed') setSentRunId(guideRun.id);
+  };
+
+  useEffect(() => setReadingsChoice(null), [guideStep?.id]);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return undefined;
+    // Below this width the readings are above the graphs and take nothing from them.
+    const wide = window.matchMedia('(min-width: 64rem)');
+    const measure = () => setHasRoom(!wide.matches || root.clientWidth - GUIDE_WIDTH - layout.sensorsWidth - 60 >= LEAST_PLOT_WIDTH);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [layout.sensorsWidth]);
+
+  const readingsShown = guide.run
+    ? (readingsChoice ?? (guideStep?.setup.readings === true || (layout.sensorsShown && hasRoom)))
+    : layout.sensorsShown;
+  const showSensors = connected && readingsShown;
+  const toggleReadings = () => (guide.run ? setReadingsChoice(!readingsShown) : toggleSensors());
+
   // --- menus ----------------------------------------------------------------
   const hasZoom = xRange !== null || Object.values(yRanges).some(Boolean);
   const menus: MenuDef[] = [
@@ -698,6 +888,16 @@ export default function SensorLab() {
       id: 'labs',
       label: 'Labs',
       entries: [
+        {
+          type: 'item',
+          id: 'guide',
+          label: 'Guided lab: walk and roll',
+          detail: 'Learn to use a Motion Detector, one step at a time.',
+          checked: guide.run !== null,
+          disabled: recording,
+          onSelect: () => (guide.run ? guide.close() : guide.start()),
+        },
+        { type: 'separator' },
         ...SENSOR_LABS.map((lab) => ({
           type: 'item' as const,
           id: lab.id,
@@ -727,9 +927,9 @@ export default function SensorLab() {
           id: 'sensors',
           label: 'Sensor readings',
           detail: 'Drag the edge of the readings to resize them.',
-          checked: layout.sensorsShown,
+          checked: readingsShown,
           kind: 'checkbox',
-          onSelect: toggleSensors,
+          onSelect: toggleReadings,
         },
         { type: 'separator' },
         {
@@ -770,8 +970,15 @@ export default function SensorLab() {
           disabled: exportRuns.length === 0,
           onSelect: () => void copy(),
         },
+        {
+          type: 'item',
+          id: 'sheets',
+          label: `Open in ${SHEETS_NAME}`,
+          disabled: exportRuns.length === 0,
+          onSelect: () => void openSheet(sheetTable(exportRuns)),
+        },
         { type: 'separator' },
-        { type: 'heading', label: 'Spreadsheet layout' },
+        { type: 'heading', label: 'CSV and copy layout' },
         {
           type: 'item',
           id: 'layout-wide',
@@ -807,13 +1014,12 @@ export default function SensorLab() {
   const copyLog = async () =>
     setNotice((await copyText(report?.() ?? '')) ? 'Connection log copied.' : 'The browser blocked copying.');
   const hasGraphs = connected || runs.length > 0;
-  const showSensors = connected && layout.sensorsShown;
   const liveT = liveRef.current.t;
   const elapsed =
     firedAtRef.current === null ? null : Math.max(0, (liveT[liveT.length - 1] ?? 0) - firedAtRef.current);
 
   return (
-    <div className="sensor-lab-root not-prose flex flex-col text-[var(--text-primary)]">
+    <div ref={rootRef} className="sensor-lab-root not-prose flex flex-col text-[var(--text-primary)]">
       <div className="sensor-lab-toolbar flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-[var(--grid-line)] bg-[var(--surface-elevated)] px-3 py-1.5">
         <MenuBar label="Sensor Lab menus" menus={menus} className="-ml-1" />
         <ConnectionControl
@@ -841,7 +1047,7 @@ export default function SensorLab() {
           {hasGraphs ? (
             <>
               {plots.length < MAX_PLOTS && viewChannels.length > 0 ? (
-                <ToolButton onClick={addPlot} aria-label="Add plot" title="Add plot">
+                <ToolButton data-lab-part="add-plot" onClick={addPlot} aria-label="Add plot" title="Add plot">
                   <Plus aria-hidden="true" className="h-4 w-4" />
                   <span className="hidden sm:inline">Add plot</span>
                 </ToolButton>
@@ -887,10 +1093,10 @@ export default function SensorLab() {
           ) : null}
           {connected ? (
             <ToolButton
-              aria-pressed={layout.sensorsShown}
+              aria-pressed={readingsShown}
               aria-label="Sensor readings"
-              title={layout.sensorsShown ? 'Hide sensor readings' : 'Show sensor readings'}
-              onClick={toggleSensors}
+              title={readingsShown ? 'Hide sensor readings' : 'Show sensor readings'}
+              onClick={toggleReadings}
             >
               <PanelRight aria-hidden="true" className="h-4 w-4" />
             </ToolButton>
@@ -898,6 +1104,9 @@ export default function SensorLab() {
         </div>
       </div>
 
+      <div className="sensor-lab-main">
+      {guide.run ? <GuidePanel guide={guide} /> : null}
+      <div className="sensor-lab-work">
       {/* Announced always; on screen only when there is something to act on or wait for. */}
       <p
         role="status"
@@ -921,14 +1130,25 @@ export default function SensorLab() {
             hasGraphs ? '' : 'min-h-[24rem] flex-1 content-center justify-center'
           }`}
         >
+          {guide.run ? null : (
+            <Button onClick={guide.start} disabled={probing}>
+              {guide.hasPlace() ? 'Continue the guided lab' : 'Start the guided lab'}
+            </Button>
+          )}
           {supportsUsb ? (
-            <Button onClick={() => void connectLabQuest()} disabled={probing}>
+            <Button
+              data-lab-part="connect"
+              variant={guide.run ? 'primary' : 'secondary'}
+              onClick={() => void connectLabQuest()}
+              disabled={probing}
+            >
               <Cable aria-hidden="true" className="mr-1.5 inline h-4 w-4 align-text-bottom" />
               Connect LabQuest
             </Button>
           ) : null}
           <Button
-            variant={supportsUsb ? 'secondary' : 'primary'}
+            data-lab-part="simulated"
+            variant={supportsUsb || !guide.run ? 'secondary' : 'primary'}
             onClick={() => void connectSimulated()}
             disabled={probing}
           >
@@ -1058,6 +1278,7 @@ export default function SensorLab() {
                         fitKind={fitKind}
                         onFitKind={setFitKind}
                         fit={fitSummary}
+                        onOpenInSheets={() => void openInterval()}
                       />
                     ) : null}
                   </PlotFrame>
@@ -1127,6 +1348,8 @@ export default function SensorLab() {
             })}
           </aside>
         ) : null}
+      </div>
+      </div>
       </div>
     </div>
   );

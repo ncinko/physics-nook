@@ -1,20 +1,20 @@
 /** Opens workbooks and saves them as they change. */
 import { findLesson } from '../../lib/sheets/lessons/index';
 import type { LessonRun } from '../../lib/sheets/lessons/run';
+import { lessonFor, readRun } from '../../lib/sheets/lessons/runData';
+import type { Lesson } from '../../lib/sheets/lessons/types';
 import { NEW_PROGRESS, LessonRun as Run } from '../../lib/sheets/lessons/run';
 import { Session } from '../../lib/sheets/session';
 import { createWorkbook, parseWorkbook, serializeWorkbook } from '../../lib/sheets/workbook';
 import type { Workbook } from '../../lib/sheets/workbook';
-import { FileConflict, LESSON_FILE, listFiles, readFile, removeFile, writeFile } from './fileStore';
-import { loadProgress, saveProgress } from './lessonProgress';
+import { CHANNEL, FileConflict, LESSON_FILE, listFiles, newId, readFile, removeFile, replaceLesson, writeFile } from './fileStore';
+import { loadProgress, saveProgress, wasFinished } from './lessonProgress';
 
 /** `new` has nothing to save yet. */
 export type SaveStatus = 'new' | 'saving' | 'saved' | 'failed';
 
 const SAVE_DELAY = 400;
 const RETRY_DELAY = 5000;
-
-const newId = (): string => Array.from(crypto.getRandomValues(new Uint8Array(9)), (byte) => byte.toString(36).padStart(2, '0')).join('');
 
 const addressFor = (id: string | null): string => {
   const url = new URL(location.href);
@@ -40,7 +40,7 @@ export class Files {
   private saving: Promise<void> | null = null;
   private stopWatching: () => void = () => {};
   private readonly listeners = new Set<() => void>();
-  private readonly channel = new BroadcastChannel('nook-sheets');
+  private readonly channel = new BroadcastChannel(CHANNEL);
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -87,9 +87,9 @@ export class Files {
   private async openFromAddress(orLatest: boolean): Promise<void> {
     await this.save();
     const address = new URLSearchParams(location.search);
-    const lessonId = address.get('lesson');
-    if (lessonId !== null && (await this.openLessonFile(lessonId))) return;
     const wanted = address.get('open');
+    const lessonId = address.get('lesson') ?? (wanted?.startsWith(LESSON_FILE) ? wanted.slice(LESSON_FILE.length) : null);
+    if (lessonId !== null && (await this.openLessonFile(lessonId))) return;
     let problem: string | null = lessonId === null ? null : 'There is no lesson with this address. The lessons are in the Help menu.';
     try {
       const id = wanted ?? (orLatest && lessonId === null ? (await listFiles())[0]?.id : undefined);
@@ -110,10 +110,12 @@ export class Files {
 
   /** The student's own copy of a lesson, or a new one. */
   private async openLessonFile(lessonId: string): Promise<boolean> {
-    const lesson = findLesson(lessonId);
-    if (!lesson) return false;
+    const written = findLesson(lessonId);
+    if (!written) return false;
     const id = LESSON_FILE + lessonId;
     const file = await readFile(id).catch(() => null);
+    const run = readRun(file?.run ?? null);
+    const lesson = lessonFor(written, run);
     let workbook: Workbook | null = null;
     try {
       workbook = file && parseWorkbook(file.data);
@@ -123,17 +125,22 @@ export class Files {
     const progress = loadProgress(lesson);
     // Steps build on each other, so without the sheet the lesson starts from the top.
     const goesOn = workbook && progress;
-    this.show(goesOn ? workbook! : lesson.workbook(), id, file?.info.revision ?? 0, goesOn ? progress : { ...NEW_PROGRESS, finished: progress?.finished ?? false });
+    this.show(goesOn ? workbook! : lesson.workbook(), id, file?.info.revision ?? 0, goesOn ? progress : { ...NEW_PROGRESS, finished: wasFinished(lessonId) }, lesson);
     if (workbook && !progress) {
-      // An older version of this lesson: its sheet is replaced at once, so that sheet and place stay together.
-      saveProgress(lesson, NEW_PROGRESS);
+      // An older version of this lesson, or another run: its sheet is replaced at once, so that sheet and place stay together.
+      saveProgress(lesson, { ...NEW_PROGRESS, finished: wasFinished(lessonId) });
       this.savedChanges = -1;
       await this.save();
+    }
+    if (run && (!progress || progress === NEW_PROGRESS)) {
+      // The first time this run is opened.
+      if (progress) saveProgress(lesson, progress);
+      if (run.kept) this.session!.say(`Your earlier work on this lesson is saved as “${run.kept}”. Choose File > Open to see it.`);
     }
     return true;
   }
 
-  private show(workbook: Workbook, id: string | null, revision: number, progress = NEW_PROGRESS): void {
+  private show(workbook: Workbook, id: string | null, revision: number, progress = NEW_PROGRESS, lesson: Lesson | null = null): void {
     this.stopWatching();
     clearTimeout(this.timer);
     const session = new Session(workbook);
@@ -148,7 +155,6 @@ export class Files {
       this.schedule(SAVE_DELAY);
       if (this.status !== 'failed') this.setStatus('saving');
     })];
-    const lesson = id?.startsWith(LESSON_FILE) ? findLesson(id.slice(LESSON_FILE.length)) : null;
     const run = lesson && new Run(lesson, session, progress);
     this.lesson = run;
     if (run) stops.push(run.start(), run.subscribe(() => saveProgress(run.lesson, run.progress)));
@@ -195,9 +201,19 @@ export class Files {
     } catch (error) {
       if (this.session !== session) return;
       if (error instanceof FileConflict && this.lesson) {
-        // The same lesson in two tabs: the last change wins, without a second copy to keep track of.
-        this.revision = (await readFile(id).catch(() => null))?.info.revision ?? 0;
-        this.schedule(0);
+        const file = await readFile(id).catch(() => null);
+        if (this.session !== session) return;
+        if (readRun(file?.run ?? null)?.id === this.lesson.lesson.runId) {
+          // The same lesson in two tabs: the last change wins, without a second copy to keep track of.
+          this.revision = file?.info.revision ?? 0;
+          this.schedule(0);
+          return;
+        }
+        // Another run took this lesson's place. What is here goes on as an ordinary spreadsheet.
+        this.show(session.workbook, null, 0);
+        history.replaceState(null, '', addressFor(null));
+        this.session.setTitle(`${session.workbook.title} (earlier work)`);
+        this.session.say('This lesson was started over with another run, so this version is now an ordinary spreadsheet.');
         return;
       }
       if (error instanceof FileConflict) {
@@ -219,7 +235,9 @@ export class Files {
     const { id, session: old } = this;
     const file = id && (await readFile(id).catch(() => null));
     if (!file || this.id !== id || this.isDirty || !old) return;
-    this.show(parseWorkbook(file.data), file.info.id, file.info.revision, this.lesson ? (loadProgress(this.lesson.lesson) ?? undefined) : undefined);
+    const written = this.lesson && findLesson(this.lesson.lesson.id);
+    const lesson = written && lessonFor(written, readRun(file.run));
+    this.show(parseWorkbook(file.data), file.info.id, file.info.revision, (lesson && loadProgress(lesson)) ?? undefined, lesson);
     const session = this.session!;
     if (session.workbook.sheets.some((sheet) => sheet.id === old.activeSheetId)) {
       session.showSheet(old.activeSheetId);
@@ -256,10 +274,27 @@ export class Files {
     await this.save();
     const progress = { ...NEW_PROGRESS, finished };
     saveProgress(lesson, progress);
-    this.show(lesson.workbook(), id, this.revision, progress);
+    this.show(lesson.workbook(), id, this.revision, progress, lesson);
     // The old sheet is still the saved one.
     this.savedChanges = -1;
     await this.save();
+  }
+
+  /** The lesson as it was written, without the student's run. */
+  async useSample(): Promise<void> {
+    const { id } = this;
+    const lesson = this.lesson && findLesson(this.lesson.lesson.id);
+    if (!lesson || id === null || !(await this.leave())) return;
+    const workbook = lesson.workbook();
+    try {
+      const revision = await replaceLesson({ id, title: workbook.title, data: serializeWorkbook(workbook) });
+      const progress = { ...NEW_PROGRESS, finished: wasFinished(lesson.id) };
+      saveProgress(lesson, progress);
+      this.show(workbook, id, revision, progress, lesson);
+      this.channel.postMessage({ id, revision });
+    } catch {
+      this.session!.say('The sample data could not be saved in this browser, so nothing was changed.');
+    }
   }
 
   /** Goes on in the copy. */

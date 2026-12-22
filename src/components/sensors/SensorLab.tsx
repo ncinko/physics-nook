@@ -747,7 +747,7 @@ export default function SensorLab() {
           id: 'reset-layout',
           label: 'Reset layout',
           detail: 'Puts every size back to where it started.',
-          onSelect: () => setLayout(DEFAULT_LAYOUT),
+          onSelect: () => setLayout((current) => ({ ...DEFAULT_LAYOUT, marks: current.marks })),
         },
       ],
     },
@@ -1015,6 +1015,17 @@ export default function SensorLab() {
                       viewingLive ? undefined : (next) => setPins((current) => ({ ...current, [plot.key]: next }))
                     }
                     formatHover={formatHover(ids)}
+                    marks={plot.marks ?? layout.marks}
+                    onMarks={(marks) => {
+                      // The choice carries to new graphs but leaves the others as they are.
+                      setPlots((current) =>
+                        current.map((other) => ({
+                          ...other,
+                          marks: other.key === plot.key ? marks : (other.marks ?? layout.marks),
+                        })),
+                      );
+                      setLayout((current) => ({ ...current, marks }));
+                    }}
                     analyzing={analyzed}
                     analyzeBlocked={
                       !canAnalyze ? 'Record or choose a single run first' : ids.length === 0 ? 'Nothing is plotted' : null

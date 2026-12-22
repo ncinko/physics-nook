@@ -1,19 +1,21 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ImageDown, X } from 'lucide-react';
+import { ImageDown, SlidersHorizontal, X } from 'lucide-react';
 import { AnalysisPlot, type PlotPin, type PlotSeries } from '../kinematics/videoAnalysis/AnalysisPlot';
 import AxisPopover from './AxisPopover';
 import Popover from './Popover';
 import { ToolButton } from './toolbar';
 import type { AxisRange } from '../../lib/sensors/axis';
+import type { PlotMarks } from '../../lib/sensors/plots';
 import type { SensorChannel } from '../../lib/sensors/types';
 
-type Menu = 'x' | 'y' | 'data';
+type Menu = 'x' | 'y' | 'data' | 'options';
 
-/** The buttons drawn inside the graph, by the names it gives them. */
+/** The buttons that open each panel, by accessible name; the first three are drawn in the graph. */
 const PARTS: Record<Menu, string> = {
   x: 'Set horizontal axis range',
   y: 'Set vertical axis range',
   data: 'Choose what is plotted',
+  options: 'Graph options',
 };
 
 interface PlotFrameProps {
@@ -45,6 +47,8 @@ interface PlotFrameProps {
   onSaveImage: (svg: SVGSVGElement) => void;
   onRemove?: () => void;
   emptyMessage: string;
+  marks: PlotMarks;
+  onMarks: (marks: PlotMarks) => void;
   /** The analysis of this graph, shown inside its frame. */
   children?: ReactNode;
 }
@@ -117,6 +121,15 @@ export default function PlotFrame(props: PlotFrameProps) {
             {analyzing ? 'Analyzing' : 'Analyze'}
           </ToolButton>
           <ToolButton
+            aria-label={PARTS.options}
+            title={PARTS.options}
+            aria-haspopup="dialog"
+            aria-expanded={menu === 'options'}
+            onClick={() => toggle('options')}
+          >
+            <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
+          </ToolButton>
+          <ToolButton
             aria-label="Save plot image"
             title="Save plot image"
             disabled={series.every((entry) => entry.points.length === 0)}
@@ -152,11 +165,33 @@ export default function PlotFrame(props: PlotFrameProps) {
           onPinsChange={analyzing ? undefined : props.onPins}
           onAxisClick={toggle}
           onYLabelClick={() => toggle('data')}
+          marks={props.marks}
           viewWidth={size.width / zoom}
           plotHeight={size.height / zoom}
         />
       </div>
       {props.children}
+      {menu === 'options' ? (
+        <Popover label="Graph options" anchor={part('options')} onClose={close} className="!gap-2">
+          {(['points', 'lines'] as const).map((mark) => {
+            const other = mark === 'points' ? 'lines' : 'points';
+            return (
+              <label key={mark} className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={props.marks[mark]}
+                  // Turning off the only one left swaps to the other, so data never vanishes.
+                  onChange={(event) => {
+                    const on = event.target.checked;
+                    props.onMarks({ ...props.marks, [mark]: on, [other]: on ? props.marks[other] : true });
+                  }}
+                />
+                {mark === 'points' ? 'Points' : 'Lines'}
+              </label>
+            );
+          })}
+        </Popover>
+      ) : null}
       {menu === 'x' ? (
         <AxisPopover
           label="Time"

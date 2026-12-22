@@ -3,6 +3,7 @@ import { niceTicks } from '../../../lib/kinematics/videoAnalysis';
 import { markerPath, type MarkerShape } from './trackColors';
 import { fixed } from '../../../utils/format';
 import { nearestPoint, placeLabels, type HoverCandidate } from '../../../lib/sensors/hover';
+import { lineRuns, type PlotMarks } from '../../../lib/sensors/plots';
 
 /**
  * The graph half of the lab: an SVG scatter with error bars, an optional fit
@@ -67,11 +68,14 @@ interface AnalysisPlotProps {
   onAxisClick?: (axis: 'x' | 'y') => void;
   /** Makes the vertical axis title a button (chooses what is plotted). */
   onYLabelClick?: () => void;
+  /** Draw the data as points (default), joined by lines, or both. */
+  marks?: PlotMarks;
   /** Size of the drawing in plot units. Default 720 by 380. */
   viewWidth?: number;
   plotHeight?: number;
 }
 
+const POINTS_ONLY: PlotMarks = { points: true, lines: false };
 const VIEW_WIDTH = 720;
 const PLOT_HEIGHT = 380;
 const RESIDUAL_HEIGHT = 120;
@@ -108,6 +112,7 @@ export function AnalysisPlot({
   onPinsChange,
   onAxisClick,
   onYLabelClick,
+  marks = POINTS_ONLY,
   viewWidth = VIEW_WIDTH,
   plotHeight = PLOT_HEIGHT,
 }: AnalysisPlotProps) {
@@ -521,7 +526,23 @@ export function AnalysisPlot({
           fill={entry.color}
           opacity={entry.faded ? 0.3 : undefined}
         >
-          {entry.points.map((point, index) => {
+          {marks.lines &&
+            lineRuns(entry.points)
+              // With points off, a reading on its own would have no line to be part of.
+              .filter((run) => run.length > 1 || !marks.points)
+              .map((run) => (
+                <polyline
+                  key={`line-${run[0].x}`}
+                  points={(run.length > 1 ? run : [run[0], run[0]])
+                    .map((point) => `${xPix(point.x)},${yPix(point.y)}`)
+                    .join(' ')}
+                  fill="none"
+                  strokeWidth={run.length > 1 ? 2 : 6}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                />
+              ))}
+          {(marks.points ? entry.points : []).map((point, index) => {
             const cx = xPix(point.x);
             const cy = yPix(point.y);
             const ey = point.sigmaY ?? 0;
@@ -566,7 +587,7 @@ export function AnalysisPlot({
                     opacity={0.8}
                   />
                 )}
-                <path d={markerPath(entry.shape, cx, cy, 3.6)} strokeWidth={1} />
+                <path d={markerPath(entry.shape, cx, cy, marks.lines ? 2.4 : 3.6)} strokeWidth={1} />
               </g>
             );
           })}

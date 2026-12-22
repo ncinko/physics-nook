@@ -21,7 +21,7 @@ import {
   plotHeight,
   withSensorsWidth,
 } from '../../src/lib/sensors/layout.ts';
-import { nextPlot, shownIds, toggled } from '../../src/lib/sensors/plots.ts';
+import { lineRuns, nextPlot, shownIds, toggled } from '../../src/lib/sensors/plots.ts';
 import { createMixedMerger } from '../../src/lib/sensors/mixedMerger.ts';
 import { createAnalogDecoder } from '../../src/lib/sensors/analogDecoder.ts';
 import { calibrateForce, readStoredGain } from '../../src/lib/sensors/forceCalibration.ts';
@@ -552,6 +552,15 @@ near(simulatedSignal(BUMP_PERIOD_S + BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9)
   assert.deepEqual([closed.sensorsShown, closed.sensorsWidth], [false, 260], 'closing keeps the width');
 
   assert.deepEqual(parseLayout(JSON.stringify(closed)), closed);
+  const both = { ...DEFAULT_LAYOUT, marks: { points: true, lines: true } };
+  assert.deepEqual(parseLayout(JSON.stringify(both)), both);
+  assert.deepEqual(parseLayout('{"marks":{"points":false,"lines":false}}'), DEFAULT_LAYOUT, 'never neither');
+
+  const at = (...xs: number[]) => xs.map((x) => ({ x }));
+  assert.deepEqual(lineRuns(at()), []);
+  assert.deepEqual(lineRuns(at(1)), [at(1)]);
+  assert.deepEqual(lineRuns(at(0, 1, 2, 3)), [at(0, 1, 2, 3)]);
+  assert.deepEqual(lineRuns(at(0, 1, 2, 6, 7)), [at(0, 1, 2), at(6, 7)], 'a dropout breaks the line');
   for (const junk of [null, 'junk', '3', '{"sensorsWidth":"x","heights":4}']) {
     assert.deepEqual(parseLayout(junk), DEFAULT_LAYOUT);
   }

@@ -1,4 +1,6 @@
-/** Sizes the user can drag in the sensor lab, and their saved form. DOM-free. */
+/** How the user has arranged the sensor lab, and its saved form. DOM-free. */
+
+import { DEFAULT_MARKS, type PlotMarks } from './plots.ts';
 
 export interface LabLayout {
   /** Width of the sensor column, in px. */
@@ -6,6 +8,8 @@ export interface LabLayout {
   sensorsShown: boolean;
   /** Height of each graph from the top, in px; null for the default. */
   heights: (number | null)[];
+  /** Points, lines or both, for graphs without a choice of their own. */
+  marks: PlotMarks;
 }
 
 export const LAYOUT_STORAGE_KEY = 'physics-nook-sensor-lab-layout-v1';
@@ -18,6 +22,7 @@ export const DEFAULT_LAYOUT: LabLayout = {
   sensorsWidth: SENSORS_WIDTH.initial,
   sensorsShown: true,
   heights: [],
+  marks: DEFAULT_MARKS,
 };
 
 /** A lone graph gets more room than several. */
@@ -65,8 +70,10 @@ export const parseLayout = (stored: string | null): LabLayout => {
     const base = Number.isFinite(value.sensorsWidth)
       ? withSensorsWidth(DEFAULT_LAYOUT, Math.max(SENSORS_WIDTH.min, value.sensorsWidth as number))
       : DEFAULT_LAYOUT;
+    const { points, lines } = value.marks ?? {};
     return {
       ...base,
+      marks: points === true || lines === true ? { points: points === true, lines: lines === true } : DEFAULT_MARKS,
       sensorsShown: value.sensorsShown !== false,
       heights: Array.isArray(value.heights)
         ? value.heights.map((h) => (Number.isFinite(h) ? Math.max(MIN_PLOT_HEIGHT, h as number) : null))

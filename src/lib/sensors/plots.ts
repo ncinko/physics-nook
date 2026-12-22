@@ -4,10 +4,36 @@ import type { SensorChannel } from './types.ts';
 
 export const MAX_PLOTS = 4;
 
+/** How a graph draws its data; at least one is on. */
+export interface PlotMarks {
+  points: boolean;
+  lines: boolean;
+}
+
+export const DEFAULT_MARKS: PlotMarks = { points: false, lines: true };
+
+/**
+ * Splits a trace where samples are missing, so a line never bridges a stretch
+ * that was not measured. Missing means a step well beyond the usual spacing.
+ */
+export const lineRuns = <T extends { x: number }>(points: readonly T[]): T[][] => {
+  if (points.length === 0) return [];
+  const steps = points.slice(1).map((point, index) => point.x - points[index].x);
+  const usual = [...steps].sort((a, b) => a - b)[Math.floor(steps.length / 2)] ?? 0;
+  const runs: T[][] = [[points[0]]];
+  steps.forEach((step, index) => {
+    if (step > usual * 2.5) runs.push([]);
+    runs[runs.length - 1].push(points[index + 1]);
+  });
+  return runs;
+};
+
 export interface PlotSpec {
   key: number;
   /** The chosen channel ids; null until the user chooses. */
   show: string[] | null;
+  /** Absent until chosen, when the last choice made on any graph applies. */
+  marks?: PlotMarks;
 }
 
 /**

@@ -8,7 +8,7 @@ export type Target =
   | { cells: string; action?: string; path?: string[] }
   /** A button or menu item, by its id in `actions.tsx`. `path` is the way there through the menus. */
   | { action: string; path: string[] }
-  | { part: 'formulaBar' | 'nameBox' | 'tabs' | 'statistics' };
+  | { part: 'formulaBar' | 'nameBox' | 'tabs' | 'statistics' | 'chart' | 'panel' };
 
 export interface CheckResult {
   done: boolean;
@@ -28,7 +28,8 @@ export type Check = (context: CheckContext) => CheckResult;
 
 /**
  * Texts may hold `=B2/10` in backquotes for something to type, and [[Enter]] or
- * [[fillDown]] for a key: the id of a shortcut shows the keys of this computer.
+ * [[fillDown]] for a key: the id of a shortcut shows the keys of this computer,
+ * and so does a combination such as [[Mod+KeyC]].
  */
 export interface Step {
   id: string;
@@ -45,7 +46,7 @@ export interface Step {
   /** Said once it is done. The lesson then waits for Next; without it, it goes on by itself. */
   after?: string;
   /** A page that explains more. */
-  link?: { href: string; label: string };
+  link?: { href: string; label: string; /** Saves the file instead of opening it. */ download?: boolean };
 }
 
 export interface Lesson {

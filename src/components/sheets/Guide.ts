@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import type { RefObject } from 'react';
 import type { Target } from '../../lib/sheets/lessons/types';
 
-const PARTS = { formulaBar: '.ns-bar-text', nameBox: '.ns-name-box', tabs: '.ns-tabs', statistics: '.ns-stats' };
+const PARTS = { formulaBar: '.ns-bar-text', nameBox: '.ns-name-box', tabs: '.ns-tabs', statistics: '.ns-stats', chart: '.ns-chart', panel: '.ns-panel:not(.ns-lesson)' };
 /** Menus and toolbars come and go, so this looks again now and then. */
 const LOOK_EVERY = 200;
 

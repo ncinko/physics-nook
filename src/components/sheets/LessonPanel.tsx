@@ -3,8 +3,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Check, CircleAlert, Lightbulb, RotateCcw, X } from 'lucide-react';
 import type { LessonRun } from '../../lib/sheets/lessons/run';
-import type { Lesson } from '../../lib/sheets/lessons/types';
-import { SHORTCUTS, shortcutLabel } from '../../lib/sheets/shortcuts';
+import type { Lesson, Step } from '../../lib/sheets/lessons/types';
+import { SHORTCUTS, comboLabel, shortcutLabel } from '../../lib/sheets/shortcuts';
 import type { ShortcutId } from '../../lib/sheets/shortcuts';
 import { isMac } from './useSession';
 
@@ -20,8 +20,12 @@ function Words({ text }: { text: string }) {
     if (part.startsWith('`')) return <code key={i}>{part.slice(1, -1)}</code>;
     if (!part.startsWith('[[')) return part;
     const key = part.slice(2, -2);
-    return <kbd key={i}>{SHORTCUTS.some(({ id }) => id === key) ? shortcutLabel(key as ShortcutId, isMac()) : key}</kbd>;
+    return <kbd key={i}>{SHORTCUTS.some(({ id }) => id === key) ? shortcutLabel(key as ShortcutId, isMac()) : comboLabel(key, isMac())}</kbd>;
   });
+}
+
+function StepLink({ link: { href, label, download } }: { link: NonNullable<Step['link']> }) {
+  return <a href={href} {...(download ? { download: true } : { target: '_blank', rel: 'noopener' })}>{label}</a>;
 }
 
 interface LessonPanelProps {
@@ -73,7 +77,7 @@ export default function LessonPanel({ run, onRestart, onHide, onDone, nextLesson
         <h3>{step.title}</h3>
         {index === 0 ? <p className="ns-hint ns-lesson-small">This lesson is easier on a computer, with a keyboard and mouse.</p> : null}
         {step.body.map((text) => <p key={text}><Words text={text} /></p>)}
-        {step.link && !step.after ? <a href={step.link.href} target="_blank" rel="noopener">{step.link.label}</a> : null}
+        {step.link && !step.after ? <StepLink link={step.link} /> : null}
         {isDone ? null : step.hints?.slice(0, hints).map((text) => <p key={text} className="ns-lesson-hint ns-lesson-new"><Words text={text} /></p>)}
         {step.hints && !isDone && phase !== 'already' ? (
           <div className="ns-lesson-help">
@@ -90,7 +94,7 @@ export default function LessonPanel({ run, onRestart, onHide, onDone, nextLesson
             <div className="ns-lesson-done ns-lesson-new">
               <strong><Check aria-hidden="true" size={16} /> {outcomes[step.id] === 'done' ? 'Done' : 'Done for you'}</strong>
               {step.after ? <p><Words text={step.after} /></p> : null}
-              {step.link && step.after ? <a href={step.link.href} target="_blank" rel="noopener">{step.link.label}</a> : null}
+              {step.link && step.after ? <StepLink link={step.link} /> : null}
             </div>
           ) : null}
         </div>

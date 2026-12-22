@@ -1,9 +1,7 @@
 import { cellKey } from '../address.ts';
-import { enter, fillDown, lessonWorkbook, pick } from './build.ts';
+import { enter, fillDown, lessonWorkbook, showDecimals } from './build.ts';
 import { all, decimals, formulas, heading, numbers, stopsBefore } from './checks.ts';
 import { LENGTHS, SWINGS, TIMES } from './pendulum.ts';
-import { stepDecimals } from '../formatting.ts';
-import type { Session } from '../session.ts';
 import type { Lesson } from './types.ts';
 
 const LAST = LENGTHS.length + 1;
@@ -12,10 +10,8 @@ const [, SECOND] = TIMES;
 const SLIP = Number(String(SECOND).replace(/^(\d)(\d)/, '$2$1'));
 /** Below the table, with an empty row between. */
 const MEAN = LAST + 2;
-const G = '=4*PI()^2*A2/C2^2';
+const G_FORMULA = '=4*PI()^2*A2/C2^2';
 const PLACES = 2;
-
-const placesShown = (session: Session): number => session.shownAt(session.selection.active.row, session.selection.active.col).split('.')[1]?.length ?? 0;
 
 export const cells: Lesson = {
   id: 'cells',
@@ -161,7 +157,7 @@ export const cells: Lesson = {
       ],
       target: { cells: 'D2' },
       check: formulas({
-        cells: 'D2', like: G,
+        cells: 'D2', like: G_FORMULA,
         mistakes: [
           { like: '=4*PI()^2*A2/C2', say: 'The period is not squared. Write `C2^2`.' },
           { like: '=4*PI()^2*A2/C2*C2', say: '`/C2*C2` divides and then multiplies again, from left to right. Write `/C2^2`, or put `C2*C2` in brackets.' },
@@ -177,7 +173,7 @@ export const cells: Lesson = {
         'Every multiplication needs its own `*`. L is in `A2` and T is in `C2`.',
         'Type `=4*PI()^2*A2/C2^2`.',
       ],
-      solve: (session) => enter(session, { D2: G }),
+      solve: (session) => enter(session, { D2: G_FORMULA }),
       after: 'That is close to the accepted 9.81 m/s². The other four lengths give four more results.',
     },
     {
@@ -188,14 +184,14 @@ export const cells: Lesson = {
         'The formula runs down as far as the column beside it has data.',
       ],
       target: { cells: `D2:D${LAST}` },
-      check: all(stopsBefore(`D${LAST + 1}`), formulas({ cells: `D2:D${LAST}`, like: G })),
+      check: all(stopsBefore(`D${LAST + 1}`), formulas({ cells: `D2:D${LAST}`, like: G_FORMULA })),
       hints: [
         'Double-click the dot, not the cell. A double-click on the cell opens it for editing; press [[Escape]] to leave it.',
         'Click `D2` once so that the dot shows. Move onto the dot until the pointer is a cross, then double-click.',
         `\`D2\` to \`D${LAST}\` each hold the formula for g, with the length and period of their own row. Dragging the dot to \`D${LAST}\` does the same.`,
       ],
       solve: (session) => {
-        enter(session, { D2: G });
+        enter(session, { D2: G_FORMULA });
         fillDown(session, 'D2', LAST);
       },
       after: 'With 5 rows this saves a moment. A sensor can give you 500.',
@@ -208,17 +204,13 @@ export const cells: Lesson = {
         `Select \`D2:D${LAST}\` by dragging over the cells. Then click Decrease decimal places in the toolbar until ${PLACES} decimals are left.`,
       ],
       target: { cells: `D2:D${LAST}`, action: 'fewerDecimals', path: [] },
-      check: all(formulas({ cells: `D2:D${LAST}`, like: G }), decimals(`D2:D${LAST}`, PLACES)),
+      check: all(formulas({ cells: `D2:D${LAST}`, like: G_FORMULA }), decimals(`D2:D${LAST}`, PLACES)),
       hints: [
         'Select first, then use the button. It changes every selected cell at once.',
         'The button shows .0 with an arrow, and is marked in the toolbar. Each click takes one decimal away. If you go too far, the button beside it adds one back.',
         `\`D2\` should show \`9.75\`.`,
       ],
-      solve: (session) => {
-        pick(session, `D2:D${LAST}`);
-        while (placesShown(session) > PLACES) stepDecimals(session, -1);
-        while (placesShown(session) < PLACES) stepDecimals(session, 1);
-      },
+      solve: (session) => showDecimals(session, `D2:D${LAST}`, PLACES),
       after: 'Only the display changed. The cells still hold every digit, and formulas that use them calculate with all of them. That is why this is better than rounding the numbers themselves.',
     },
     {

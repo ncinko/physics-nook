@@ -433,7 +433,7 @@ export const interactiveEntries: InteractiveEntry[] = [
   {
     id: 'sheets',
     title: SHEETS_NAME,
-    description: 'Enter readings, write formulas, and format, sort and filter your data in a spreadsheet that runs in your browser.',
+    description: 'Enter readings, write formulas, and chart your data in a spreadsheet that runs in your browser. Four guided lessons are in its Help menu.',
     href: '/sheets',
     module: 'Measurement',
     kind: 'standalone',

@@ -1238,7 +1238,7 @@ export class Session {
     );
     if (named) return named.name;
     const { sheet } = this;
-    if (!this.hasMany) return cellName(range.r1, range.c1);
+    if (!this.hasMany || (range.r1 === range.r2 && range.c1 === range.c2)) return cellName(range.r1, range.c1);
     if (isFullCols(sheet, range) && !isFullRows(sheet, range)) return `${colName(range.c1)}:${colName(range.c2)}`;
     if (isFullRows(sheet, range) && !isFullCols(sheet, range)) return `${range.r1 + 1}:${range.r2 + 1}`;
     return `${cellName(range.r1, range.c1)}:${cellName(range.r2, range.c2)}`;

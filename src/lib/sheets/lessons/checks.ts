@@ -162,6 +162,12 @@ export const formulas = ({ cells, like, mistakes = [], wrong }: FormulaCheck): C
         return { type: 'setCells', sheetId: home, cells: [{ ...pos, cell: { ...cell, v: (cell.v as number) * (1.17 + 0.013 * step) + 0.011 * step } }] } as const;
       }),
     });
+    // A count does not follow the values, only how many there are.
+    const [pointed] = cellsOf(refRange(lastRefs[0][i]));
+    const last = [...inputs.values()].at(-1);
+    if (last && lastRefs[0][i].b === undefined && same(copy.value(sheetId, pointed.row, pointed.col), engine.value(sheetId, pointed.row, pointed.col))) {
+      copy.apply({ type: 'setCells', sheetId: last.sheetId, cells: [{ ...last.pos, cell: null }] });
+    }
     const stuck = targets.findIndex((pos) => !same(copy.value(sheetId, pos.row, pos.col), expect(copy, like, pos)));
     if (stuck < 0) continue;
     const target = cellName(targets[stuck].row, targets[stuck].col);
@@ -180,11 +186,12 @@ export const formulas = ({ cells, like, mistakes = [], wrong }: FormulaCheck): C
 const movedReference = (formula: string, firstFormula: string | undefined, like: string, pos: CellPos, first: CellPos): string | null => {
   if (!firstFormula || (pos.row === first.row && pos.col === first.col) || toR1C1(formula, pos.row, pos.col) !== toR1C1(firstFormula, first.row, first.col)) return null;
   const [now, before] = [refsIn(formula), refsIn(firstFormula)];
-  for (const fixed of refsIn(like)) {
+  const wanted = refsIn(shiftFormula(like, pos.row - first.row, pos.col - first.col));
+  for (const [i, fixed] of refsIn(like).entries()) {
     if (!fixed.a.absRow && !fixed.a.absCol) continue;
     const at = before.findIndex(({ a }) => a.row === fixed.a.row && a.col === fixed.a.col);
-    if (at < 0 || !now[at] || (now[at].a.row === fixed.a.row && now[at].a.col === fixed.a.col)) continue;
-    return `${code(cellName(pos.row, pos.col))} points at ${code(refText(now[at]))}, not ${code(rangeName(refRange(fixed)))}: the reference moved along when you filled the formula. In ${code(cellName(first.row, first.col))}, put the cursor on it, press [[F4]] to make it ${code(refText(fixed))}, and fill again.`;
+    if (at < 0 || !now[at] || (now[at].a.row === wanted[i].a.row && now[at].a.col === wanted[i].a.col)) continue;
+    return `${code(cellName(pos.row, pos.col))} points at ${code(refText(now[at]))}, not ${code(rangeName(refRange(wanted[i])))}: the reference moved along when you filled the formula. In ${code(cellName(first.row, first.col))}, put the cursor on it, press [[F4]] until it reads ${code(refText(fixed))}, and fill again.`;
   }
   return null;
 };
@@ -228,11 +235,8 @@ export const heading = (address: string, quantity: RegExp, unit: RegExp, example
 };
 
 /** A filled column stops at the end of the data: this cell, just below it, is still empty. */
-export const stopsBefore = (address: string): Check => ({ session }) => {
-  const { sheetId, range: { r1, c1 } } = locate(session.workbook, address);
-  if (session.engine.value(sheetId, r1, c1) === null) return DONE;
-  return no(`You filled past the last reading: ${code(address)} has no data beside it. Press [[undo]] and stop at row ${r1}.`);
-};
+export const stopsBefore = (address: string): Check =>
+  empty([address], (name) => `You filled past the last reading: ${code(name)} has no data beside it. Press [[undo]] and stop at row ${Number(name.replace(/\D/g, '')) - 1}.`);
 
 /** Numbers are shown with this many decimal places. */
 export const decimals = (cells: string, places: number): Check => ({ session }) => {
@@ -249,6 +253,58 @@ export const decimals = (cells: string, places: number): Check => ({ session }) 
   if (few >= 0) return no(`${code(cellName(targets[few].row, targets[few].col))} now shows ${shown[few] === 1 ? 'only 1 decimal place' : `only ${shown[few]} decimal places`}. Go back up to ${places} with the button beside it, Increase decimal places.`);
   if (right) return no(`Only some of the cells changed. Select all of ${code(cells)} first, then click the button.`);
   return no(undefined, shown.every((count) => count === shown[0]) ? `${shown[0]} decimal places now` : undefined);
+};
+
+/** These cells hold typed values, not formulas: a number for each, or a problem when one is off. */
+export const typedNumbers = (cells: string, want: (index: number) => number, problem: (name: string, value: Scalar, formula: string | undefined) => string): Check => ({ session }) => {
+  const { sheetId, range } = locate(session.workbook, cells);
+  const sheet = session.workbook.sheets.find(({ id }) => id === sheetId);
+  const targets = cellsOf(range);
+  let right = 0;
+  let wrong: string | undefined;
+  targets.forEach(({ row, col }, i) => {
+    const value = session.engine.value(sheetId, row, col);
+    const formula = sheet?.cells.get(cellKey(row, col))?.f;
+    if (value === null) return;
+    if (formula === undefined && typeof value === 'number' && Math.abs(value - want(i)) < 1e-9) right += 1;
+    else wrong ??= problem(cellName(row, col), value, formula);
+  });
+  return right === targets.length ? DONE : no(wrong, right ? `${right} of ${targets.length} cells` : undefined);
+};
+
+/** These cells are empty. */
+export const empty = (addresses: string[], problem: (name: string) => string): Check => ({ session }) => {
+  const full = addresses.find((address) => {
+    const { sheetId, range: { r1, c1 } } = locate(session.workbook, address);
+    return session.engine.value(sheetId, r1, c1) !== null;
+  });
+  return full === undefined ? DONE : no(problem(full.replace(/^.*!/, '')));
+};
+
+/** A cell has something in it. */
+export const filled = (address: string, problem?: string): Check => ({ session }) => {
+  const { sheetId, range: { r1, c1 } } = locate(session.workbook, address);
+  return session.engine.value(sheetId, r1, c1) === null ? no(problem) : DONE;
+};
+
+/** A name stands for this cell or range. */
+export const named = (name: string, cells: string): Check => ({ session }) => {
+  const { sheetId, range } = locate(session.workbook, cells);
+  const { names } = session.workbook;
+  const isHere = (named: (typeof names)[number]): boolean => named.sheetId === sheetId && named.range !== null && rangeName(named.range) === rangeName(range);
+  const found = names.find((candidate) => candidate.name.toLowerCase() === name.toLowerCase());
+  if (found && isHere(found)) return DONE;
+  if (found) return no(`The name ${code(name)} belongs to ${found.range ? code(rangeName(found.range)) : 'cells that are gone'}. Delete it under Data > Named ranges, select ${code(cells)}, and name it again.`);
+  const other = names.find(isHere);
+  return no(other && `${code(cells)} is called ${code(other.name)} now. Give it the name ${code(name)} as well.`);
+};
+
+/** The formulas in these cells contain this name or function. */
+export const mentions = (cells: string, word: string, problem: string): Check => ({ session }) => {
+  const { sheetId, range } = locate(session.workbook, cells);
+  const sheet = session.workbook.sheets.find(({ id }) => id === sheetId);
+  const formulasThere = cellsOf(range).flatMap(({ row, col }) => sheet?.cells.get(cellKey(row, col))?.f ?? []);
+  return formulasThere.length > 0 && formulasThere.every((formula) => tokenize(formula).some(({ text }) => text.toLowerCase() === word.toLowerCase())) ? DONE : no(formulasThere.length ? problem : undefined);
 };
 
 /** These cells are selected, and nothing else. */

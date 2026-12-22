@@ -10,9 +10,3 @@ const { lab } = Astro.props;
 <section data-lab-notes={lab} class="scroll-mt-24" hidden>
   <slot />
 </section>
-
-<style>
-  section :global(ol) {
-    list-style-type: decimal;
-  }
-</style>

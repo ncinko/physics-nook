@@ -1,32 +1,152 @@
 /*
- * Fullscreen layout for the Sensor Lab.
+ * Layout for the Sensor Lab that Tailwind classes cannot express: sizes the user
+ * drags, and what changes in fullscreen.
  *
- * Embedded, the lab is as tall as its content and the page scrolls. Fullscreen
- * has a fixed height instead, and SimulationBlock hides its header and clips
- * the content, so the lab fills that height itself, scrolls inside it if it
- * must, and lets the graph use the room the header gave back.
- *
- * Companion stylesheet for SensorLab.tsx, in the same spirit as
- * videoAnalysisLab.css: layout that depends on an ancestor outside the island.
+ * Embedded, each graph has its own height and the page scrolls. Fullscreen has a
+ * fixed height, so the graphs share it in proportion to those same heights.
  */
 
-.simulation-shell:fullscreen .sensor-lab-root,
-.simulation-shell.is-fallback-fullscreen .sensor-lab-root {
+.sensor-lab-body {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.sensor-lab-sensors {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  align-content: start;
+  gap: 0.5rem;
+}
+
+/* Beside the graphs where there is room; above them where there is not. */
+@media (min-width: 64rem) {
+  .sensor-lab-body {
+    display: flex;
+    gap: 0;
+  }
+
+  .sensor-lab-sensors {
+    width: var(--sensors-width);
+    grid-template-columns: 1fr;
+    flex: none;
+  }
+}
+
+@media (max-width: 63.99rem) {
+  .sensor-lab-plots {
+    order: 2;
+  }
+
+  .sensor-lab-columns {
+    display: none;
+  }
+}
+
+/* The reading grows with its tile, so a widened column can be read across a room. */
+.sensor-lab-tile {
+  container-type: inline-size;
+}
+
+.sensor-lab-reading {
+  font-size: clamp(1.25rem, 13cqi, 4rem);
+}
+
+.sensor-lab-plotbox {
+  height: max(8.75rem, var(--plot-height));
+}
+
+.simulation-shell:is(:fullscreen, .is-fallback-fullscreen) .sensor-lab-root {
   height: 100%;
+}
+
+/* SimulationBlock's fullscreen toggle becomes the last icon of the toolbar. Its
+   text is set by that component's script; aria-label still names it. It has its
+   own look for fullscreen, which this has to outrank. */
+.sensor-lab-toolbar {
+  padding-right: 3.25rem;
+}
+
+.simulation-shell:has(.sensor-lab-root) > [data-simulation-fullscreen-toggle] {
+  top: 0.4375rem !important;
+  right: 0.75rem !important;
+  width: 2rem;
+  height: 2rem;
+  padding: 0 !important;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  font-size: 0 !important;
+}
+
+.simulation-shell:has(.sensor-lab-root) > [data-simulation-fullscreen-toggle]:hover {
+  background: var(--sim-bg);
+}
+
+.simulation-shell:has(.sensor-lab-root) > [data-simulation-fullscreen-toggle]::before {
+  content: '';
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  margin: auto;
+  background: currentcolor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+.simulation-shell:is(:fullscreen, .is-fallback-fullscreen) .sensor-lab-body {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
 }
 
-/* The fullscreen toggle is pulled into the top-right corner, over the first
-   row of controls, so that row leaves it room. */
-.simulation-shell:fullscreen .sensor-lab-topbar,
-.simulation-shell.is-fallback-fullscreen .sensor-lab-topbar {
-  padding-right: 7.5rem;
+@media (min-width: 64rem) {
+  .simulation-shell:is(:fullscreen, .is-fallback-fullscreen) .sensor-lab-body {
+    overflow: hidden;
+  }
+
+  .simulation-shell:is(:fullscreen, .is-fallback-fullscreen) :is(.sensor-lab-plots, .sensor-lab-sensors) {
+    overflow-y: auto;
+  }
+
+  .simulation-shell:is(:fullscreen, .is-fallback-fullscreen) .sensor-lab-frame {
+    flex: var(--plot-share) 1 0;
+    min-height: 9rem;
+  }
+
+  .simulation-shell:is(:fullscreen, .is-fallback-fullscreen) .sensor-lab-plotbox {
+    height: auto;
+    min-height: 0;
+    flex: 1 1 0;
+  }
+
+  /* Nothing below the last graph to trade height with. */
+  .simulation-shell:is(:fullscreen, .is-fallback-fullscreen) .sensor-lab-last-divider {
+    display: none;
+  }
 }
 
-/* The embedded graph is capped at 60% of the viewport height so the page below
-   it stays reachable. With nothing below it, it can take what the menus, mode
-   row and readouts leave. */
-.simulation-shell:fullscreen .sensor-lab-plot svg,
-.simulation-shell.is-fallback-fullscreen .sensor-lab-plot svg {
-  max-height: calc(100vh - 14rem);
+/* A menu item's description. Touch screens have no hover, so there it stays put. */
+.menu-detail {
+  display: block;
+}
+
+@media (hover: hover) and (min-width: 40rem) {
+  .menu-detail {
+    position: absolute;
+    left: calc(100% + 0.5rem);
+    top: 0;
+    width: 14rem;
+    padding: 0.375rem 0.625rem;
+    border: 1px solid var(--grid-line);
+    border-radius: var(--radius-control);
+    background: linear-gradient(var(--surface-elevated), var(--surface-elevated)) var(--bg-primary);
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.12);
+    pointer-events: none;
+    /* Hidden from sight only: it is still part of the item's accessible name. */
+    opacity: 0;
+  }
+
+  [role^='menuitem']:is(:hover, :focus) > * > .menu-detail {
+    opacity: 1;
+  }
 }

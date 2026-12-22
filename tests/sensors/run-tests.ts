@@ -14,6 +14,13 @@ import { FORCE_PLATE_RECORD, MAGNET_RECORD } from '../vernier/sensor-records.ts'
 import { convertValue } from '../../src/lib/sensors/units.ts';
 import { rateChoices, wantedPeriod } from '../../src/lib/sensors/rates.ts';
 import { baseId, velocity, withDerived } from '../../src/lib/sensors/derived.ts';
+import {
+  DEFAULT_LAYOUT,
+  dragDivider,
+  parseLayout,
+  plotHeight,
+  withSensorsWidth,
+} from '../../src/lib/sensors/layout.ts';
 import { nextPlot, shownIds, toggled } from '../../src/lib/sensors/plots.ts';
 import { createMixedMerger } from '../../src/lib/sensors/mixedMerger.ts';
 import { createAnalogDecoder } from '../../src/lib/sensors/analogDecoder.ts';
@@ -525,6 +532,29 @@ near(simulatedSignal(BUMP_PERIOD_S + BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9)
   assert.equal(readStoredGain(null), 1);
   assert.equal(readStoredGain('junk'), 1);
   assert.equal(readStoredGain('1.05'), 1.05);
+}
+
+// --- resizable layout ----------------------------------------------------------
+{
+  assert.ok(plotHeight(DEFAULT_LAYOUT, 0, 1) > plotHeight(DEFAULT_LAYOUT, 0, 2), 'a lone graph is taller');
+  assert.equal(plotHeight({ ...DEFAULT_LAYOUT, heights: [null, 300] }, 1, 2), 300);
+
+  // On the page only the graph above the divider changes; fullscreen trades.
+  assert.deepEqual(dragDivider([250, 250], 0, 60, false), [310, 250]);
+  assert.deepEqual(dragDivider([250, 250], 0, -500, false), [140, 250]);
+  assert.deepEqual(dragDivider([400, 400], 0, 100, true), [500, 300]);
+  assert.deepEqual(dragDivider([400, 400], 0, 900, true), [660, 140]);
+  assert.deepEqual(dragDivider([400, 400], 1, 50, true), [400, 400], 'nothing below to trade with');
+
+  assert.equal(withSensorsWidth(DEFAULT_LAYOUT, 9999).sensorsWidth, 480);
+  assert.equal(withSensorsWidth(DEFAULT_LAYOUT, 100).sensorsWidth, 140);
+  const closed = withSensorsWidth({ ...DEFAULT_LAYOUT, sensorsWidth: 260 }, 20);
+  assert.deepEqual([closed.sensorsShown, closed.sensorsWidth], [false, 260], 'closing keeps the width');
+
+  assert.deepEqual(parseLayout(JSON.stringify(closed)), closed);
+  for (const junk of [null, 'junk', '3', '{"sensorsWidth":"x","heights":4}']) {
+    assert.deepEqual(parseLayout(junk), DEFAULT_LAYOUT);
+  }
 }
 
 console.log('Sensor lab library tests passed.');

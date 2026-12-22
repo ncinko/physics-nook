@@ -67,10 +67,8 @@ interface AnalysisPlotProps {
   onAxisClick?: (axis: 'x' | 'y') => void;
   /** Makes the vertical axis title a button (chooses what is plotted). */
   onYLabelClick?: () => void;
-  /** Appends "(zoomed)" to the label so a custom range is never silent. */
-  xCustom?: boolean;
-  yCustom?: boolean;
-  /** Height of the graph area in plot units (the plot is 720 wide). Default 380. */
+  /** Size of the drawing in plot units. Default 720 by 380. */
+  viewWidth?: number;
   plotHeight?: number;
 }
 
@@ -110,8 +108,7 @@ export function AnalysisPlot({
   onPinsChange,
   onAxisClick,
   onYLabelClick,
-  xCustom = false,
-  yCustom = false,
+  viewWidth = VIEW_WIDTH,
   plotHeight = PLOT_HEIGHT,
 }: AnalysisPlotProps) {
   const clipId = useId();
@@ -146,7 +143,7 @@ export function AnalysisPlot({
   const showResiduals = residuals !== null && residuals.length > 0;
   const viewHeight = plotHeight + (showResiduals ? RESIDUAL_HEIGHT : 0);
   const plotLeft = PAD_LEFT;
-  const plotRight = VIEW_WIDTH - PAD_RIGHT;
+  const plotRight = viewWidth - PAD_RIGHT;
   const plotTop = PAD_TOP;
   const plotBottom = plotHeight - PAD_BOTTOM;
 
@@ -202,8 +199,8 @@ export function AnalysisPlot({
   const xData = (pixel: number) =>
     xMin + ((pixel - plotLeft) / (plotRight - plotLeft)) * (xMax - xMin);
 
-  const xTicks = niceTicks(xMin, xMax, 6);
-  const yTicks = niceTicks(yMin, yMax, 6);
+  const xTicks = niceTicks(xMin, xMax, viewWidth < 480 ? 4 : 6);
+  const yTicks = niceTicks(yMin, yMax, plotHeight < 200 ? 3 : 6);
 
   const residualExtent = showResiduals
     ? Math.max(...residuals.map((point) => Math.abs(point.y)), 1e-9)
@@ -359,7 +356,7 @@ export function AnalysisPlot({
   return (
     <svg
       ref={attachSvg}
-      viewBox={`0 0 ${VIEW_WIDTH} ${viewHeight}`}
+      viewBox={`0 0 ${viewWidth} ${viewHeight}`}
       role="img"
       aria-label={summary}
       className="block h-auto w-full touch-none select-none"
@@ -451,7 +448,7 @@ export function AnalysisPlot({
         fontSize="13"
         fontWeight={600}
       >
-        {xCustom ? `${xLabel} (zoomed)` : xLabel}
+        {xLabel}
       </text>
       <g
         {...(onYLabelClick ? asButton('Choose what is plotted', onYLabelClick) : {})}
@@ -473,7 +470,7 @@ export function AnalysisPlot({
           fontSize="13"
           fontWeight={600}
         >
-          {yCustom ? `${yLabel} (zoomed)` : yLabel}
+          {yLabel}
         </text>
       </g>
 

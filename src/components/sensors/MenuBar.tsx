@@ -6,7 +6,7 @@ export type MenuEntry =
       type: 'item';
       id: string;
       label: string;
-      /** A second, quieter line: what the item does or why it is unavailable. */
+      /** What the item does or why it is unavailable; shown beside it on hover or focus. */
       detail?: string;
       disabled?: boolean;
       /** Present for a checkbox or radio item; absent for a plain action. */
@@ -30,7 +30,8 @@ interface MenuBarProps {
   className?: string;
 }
 
-const ENABLED_ITEM = '[role^="menuitem"]:not([aria-disabled="true"])';
+// Unavailable items take focus too, so the reason can be read.
+const ITEM = '[role^="menuitem"]';
 
 /**
  * A row of drop-down menus: the quiet home for commands that do not need to be
@@ -58,7 +59,7 @@ export default function MenuBar({ label, menus, className = '' }: MenuBarProps) 
   useEffect(() => {
     // Opened from the keyboard: land on the first item so arrows work at once.
     if (openId !== null && focusFirstOnOpen.current) {
-      popoverRefs.current[openId]?.querySelector<HTMLElement>(ENABLED_ITEM)?.focus();
+      popoverRefs.current[openId]?.querySelector<HTMLElement>(ITEM)?.focus();
     }
     focusFirstOnOpen.current = false;
   }, [openId]);
@@ -84,7 +85,7 @@ export default function MenuBar({ label, menus, className = '' }: MenuBarProps) 
       event.preventDefault();
       if (openId === id) {
         // Already open (by mouse, or by arrowing across): step into it directly.
-        const items = popoverRefs.current[id]?.querySelectorAll<HTMLElement>(ENABLED_ITEM);
+        const items = popoverRefs.current[id]?.querySelectorAll<HTMLElement>(ITEM);
         (event.key === 'ArrowDown' ? items?.[0] : items?.[items.length - 1])?.focus();
       } else {
         open(id, true);
@@ -104,7 +105,7 @@ export default function MenuBar({ label, menus, className = '' }: MenuBarProps) 
 
   const onMenuKey = (event: KeyboardEvent, id: string) => {
     const items = Array.from(
-      popoverRefs.current[id]?.querySelectorAll<HTMLElement>(ENABLED_ITEM) ?? [],
+      popoverRefs.current[id]?.querySelectorAll<HTMLElement>(ITEM) ?? [],
     );
     const current = items.indexOf(document.activeElement as HTMLElement);
     const move = (to: number) => {
@@ -182,7 +183,7 @@ export default function MenuBar({ label, menus, className = '' }: MenuBarProps) 
                 role="menu"
                 aria-label={menu.label}
                 onKeyDown={(event) => onMenuKey(event, menu.id)}
-                className="absolute left-0 top-full z-30 mt-1 flex w-72 max-w-[calc(100vw-2rem)] flex-col rounded-[var(--radius-control)] border border-[var(--grid-line)] bg-[var(--surface-elevated)] p-1 shadow-md"
+                className="absolute left-0 top-full z-30 mt-1 flex w-56 max-w-[calc(100vw-2rem)] flex-col rounded-[var(--radius-control)] border border-[var(--grid-line)] bg-[color:var(--bg-primary)] bg-[image:linear-gradient(var(--surface-elevated),var(--surface-elevated))] p-1 shadow-lg"
               >
                 {menu.entries.map((entry, index) => {
                   if (entry.type === 'separator') {
@@ -215,15 +216,15 @@ export default function MenuBar({ label, menus, className = '' }: MenuBarProps) 
                         setOpenId(null);
                         entry.onSelect();
                       }}
-                      className="flex w-full items-start gap-2 rounded-[calc(var(--radius-control)-0.25rem)] px-2 py-1.5 text-left text-sm text-[var(--text-primary)] hover:bg-[var(--sim-bg)] focus:bg-[var(--sim-bg)] focus:outline-none aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
+                      className="group relative flex w-full items-start gap-2 rounded-[calc(var(--radius-control)-0.25rem)] px-2 py-1.5 text-left text-sm text-[var(--text-primary)] hover:bg-[var(--sim-bg)] focus:bg-[var(--sim-bg)] focus:outline-none aria-disabled:cursor-default"
                     >
                       <span className="mt-0.5 inline-block h-4 w-4 shrink-0">
                         {entry.checked ? <Check aria-hidden="true" className="h-4 w-4 text-[var(--accent-blue)]" /> : null}
                       </span>
                       <span className="min-w-0">
-                        <span className="block font-medium">{entry.label}</span>
+                        <span className={`block ${entry.disabled ? 'opacity-50' : ''}`}>{entry.label}</span>
                         {entry.detail ? (
-                          <span className="type-supporting block">{entry.detail}</span>
+                          <span className="menu-detail type-supporting">{entry.detail}</span>
                         ) : null}
                       </span>
                     </button>

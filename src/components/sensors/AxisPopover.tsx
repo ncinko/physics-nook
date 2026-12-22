@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { ZoomIn, ZoomOut } from 'lucide-react';
 import { Button } from '../shared/InlineControls';
-import PlotPopover from './PlotPopover';
+import Popover from './Popover';
+import { inputClass } from './toolbar';
 import { withBound, zoomRange, type AxisRange } from '../../lib/sensors/axis';
 
 const fmt = (value: number) => (Number.isFinite(value) ? value.toFixed(3) : '');
@@ -13,12 +14,14 @@ interface AxisPopoverProps {
   manual: boolean;
   onChange: (range: AxisRange | null) => void;
   onClose: () => void;
-  className?: string;
+  anchor: () => Element | null;
+  side: 'above' | 'right';
 }
 
 /**
- * Range controls for one axis, opened from the axis or its numbers. A half-typed number sits in a draft until Enter or blur commits it, so
- * typing a minus sign does not collapse the plot.
+ * Range controls for one axis, opened from the axis or its numbers. A half-typed
+ * number sits in a draft until Enter or blur commits it, so typing a minus sign
+ * does not collapse the plot.
  */
 export default function AxisPopover({
   label,
@@ -27,7 +30,8 @@ export default function AxisPopover({
   manual,
   onChange,
   onClose,
-  className = '',
+  anchor,
+  side,
 }: AxisPopoverProps) {
   const [draft, setDraft] = useState<{ which: 'min' | 'max'; text: string } | null>(null);
 
@@ -52,14 +56,14 @@ export default function AxisPopover({
         if (event.key === 'Enter') commit();
         if (event.key === 'Escape') setDraft(null);
       }}
-      className="w-20 rounded-md border border-[var(--grid-line)] bg-[var(--surface-plot)] px-2 py-1 text-right font-mono text-sm tabular-nums text-[var(--text-primary)]"
+      className={`${inputClass} w-20 text-right`}
     />
   );
 
   return (
-    <PlotPopover label={`${label} axis range`} onClose={onClose} className={className}>
-      <p className="type-label m-0">
-        {label} range ({unit})
+    <Popover label={`${label} axis range`} anchor={anchor} side={side} onClose={onClose}>
+      <p className="m-0 font-semibold">
+        {label} range, {unit}
       </p>
       <div className="flex items-center gap-1.5 text-sm">
         {field('min')}
@@ -77,6 +81,6 @@ export default function AxisPopover({
           Autoscale
         </Button>
       </div>
-    </PlotPopover>
+    </Popover>
   );
 }

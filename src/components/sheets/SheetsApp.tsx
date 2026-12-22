@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ClipboardEvent, KeyboardEvent } from 'react';
-import { CloudOff, HardDrive, House, LoaderCircle, X } from 'lucide-react';
+import { CloudOff, GraduationCap, HardDrive, House, LoaderCircle, X } from 'lucide-react';
 import { cellKey } from '../../lib/sheets/address';
 import { findChart, pasteChart, removeChart } from '../../lib/sheets/chartActions';
 import type { Chart } from '../../lib/sheets/chartTypes';
+import { LESSONS } from '../../lib/sheets/lessons';
 import type { PasteMode, Session } from '../../lib/sheets/session';
 import { matchShortcut, worksAnywhere } from '../../lib/sheets/shortcuts';
 import { choicesOf } from '../../lib/sheets/validation';
 import { hasChoices, isAction, perform } from './actions';
 import type { App, DialogName, PanelName } from './actions';
 import type { CellPart } from './cellParts';
-import { pasteData } from './clipboardActions';
+import { copyToEvent, pasteData } from './clipboardActions';
 import ContextMenu from './ContextMenu';
 import type { MenuRequest } from './ContextMenu';
 import AppDialog from './dialogs';
@@ -22,12 +23,15 @@ import FormulaHelp from './FormulaHelp';
 import Grid from './Grid';
 import type { GridHandle } from './Grid';
 import { handleKey } from './keyboard';
+import { useGuide } from './Guide';
+import LessonPanel, { useLesson } from './LessonPanel';
 import MenuBar from './MenuBar';
 import type { MenuBarHandle } from './MenuBar';
 import { chartMenu, gridMenu } from './menus';
 import SheetTabs from './SheetTabs';
 import SidePanel from './panels';
 import Toolbar from './Toolbar';
+import { useGuidedCells } from './useGuidedCells';
 import { isMac, useSession } from './useSession';
 import './sheets.css';
 
@@ -56,6 +60,12 @@ function SaveState({ files, onOpen }: { files: Files; onOpen: () => void }) {
 
 function Workbench({ session, files }: { session: Session; files: Files }) {
   useSession(session);
+  const { lesson } = files;
+  useLesson(lesson);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [showsLesson, setShowsLesson] = useState(true);
+  const guided = useGuidedCells(showsLesson ? lesson : null, session);
+  useGuide(rootRef, showsLesson && lesson?.phase !== 'done' ? lesson?.step?.target : undefined);
   const [menu, setMenu] = useState<MenuRequest | null>(null);
   const [dialog, setDialog] = useState<DialogName | null>(null);
   const [panel, setPanel] = useState<PanelName | null>(null);
@@ -168,11 +178,7 @@ function Workbench({ session, files }: { session: Session; files: Files }) {
       return;
     }
     if (session.edit || event.target !== cellInput.current) return;
-    event.preventDefault();
-    const data = session.copy(cut);
-    if (!data) return;
-    event.clipboardData.setData('text/plain', data.text);
-    event.clipboardData.setData('text/html', data.html);
+    copyToEvent(session, event, cut);
   };
 
   const onPaste = (event: ClipboardEvent): void => {
@@ -197,7 +203,7 @@ function Workbench({ session, files }: { session: Session; files: Files }) {
   };
 
   return (
-    <div className="nook-sheets" onKeyDown={onAnyKey} onCopy={(event) => onCopy(event, false)} onCut={(event) => onCopy(event, true)} onPaste={onPaste}>
+    <div ref={rootRef} className="nook-sheets" onKeyDown={onAnyKey} onCopy={(event) => onCopy(event, false)} onCut={(event) => onCopy(event, true)} onPaste={onPaste}>
       <header className="ns-top">
         <a href="/" className="ns-icon" aria-label="Physics Nook home" title="Physics Nook home"><House aria-hidden="true" size={18} /></a>
         <input
@@ -224,6 +230,7 @@ function Workbench({ session, files }: { session: Session; files: Files }) {
           }}
         />
         <SaveState files={files} onOpen={() => setDialog('saving')} />
+        {lesson && !showsLesson ? <button type="button" className="ns-button ns-lesson-open" onClick={() => setShowsLesson(true)}><GraduationCap aria-hidden="true" size={16} /> Lesson</button> : null}
         <MenuBar
           ref={menuBar} app={app} openName={menu?.label ?? null}
           onClose={() => {
@@ -249,7 +256,7 @@ function Workbench({ session, files }: { session: Session; files: Files }) {
         <Grid
           ref={gridRef} session={session} inputRef={cellInput} editorRef={cellBox} onKeyDown={onKeyDown}
           onContext={(x, y) => setMenu({ label: 'Cell actions', x, y, items: gridMenu(app) })}
-          onPart={onPart} onEditLink={app.openLinkForm}
+          onPart={onPart} onEditLink={app.openLinkForm} guides={guided}
           charts={{
             onEdit: () => perform(app, 'editChart'),
             onMenu: (x, y, anchor) => setMenu({ label: 'Chart actions', x, y, anchor, items: chartMenu(app) }),
@@ -272,6 +279,16 @@ function Workbench({ session, files }: { session: Session; files: Files }) {
               setPanel(null);
               focusGrid();
             }}
+          />
+        ) : null}
+        {lesson && showsLesson ? (
+          <LessonPanel
+            run={lesson} onDone={focusGrid} onRestart={() => void files.restartLesson()}
+            onHide={() => {
+              setShowsLesson(false);
+              focusGrid();
+            }}
+            nextLesson={LESSONS[LESSONS.indexOf(lesson.lesson) + 1]} onOpenLesson={(id) => void files.openLesson(id)} onKeep={() => void files.copy()}
           />
         ) : null}
       </div>

@@ -52,11 +52,14 @@ const finished = (transaction: IDBTransaction): Promise<void> =>
     transaction.onerror = transaction.onabort = () => reject(transaction.error);
   });
 
-/** Newest first. */
+/** The student's copy of a lesson is saved like any workbook, under an id that starts with this. */
+export const LESSON_FILE = 'lesson-';
+
+/** Newest first, without the sheets of lessons. */
 export const listFiles = async (): Promise<FileInfo[]> => {
   const db = await database();
   const files = await result(db.transaction(FILES).objectStore(FILES).getAll() as IDBRequest<FileInfo[]>);
-  return files.sort((a, b) => b.updated - a.updated);
+  return files.filter(({ id }) => !id.startsWith(LESSON_FILE)).sort((a, b) => b.updated - a.updated);
 };
 
 export const readFile = async (id: string): Promise<{ info: FileInfo; data: string } | null> => {

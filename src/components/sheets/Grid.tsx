@@ -52,7 +52,13 @@ interface GridProps {
   onPart: (part: CellPart) => void;
   onEditLink: () => void;
   charts: ChartHandlers;
+  /** Cells to point at. */
+  guides?: readonly CellRange[];
+  /** No button for more rows. */
+  isFixed?: boolean;
 }
+
+const NO_GUIDES: readonly CellRange[] = [];
 
 interface Drag {
   /** Follows the pointer; called again as the grid scrolls under it. */
@@ -94,7 +100,7 @@ const describe = (session: Session, { row, col }: CellPos): string => {
   return `${cellName(row, col)}, ${session.shownAt(row, col) || 'empty'}${problem}${formula}${kind}${link}${note}`;
 };
 
-export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onContext, onPart, onEditLink, charts }: GridProps) {
+export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onContext, onPart, onEditLink, charts, guides = NO_GUIDES, isFixed = false }: GridProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -142,7 +148,7 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onC
     });
     const chart = editing ? null : findChart(session, session.chartId);
     if (chart) outlines.push(...chartRanges(session, chart).map((range, color) => ({ range, color })));
-    paintGrid(ctx, view, theme.current, { ...dragOverlay.current, outlines, clip: clip?.sheetId === shown.id ? clip.range : null }, ratio);
+    paintGrid(ctx, view, theme.current, { ...dragOverlay.current, outlines, guides, clip: clip?.sheetId === shown.id ? clip.range : null }, ratio);
 
     for (const pane of scrollerRef.current!.querySelectorAll<HTMLElement>('.ns-chart-pane')) {
       const { row, col } = pane.dataset;
@@ -172,7 +178,7 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onC
       editor.style.minHeight = `${rect.height + 1}px`;
       editor.style.maxWidth = `${Math.max(rect.width + 1, view.width - rect.x - 4)}px`;
     }
-  }, [editorRef, geometry, session]);
+  }, [editorRef, geometry, guides, session]);
 
   const schedule = useCallback((): void => {
     cancelAnimationFrame(frame.current);
@@ -224,6 +230,13 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onC
       reveal(session.edit?.point?.focus ?? (extending && !inside ? now.focus : now.active));
     }),
   }), [geometry, reveal, session]);
+
+  useEffect(() => {
+    const [guide] = guides;
+    if (!guide) return;
+    reveal({ row: guide.r2, col: guide.c2 });
+    reveal({ row: guide.r1, col: guide.c1 });
+  }, [guides, reveal]);
 
   // Every change draws the grid again, once per frame.
   useLayoutEffect(schedule);
@@ -601,8 +614,8 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onC
         onClick={onClick}
         onContextMenu={onContextMenu}
       >
-        <div style={{ width: (HEADER_WIDTH + cols.total + COL_WIDTH / 2) * zoom, height: (HEADER_HEIGHT + rows.total) * zoom + 44, position: 'relative' }}>
-          {sheet.rows < MAX_SHEET_ROWS ? (
+        <div style={{ width: (HEADER_WIDTH + cols.total + (isFixed ? 0 : COL_WIDTH / 2)) * zoom, height: (HEADER_HEIGHT + rows.total) * zoom + (isFixed ? 0 : 44), position: 'relative' }}>
+          {sheet.rows < MAX_SHEET_ROWS && !isFixed ? (
             <div className="ns-add-rows" style={{ top: (HEADER_HEIGHT + rows.total) * zoom }}>
               <button type="button" onClick={() => session.addRows(1000)}>Add 1,000 rows</button>
             </div>

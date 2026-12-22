@@ -32,6 +32,7 @@ export interface GridTheme {
   note: string;
   link: string;
   found: string;
+  guide: string;
   dark: boolean;
   handle: string;
   ui: string;
@@ -59,6 +60,7 @@ export const readTheme = (element: Element): GridTheme => {
     note: read('note'),
     link: read('link'),
     found: read('found'),
+    guide: read('guide'),
     dark: isDark(read('cell')),
     handle: read('cell'),
     ui: `12px ${style.fontFamily}`,
@@ -69,6 +71,8 @@ export const readTheme = (element: Element): GridTheme => {
 /** Things drawn over the cells while something is being dragged or chosen. */
 export interface Overlay {
   outlines: { range: CellRange; color: number }[];
+  /** Cells a lesson points at. */
+  guides: readonly CellRange[];
   /** Cells marked for copying. */
   clip: CellRange | null;
   /** Where a fill or a move would land. */
@@ -435,6 +439,7 @@ export const paintGrid = (ctx: CanvasRenderingContext2D, geometry: GridGeometry,
           ctx.globalAlpha = 1;
           outline(ref, theme.refs[color % theme.refs.length], 2, [4, 3]);
         }
+        for (const guide of overlay.guides) outline(guide, theme.guide, 3);
         if (overlay.clip) outline(overlay.clip, theme.accent, 2, [5, 3]);
         if (overlay.target) outline(overlay.target, theme.headerText, 1, [3, 3]);
       });

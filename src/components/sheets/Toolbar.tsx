@@ -108,6 +108,7 @@ export default function Toolbar({ app }: { app: App }) {
         key={id}
         type="button"
         className="ns-tool"
+        data-action={id}
         tabIndex={-1}
         aria-label={name}
         title={`${name}${shortcut ? ` (${shortcut})` : ''}${TIPS[id] ? `\n${TIPS[id]}` : ''}`}
@@ -124,6 +125,7 @@ export default function Toolbar({ app }: { app: App }) {
     <button
       type="button"
       className={`ns-tool ns-tool-menu ${className}`}
+      data-action={name}
       tabIndex={-1}
       aria-label={name}
       title={name}

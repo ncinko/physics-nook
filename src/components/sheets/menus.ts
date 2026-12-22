@@ -9,13 +9,15 @@ import { FONTS, FONT_SIZES, NUMBER_FORMATS } from '../../lib/sheets/styles';
 import { item } from './actions';
 import type { ActionId, App } from './actions';
 import type { MenuItem } from './ContextMenu';
+import { LESSONS } from '../../lib/sheets/lessons';
+import { loadProgress } from './lessonProgress';
 import { fitLines } from './fitLines';
 
 const LINE = { separator: true } as const;
 
 /** An item that is not in the table of actions, because it carries a value. */
 const own = (app: App, id: string, label: string, run: () => void, more: { checked?: boolean; disabled?: boolean; title?: string; hint?: string } = {}): MenuItem => ({
-  label, ...more,
+  id, label, ...more,
   onSelect: () => {
     if (!app.session.commitEdit()) return;
     app.session.emit({ type: 'menu', id });
@@ -179,8 +181,12 @@ export const MENU_BAR: BarMenu[] = [
       ];
     },
   },
-  { name: 'Help', items: (app) => list(app, 'allFunctions', 'shortcuts', 'saving') },
+  { name: 'Help', items: (app) => [{ label: 'Lessons', items: () => lessonItems(app) }, LINE, ...list(app, 'allFunctions', 'shortcuts', 'saving')] },
 ];
+
+const lessonItems = (app: App): MenuItem[] =>
+  LESSONS.map(({ id, title, summary, minutes }) =>
+    own(app, 'lesson', title, () => void app.files?.openLesson(id), { title: summary, hint: loadProgress(id).finished ? 'Finished' : `${minutes} min`, checked: app.files?.lesson?.lesson.id === id }));
 
 /** The menu of the selected chart. */
 export const chartMenu = (app: App): MenuItem[] => list(app, 'editChart', 'downloadChart', 'duplicateChart', null, 'deleteChart');

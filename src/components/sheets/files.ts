@@ -1,8 +1,12 @@
 /** Opens workbooks and saves them as they change. */
+import { findLesson } from '../../lib/sheets/lessons/index';
+import type { LessonRun } from '../../lib/sheets/lessons/run';
+import { NEW_PROGRESS, LessonRun as Run } from '../../lib/sheets/lessons/run';
 import { Session } from '../../lib/sheets/session';
 import { createWorkbook, parseWorkbook, serializeWorkbook } from '../../lib/sheets/workbook';
 import type { Workbook } from '../../lib/sheets/workbook';
-import { FileConflict, listFiles, readFile, removeFile, writeFile } from './fileStore';
+import { FileConflict, LESSON_FILE, listFiles, readFile, removeFile, writeFile } from './fileStore';
+import { loadProgress, saveProgress } from './lessonProgress';
 
 /** `new` has nothing to save yet. */
 export type SaveStatus = 'new' | 'saving' | 'saved' | 'failed';
@@ -14,14 +18,18 @@ const newId = (): string => Array.from(crypto.getRandomValues(new Uint8Array(9))
 
 const addressFor = (id: string | null): string => {
   const url = new URL(location.href);
-  if (id) url.searchParams.set('open', id);
-  else url.searchParams.delete('open');
+  url.searchParams.delete('open');
+  url.searchParams.delete('lesson');
+  if (id?.startsWith(LESSON_FILE)) url.searchParams.set('lesson', id.slice(LESSON_FILE.length));
+  else if (id) url.searchParams.set('open', id);
   return url.href;
 };
 
 export class Files {
   /** null while the first one is being opened. */
   session: Session | null = null;
+  /** The lesson this sheet belongs to. */
+  lesson: LessonRun | null = null;
   id: string | null = null;
   status: SaveStatus = 'new';
   version = 0;
@@ -78,10 +86,13 @@ export class Files {
 
   private async openFromAddress(orLatest: boolean): Promise<void> {
     await this.save();
-    const wanted = new URLSearchParams(location.search).get('open');
-    let problem: string | null = null;
+    const address = new URLSearchParams(location.search);
+    const lessonId = address.get('lesson');
+    if (lessonId !== null && (await this.openLessonFile(lessonId))) return;
+    const wanted = address.get('open');
+    let problem: string | null = lessonId === null ? null : 'There is no lesson with this address. The lessons are in the Help menu.';
     try {
-      const id = wanted ?? (orLatest ? (await listFiles())[0]?.id : undefined);
+      const id = wanted ?? (orLatest && lessonId === null ? (await listFiles())[0]?.id : undefined);
       const file = id === undefined ? null : await readFile(id);
       if (file) {
         this.show(parseWorkbook(file.data), file.info.id, file.info.revision);
@@ -97,7 +108,25 @@ export class Files {
     this.session!.say(problem);
   }
 
-  private show(workbook: Workbook, id: string | null, revision: number): void {
+  /** The student's own copy of a lesson, or a new one. */
+  private async openLessonFile(lessonId: string): Promise<boolean> {
+    const lesson = findLesson(lessonId);
+    if (!lesson) return false;
+    const id = LESSON_FILE + lessonId;
+    const file = await readFile(id).catch(() => null);
+    let workbook: Workbook | null = null;
+    try {
+      workbook = file && parseWorkbook(file.data);
+    } catch {
+      // Saved by a newer version of this page. Start again.
+    }
+    const progress = loadProgress(lessonId);
+    // Steps build on each other, so without the sheet the lesson starts from the top.
+    this.show(workbook ?? lesson.workbook(), id, file?.info.revision ?? 0, workbook ? progress : { ...NEW_PROGRESS, finished: progress.finished });
+    return true;
+  }
+
+  private show(workbook: Workbook, id: string | null, revision: number, progress = NEW_PROGRESS): void {
     this.stopWatching();
     clearTimeout(this.timer);
     const session = new Session(workbook);
@@ -106,12 +135,17 @@ export class Files {
     this.revision = revision;
     this.savedChanges = this.seenChanges = session.changes;
     this.status = id ? 'saved' : 'new';
-    this.stopWatching = session.subscribe(() => {
+    const stops = [session.subscribe(() => {
       if (session.changes === this.seenChanges) return;
       this.seenChanges = session.changes;
       this.schedule(SAVE_DELAY);
       if (this.status !== 'failed') this.setStatus('saving');
-    });
+    })];
+    const lesson = id?.startsWith(LESSON_FILE) ? findLesson(id.slice(LESSON_FILE.length)) : null;
+    const run = lesson && new Run(lesson, session, progress);
+    this.lesson = run;
+    if (run) stops.push(run.start(), run.subscribe(() => saveProgress(run.lesson.id, run.progress)));
+    this.stopWatching = () => stops.forEach((stop) => stop());
     this.changed();
   }
 
@@ -153,6 +187,12 @@ export class Files {
       this.setStatus(this.isDirty ? 'saving' : 'saved');
     } catch (error) {
       if (this.session !== session) return;
+      if (error instanceof FileConflict && this.lesson) {
+        // The same lesson in two tabs: the last change wins, without a second copy to keep track of.
+        this.revision = (await readFile(id).catch(() => null))?.info.revision ?? 0;
+        this.schedule(0);
+        return;
+      }
       if (error instanceof FileConflict) {
         this.id = null;
         this.revision = 0;
@@ -172,7 +212,7 @@ export class Files {
     const { id, session: old } = this;
     const file = id && (await readFile(id).catch(() => null));
     if (!file || this.id !== id || this.isDirty || !old) return;
-    this.show(parseWorkbook(file.data), file.info.id, file.info.revision);
+    this.show(parseWorkbook(file.data), file.info.id, file.info.revision, this.lesson ? loadProgress(this.lesson.lesson.id) : undefined);
     const session = this.session!;
     if (session.workbook.sheets.some((sheet) => sheet.id === old.activeSheetId)) {
       session.showSheet(old.activeSheetId);
@@ -193,6 +233,26 @@ export class Files {
     if (id === this.id || !(await this.leave())) return;
     history.pushState(null, '', addressFor(id));
     await this.openFromAddress(false);
+  }
+
+  async openLesson(id: string): Promise<void> {
+    if (!(await this.leave())) return;
+    if (this.id !== LESSON_FILE + id) history.pushState(null, '', addressFor(LESSON_FILE + id));
+    await this.openLessonFile(id);
+  }
+
+  /** The lesson as it was at first. */
+  async restartLesson(): Promise<void> {
+    const { id } = this;
+    if (!this.lesson || id === null) return;
+    const { lesson, progress: { finished } } = this.lesson;
+    await this.save();
+    const progress = { ...NEW_PROGRESS, finished };
+    saveProgress(lesson.id, progress);
+    this.show(lesson.workbook(), id, this.revision, progress);
+    // The old sheet is still the saved one.
+    this.savedChanges = -1;
+    await this.save();
   }
 
   /** Goes on in the copy. */

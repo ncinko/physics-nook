@@ -91,6 +91,27 @@ fn('HYPOT', 'x n One side | y n The other side', 'Length of the longest side of 
 - Report a problem with `throw errors.num('…')` and a sentence a student can act on.
 - Add at least one case to `tests/sheets/function-cases.ts`. The tests fail for a function with no case.
 
+## Writing a lesson
+
+Lessons are data in `src/lib/sheets/lessons/`. Copy `cells.ts`, and add the new lesson to `LESSONS` in `index.ts`. It then opens at `/sheets?lesson=<id>` and appears under Help > Lessons.
+
+- `workbook()` makes the starting sheet, usually with `lessonWorkbook`.
+- Each step has a title, a body, and usually a `target`, a `check`, three `hints` (nudge, how, show me) and `solve`, which does the step for the student. Skipping also uses `solve`, so later steps always find the sheet they expect.
+- In texts, put things to type in backquotes and keys in `[[Enter]]`. A shortcut id such as `[[fillDown]]` shows the keys of this computer.
+- `after` is shown when the step is done, and the lesson then waits for Next. Without it the lesson goes on by itself.
+- A target is `{ cells: 'C2:C6' }`, `{ action: 'chart', path: ['Insert'] }` (a toolbar button or menu item, and the menus that lead to it) or `{ part: 'formulaBar' }`.
+
+The checks are in `checks.ts`:
+
+- `formulas({ cells, like, mistakes, wrong })` accepts any formula that gives the same results as `like`, also after the inputs change. It explains a missing `=`, units, typed numbers, a reference that needs `$`, a wrong range and early rounding by itself. List the mistakes of this step under `mistakes`.
+- `numbers`, `heading`, `selected` and `did` (a command, shortcut or menu item was used); `all` combines checks.
+
+A step that is already true when it opens never completes by itself (`run.ts`). `tests/sheets/lesson.test.ts` goes through every lesson with `solve` and by skipping. Add another valid way and the listed mistakes with `tryOut`.
+
+The student's sheet is saved as `lesson-<id>`, apart from their own sheets, and the place in the lesson is in local storage.
+
+`SheetEmbed` puts a small sheet in a page, with `cells` or a `lesson`. It saves nothing. Load it with `client:visible`. Escape leaves the cells, so that Tab can move on.
+
 ## Testing
 
 `npm run test:sheets` checks every function against documented results, LINEST against NIST reference data, trendlines against LINEST and LOGEST, random edits against a full recalculation, and random actions against undoing and redoing all of them. It also prints timings.

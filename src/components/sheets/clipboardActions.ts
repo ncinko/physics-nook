@@ -1,4 +1,5 @@
 /** Moves cells between the session and the browser's clipboard. */
+import type { ClipboardEvent } from 'react';
 import { copyText } from '../../utils/clipboard';
 import { parseTsv, pastedFromHtml, pastedFromText } from '../../lib/sheets/clipboard';
 import type { HtmlCell } from '../../lib/sheets/clipboard';
@@ -85,4 +86,13 @@ export const pasteFromMenu = async (session: Session, mode: PasteMode, shortcut:
     return;
   }
   pasteData(session, html, text, mode);
+};
+
+/** Puts the selected cells on the clipboard of a copy or cut event. */
+export const copyToEvent = (session: Session, event: ClipboardEvent, cut: boolean): void => {
+  event.preventDefault();
+  const data = session.copy(cut);
+  if (!data) return;
+  event.clipboardData.setData('text/plain', data.text);
+  event.clipboardData.setData('text/html', data.html);
 };

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import type { KeyboardEvent, RefObject } from 'react';
 import type { Session } from '../../lib/sheets/session';
@@ -14,6 +14,7 @@ interface FormulaBarProps {
 
 /** The name box, and the full content of the active cell. */
 export default function FormulaBar({ session, nameRef, inputRef, onKeyDown, onLeave }: FormulaBarProps) {
+  const names = useId();
   const { place, workbook } = session;
   const [draft, setDraft] = useState<string | null>(null);
 
@@ -25,7 +26,7 @@ export default function FormulaBar({ session, nameRef, inputRef, onKeyDown, onLe
         ref={nameRef}
         className="ns-name-box"
         value={draft ?? place}
-        list="ns-names"
+        list={names}
         aria-label="Name box: type a cell to go to it, or a name for the selected cells"
         title="Go to a cell, or name the selected cells"
         spellCheck={false}
@@ -45,7 +46,7 @@ export default function FormulaBar({ session, nameRef, inputRef, onKeyDown, onLe
           } else onLeave();
         }}
       />
-      <datalist id="ns-names">
+      <datalist id={names}>
         {workbook.names.map((named) => <option key={named.name} value={named.name} />)}
       </datalist>
       <span className="ns-fx" aria-hidden="true">fx</span>

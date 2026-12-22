@@ -28,7 +28,8 @@ export type PanelName = 'conditional' | 'rules' | 'banding' | 'names' | 'chart';
 /** What an action can ask of the window around the grid. */
 export interface App {
   session: Session;
-  files: Files;
+  /** null for a small sheet inside a page. */
+  files: Files | null;
   openMenu(request: MenuRequest): void;
   /** A small form beside the active cell. */
   openForm(label: string, content: (close: () => void) => ReactNode): void;
@@ -110,17 +111,17 @@ const withChart = (session: Session, run: (chart: Chart) => void): void => {
 };
 
 export const ACTIONS = {
-  newFile: { label: 'New', run: ({ files }) => void files.create() },
+  newFile: { label: 'New', run: ({ files }) => void files?.create() },
   open: { label: 'My sheets…', run: (app) => app.openDialog('files'), keepFocus: true },
   importFile: { label: 'Import…', run: (app) => app.openDialog('import'), keepFocus: true },
-  makeCopy: { label: 'Make a copy', run: ({ files }) => void files.copy() },
+  makeCopy: { label: 'Make a copy', run: ({ files }) => void files?.copy() },
   downloadCsv: { label: 'This sheet as CSV', run: ({ session }) => downloadCsv(session) },
   downloadPdf: { label: 'PDF…', run: (app) => app.openDialog('print'), keepFocus: true },
   print: { label: 'Print…', run: (app) => app.openDialog('print'), keepFocus: true },
   renameFile: { label: 'Rename', run: (app) => app.editTitle(), keepFocus: true },
   save: {
     label: 'Save now',
-    run: ({ files, session }) => void files.save().then(() => session.say(files.status === 'failed' ? 'This spreadsheet could not be saved in this browser.' : 'Saved on this device. Every change is saved as you make it.')),
+    run: ({ files, session }) => void files?.save().then(() => session.say(files.status === 'failed' ? 'This spreadsheet could not be saved in this browser.' : 'Saved on this device. Every change is saved as you make it.')),
   },
 
   undo: { label: 'Undo', run: ({ session }) => session.undo(), disabled: (session) => !session.canUndo },
@@ -280,6 +281,7 @@ export const perform = (app: App, id: ActionId, from: 'menu' | 'shortcut' = 'men
 export const item = (app: App, id: ActionId, changes: { label?: string; hint?: string } = {}): MenuItem => {
   const action = actionOf(id);
   return {
+    id,
     label: changes.label ?? labelOf(id, app.session),
     hint: changes.hint,
     shortcut: shortcutOf(id),

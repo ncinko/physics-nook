@@ -20,6 +20,7 @@
   --ns-note: #b06000;
   --ns-link: #1155cc;
   --ns-found: rgba(255, 214, 0, 0.35);
+  --ns-guide: #1967d2;
   --ns-on-accent: #ffffff;
   --ns-ref-0: #c2560a;
   --ns-ref-1: #7627bb;
@@ -62,6 +63,7 @@
   --ns-note: #ffc36b;
   --ns-link: #8ab8ff;
   --ns-found: rgba(255, 214, 0, 0.3);
+  --ns-guide: #8ab8ff;
   --ns-on-accent: #10261a;
   --ns-ref-0: #ffad70;
   --ns-ref-1: #cf9ff5;
@@ -755,6 +757,201 @@
   flex-direction: column;
   gap: 10px;
   padding: 4px 0 14px;
+}
+
+/* Lessons */
+.nook-sheets [data-guide] {
+  outline: 3px solid var(--ns-guide);
+  outline-offset: -1px;
+  border-radius: 4px;
+}
+
+.nook-sheets .ns-lesson {
+  width: 320px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.nook-sheets .ns-lesson header h2 {
+  flex: 1;
+}
+
+.nook-sheets .ns-lesson h3 {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.nook-sheets .ns-lesson-bar {
+  flex: none;
+  height: 3px;
+  background: var(--ns-hover);
+}
+
+.nook-sheets .ns-lesson-bar i {
+  display: block;
+  height: 100%;
+  background: var(--ns-guide);
+  transition: width 0.2s;
+}
+
+.nook-sheets .ns-lesson .ns-panel-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.nook-sheets .ns-lesson .ns-panel-body > * {
+  flex: none;
+}
+
+.nook-sheets .ns-lesson :is(code, kbd) {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--ns-hover);
+  color: var(--ns-text);
+  font-family: ui-monospace, Consolas, Menlo, monospace;
+  font-size: 0.93em;
+  overflow-wrap: anywhere;
+}
+
+.nook-sheets .ns-lesson kbd {
+  border: 1px solid var(--ns-panel-line);
+  background: var(--ns-panel);
+  font-family: inherit;
+  white-space: nowrap;
+}
+
+.nook-sheets .ns-lesson a {
+  color: var(--ns-link);
+  text-decoration: underline;
+}
+
+.nook-sheets .ns-lesson-hint {
+  padding-left: 10px;
+  border-left: 3px solid var(--ns-guide);
+}
+
+.nook-sheets .ns-lesson-state {
+  display: grid;
+  gap: 8px;
+}
+
+.nook-sheets .ns-lesson-state:empty {
+  display: none;
+}
+
+.nook-sheets .ns-lesson-problem {
+  display: flex;
+  gap: 8px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--ns-note);
+  background: var(--ns-hover);
+}
+
+.nook-sheets .ns-lesson-problem svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--ns-note);
+}
+
+.nook-sheets .ns-lesson-problem code {
+  background: var(--ns-panel);
+}
+
+.nook-sheets .ns-lesson-done {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--ns-accent);
+  background: var(--ns-selection);
+}
+
+.nook-sheets .ns-lesson-done strong svg {
+  display: inline;
+  vertical-align: -3px;
+  color: var(--ns-accent);
+}
+
+.nook-sheets .ns-lesson-list {
+  display: grid;
+  gap: 4px;
+}
+
+.nook-sheets .ns-lesson-ask {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--ns-panel-line);
+  border-radius: 4px;
+}
+
+.nook-sheets .ns-lesson-ask > div {
+  display: flex;
+  gap: 8px;
+}
+
+.nook-sheets .ns-lesson-small {
+  display: none;
+}
+
+.nook-sheets .ns-lesson footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  border-top: 1px solid var(--ns-line);
+  color: var(--ns-muted);
+}
+
+.nook-sheets .ns-lesson footer button:not(.ns-button-main) {
+  color: var(--ns-text);
+}
+
+/* No room for two panels beside the cells. The lesson comes back when the other one closes. */
+@media (max-width: 1100px) {
+  .nook-sheets .ns-panel:not(.ns-lesson) + .ns-lesson {
+    display: none;
+  }
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+  .nook-sheets .ns-lesson-small {
+    display: block;
+  }
+}
+
+/* A small sheet inside a page */
+.nook-sheets.ns-embed {
+  position: relative;
+  inset: auto;
+  z-index: 0;
+  height: auto;
+  margin-block: 1.5rem;
+  border: 1px solid var(--ns-panel-line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.nook-sheets.ns-embed .ns-main {
+  flex: none;
+}
+
+.nook-sheets.ns-embed .ns-embed-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 10px;
+  border-top: 1px solid var(--ns-line);
+  color: var(--ns-muted);
+}
+
+.nook-sheets.ns-embed .ns-lesson {
+  position: static;
+  width: auto;
+  max-height: none;
+  border-top: 1px solid var(--ns-panel-line);
+  border-left: 0;
+  box-shadow: none;
 }
 
 /* Find and replace */
@@ -1555,6 +1752,18 @@
     border-top: 1px solid var(--ns-panel-line);
     border-left: 0;
     box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.2);
+  }
+
+  /* A lesson shares the height with the cells, so it covers nothing. */
+  .nook-sheets .ns-main:has(> .ns-lesson) {
+    flex-direction: column;
+  }
+
+  .nook-sheets .ns-main > .ns-lesson {
+    position: static;
+    height: 46%;
+    max-height: none;
+    box-shadow: none;
   }
 
   .nook-sheets .ns-find {

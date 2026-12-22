@@ -67,7 +67,7 @@ function MyFiles({ app, onClose }: DialogProps) {
   const [list, setList] = useState<FileInfo[] | null>(null);
   const [problem, setProblem] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
-  const { files } = app;
+  const files = app.files!;
   const refresh = (): void => void files.save().then(listFiles).then(setList, () => setProblem(true));
   useEffect(refresh, [files]);
 
@@ -112,7 +112,8 @@ function MyFiles({ app, onClose }: DialogProps) {
 }
 
 function ImportDialog({ app, onClose }: DialogProps) {
-  const { session, files } = app;
+  const { session } = app;
+  const files = app.files!;
   const [file, setFile] = useState<ImportFile | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [where, setWhere] = useState<'sheet' | 'replace' | 'new'>('sheet');
@@ -339,7 +340,7 @@ function SplitDialog({ app, onClose }: DialogProps) {
 }
 
 function SavingDialog({ app, onClose }: DialogProps) {
-  const { status } = app.files;
+  const { status } = app.files!;
   return (
     <Dialog title="Where your work is saved" onClose={onClose} actions={<button type="submit" className="ns-button ns-button-main" data-autofocus>OK</button>}>
       {status === 'failed' ? <p role="alert" className="ns-form-problem">This browser is not letting the page save. It may be out of space, or this may be a private window. Download what you need before you close the tab.</p> : null}

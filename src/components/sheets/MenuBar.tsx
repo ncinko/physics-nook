@@ -52,6 +52,7 @@ export default function MenuBar({ app, ref, openName, onClose }: MenuBarProps) {
           key={name}
           type="button"
           role="menuitem"
+          data-menu={name}
           aria-haspopup="menu"
           aria-expanded={openName === name}
           tabIndex={index === current ? 0 : -1}

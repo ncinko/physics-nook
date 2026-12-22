@@ -3,6 +3,8 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 
 export interface MenuAction {
+  /** So that a lesson can point at it. */
+  id?: string;
   label: string;
   onSelect: () => void;
   shortcut?: string;
@@ -136,6 +138,7 @@ function MenuItems({ items, onClose }: { items: MenuItem[]; onClose: (refocus: b
         type="button"
         role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
         aria-checked={item.checked}
+        data-action={item.id}
         tabIndex={-1}
         disabled={item.disabled}
         title={item.title}
@@ -187,6 +190,7 @@ function SubMenu({ item, isOpen, onOpen, onClose }: SubMenuProps) {
         ref={buttonRef}
         type="button"
         role="menuitem"
+        data-menu={item.label}
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-controls={isOpen ? id : undefined}

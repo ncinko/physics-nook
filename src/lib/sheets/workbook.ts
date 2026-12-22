@@ -20,6 +20,13 @@ export interface Cell {
   style?: CellStyle;
 }
 
+/** A row or column that differs from the default. */
+export interface LineInfo {
+  /** Height or width in pixels. */
+  size?: number;
+  hidden?: boolean;
+}
+
 export interface Sheet {
   id: string;
   name: string;
@@ -27,6 +34,12 @@ export interface Sheet {
   cols: number;
   /** Keyed by cellKey(row, col). */
   cells: Map<number, Cell>;
+  rowInfo: Map<number, LineInfo>;
+  colInfo: Map<number, LineInfo>;
+  frozenRows: number;
+  frozenCols: number;
+  /** Tab colour. */
+  color: string | null;
 }
 
 export interface NamedRange {
@@ -44,6 +57,9 @@ export interface Workbook {
 
 export const DEFAULT_ROWS = 1000;
 export const DEFAULT_COLS = 26;
+/** As far as the interface lets a sheet grow. */
+export const MAX_SHEET_ROWS = 50_000;
+export const MAX_SHEET_COLS = 702;
 
 export const createSheet = (id: string, name: string, rows = DEFAULT_ROWS, cols = DEFAULT_COLS): Sheet => ({
   id,
@@ -51,6 +67,11 @@ export const createSheet = (id: string, name: string, rows = DEFAULT_ROWS, cols 
   rows,
   cols,
   cells: new Map(),
+  rowInfo: new Map(),
+  colInfo: new Map(),
+  frozenRows: 0,
+  frozenCols: 0,
+  color: null,
 });
 
 export const createWorkbook = (title = 'Untitled spreadsheet'): Workbook => ({
@@ -65,6 +86,15 @@ export const findSheet = (workbook: Workbook, id: string): Sheet => {
   return sheet;
 };
 
+/** A separate copy that shares only the cell objects, which never change. */
+export const copySheet = (sheet: Sheet, changes: Partial<Sheet> = {}): Sheet => ({
+  ...sheet,
+  cells: new Map(sheet.cells),
+  rowInfo: new Map(sheet.rowInfo),
+  colInfo: new Map(sheet.colInfo),
+  ...changes,
+});
+
 export const hasContent = (cell: Cell | undefined): cell is Cell =>
   cell !== undefined && (cell.f !== undefined || cell.v !== undefined);
 
@@ -74,6 +104,8 @@ export const cellFromInput = (text: string, previous?: Cell): Cell | null => {
   const style = previous?.style;
   if (!input) return style ? { style } : null;
   const { format, ...content } = input;
+  // Typing 5 into a cell that shows percentages means 5%.
+  if (typeof content.v === 'number' && !format && style?.numberFormat?.includes('%')) content.v = Number(`${content.v}e-2`) || content.v / 100;
   const numberFormat = style?.numberFormat ?? format;
   const newStyle = numberFormat === undefined ? style : { ...style, numberFormat };
   return { ...content, ...(newStyle ? { style: newStyle } : {}) };
@@ -88,6 +120,10 @@ export const editText = (cell: Cell | undefined): string => {
   if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
   if (typeof v === 'number') {
     const format = cell.style?.numberFormat;
+    if (format?.includes('%')) {
+      const percent = numberToText(Number((v * 100).toPrecision(15)));
+      return `${percent}%`;
+    }
     if (format) {
       // Show 5% and 3/14/2024 as typed, unless that would lose digits.
       const shown = formatNumber(v, format);
@@ -114,14 +150,23 @@ interface WorkbookFile {
   version: number;
   title: string;
   names: NamedRange[];
-  sheets: (Omit<Sheet, 'cells'> & { cells: [number, Cell][] })[];
+  sheets: (Omit<Sheet, 'cells' | 'rowInfo' | 'colInfo'> & {
+    cells: [number, Cell][];
+    rowInfo: [number, LineInfo][];
+    colInfo: [number, LineInfo][];
+  })[];
 }
 
 export const serializeWorkbook = (workbook: Workbook): string =>
   JSON.stringify({
     version: FILE_VERSION,
     ...workbook,
-    sheets: workbook.sheets.map((sheet) => ({ ...sheet, cells: [...sheet.cells] })),
+    sheets: workbook.sheets.map((sheet) => ({
+      ...sheet,
+      cells: [...sheet.cells],
+      rowInfo: [...sheet.rowInfo],
+      colInfo: [...sheet.colInfo],
+    })),
   } satisfies WorkbookFile);
 
 export const parseWorkbook = (text: string): Workbook => {
@@ -130,6 +175,11 @@ export const parseWorkbook = (text: string): Workbook => {
   return {
     title: file.title,
     names: file.names,
-    sheets: file.sheets.map((sheet) => ({ ...sheet, cells: new Map(sheet.cells) })),
+    sheets: file.sheets.map((sheet) => ({
+      ...sheet,
+      cells: new Map(sheet.cells),
+      rowInfo: new Map(sheet.rowInfo),
+      colInfo: new Map(sheet.colInfo),
+    })),
   };
 };

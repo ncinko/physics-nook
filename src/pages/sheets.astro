@@ -1,0 +1,17 @@
+---
+import ImmersiveLayout from '../layouts/ImmersiveLayout.astro';
+import SheetsApp from '../components/sheets/SheetsApp';
+import { SHEETS_NAME } from '../lib/sheets/appName';
+---
+
+<ImmersiveLayout
+  title={SHEETS_NAME}
+  description="A spreadsheet for lab data that runs in your browser: enter readings, write formulas and fill down a table."
+  canonicalPath="/sheets"
+  image="/social/physics-nook-card.svg"
+>
+  <h1 class="sr-only">{SHEETS_NAME}</h1>
+  <SheetsApp client:only="react">
+    <p slot="fallback" class="p-6">Opening {SHEETS_NAME}…</p>
+  </SheetsApp>
+</ImmersiveLayout>

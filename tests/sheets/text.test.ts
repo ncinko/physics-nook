@@ -96,7 +96,9 @@ export const runTextTests = (): void => {
     const cell = cellFromInput(text)!;
     assert.deepEqual(cellFromInput(editText(cell), cell), cell, `${text} survives being edited`);
   }
-  assert.equal(editText({ v: 0.123456, style: { numberFormat: '0%' } }), '0.123456', 'editing shows every digit');
+  assert.equal(editText({ v: 0.123456, style: { numberFormat: '0%' } }), '12.3456%', 'editing shows every digit');
+  assert.equal(editText({ v: 1.23456, style: { numberFormat: '0.00' } }), '1.23456');
+  assert.equal(cellFromInput('5', { v: 1, style: { numberFormat: '0%' } })!.v, 0.05);
 
   // --- Number formats ---
   for (const [value, pattern, text] of [

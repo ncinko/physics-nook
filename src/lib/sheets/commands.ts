@@ -12,8 +12,8 @@ import {
   renameSheetInFormula,
 } from './rewrite.ts';
 import type { Axis } from './rewrite.ts';
-import { findSheet } from './workbook.ts';
-import type { Cell, NamedRange, Sheet, Workbook } from './workbook.ts';
+import { copySheet, findSheet } from './workbook.ts';
+import type { Cell, LineInfo, NamedRange, Sheet, Workbook } from './workbook.ts';
 
 export interface CellChange {
   row: number;
@@ -26,6 +26,9 @@ export type Command =
   | { type: 'setCells'; sheetId: string; cells: CellChange[] }
   | { type: 'insertRows' | 'insertCols' | 'deleteRows' | 'deleteCols'; sheetId: string; at: number; count: number }
   | { type: 'moveCells'; sheetId: string; range: CellRange; toSheetId: string; row: number; col: number }
+  | { type: 'setLines'; sheetId: string; axis: Axis; lines: { index: number; info: LineInfo | null }[] }
+  | { type: 'setFrozen'; sheetId: string; axis: Axis; count: number }
+  | { type: 'setSheetColor'; sheetId: string; color: string | null }
   | { type: 'addSheet'; sheet: Sheet; index: number }
   | { type: 'deleteSheet'; sheetId: string }
   | { type: 'renameSheet'; sheetId: string; name: string }
@@ -67,9 +70,18 @@ const setNames = (workbook: Workbook, names: NamedRange[]): Command[] => {
   return [{ type: 'setNames', names: old }];
 };
 
-/** Opens a gap (count > 0) or removes lines (count < 0); returns the removed cells. */
-const shiftCells = (sheet: Sheet, axis: Axis, at: number, count: number): CellChange[] => {
+const lineInfo = (sheet: Sheet, axis: Axis): Map<number, LineInfo> => (axis === 'row' ? sheet.rowInfo : sheet.colInfo);
+
+/** Opens a gap (count > 0) or removes lines (count < 0); returns the commands that put back what was removed. */
+const shiftCells = (sheet: Sheet, axis: Axis, at: number, count: number): Command[] => {
   const removed: CellChange[] = [];
+  const removedLines: { index: number; info: LineInfo }[] = [];
+  const lines = new Map<number, LineInfo>();
+  for (const [index, info] of lineInfo(sheet, axis)) {
+    if (index < at) lines.set(index, info);
+    else if (count < 0 && index < at - count) removedLines.push({ index, info });
+    else lines.set(index + count, info);
+  }
   const next = new Map<number, Cell>();
   for (const [key, cell] of sheet.cells) {
     const row = keyRow(key);
@@ -80,9 +92,17 @@ const shiftCells = (sheet: Sheet, axis: Axis, at: number, count: number): CellCh
     else next.set(axis === 'row' ? cellKey(row + count, col) : cellKey(row, col + count), cell);
   }
   sheet.cells = next;
-  if (axis === 'row') sheet.rows += count;
-  else sheet.cols += count;
-  return removed;
+  if (axis === 'row') {
+    sheet.rows += count;
+    sheet.rowInfo = lines;
+  } else {
+    sheet.cols += count;
+    sheet.colInfo = lines;
+  }
+  return [
+    ...(removed.length ? [{ type: 'setCells', sheetId: sheet.id, cells: removed } as const] : []),
+    ...(removedLines.length ? [{ type: 'setLines', sheetId: sheet.id, axis, lines: removedLines } as const] : []),
+  ];
 };
 
 const changeLines = (workbook: Workbook, sheet: Sheet, axis: Axis, at: number, count: number): Command => {
@@ -113,11 +133,15 @@ const changeLines = (workbook: Workbook, sheet: Sheet, axis: Axis, at: number, c
     if (span && span[0] === named.range[lo] && span[1] === named.range[hi]) return named;
     return { ...named, range: span ? { ...named.range, [lo]: span[0], [hi]: span[1] } : null };
   }));
+  const frozenKey = axis === 'row' ? 'frozenRows' : 'frozenCols';
+  const frozen = sheet[frozenKey];
+  if (at < frozen) sheet[frozenKey] = Math.max(at, frozen + count);
   return {
     type: 'batch',
     commands: [
       { type: 'shift', sheetId: sheet.id, axis, at, count: -count },
-      ...(removed.length ? [{ type: 'setCells', sheetId: sheet.id, cells: removed } as const] : []),
+      ...removed,
+      ...(sheet[frozenKey] === frozen ? [] : [{ type: 'setFrozen', sheetId: sheet.id, axis, count: frozen } as const]),
       ...restore,
       ...names,
     ],
@@ -203,7 +227,31 @@ export const applyCommand = (workbook: Workbook, command: Command): Command => {
       const sheet = findSheet(workbook, command.sheetId);
       const removed = shiftCells(sheet, command.axis, command.at, command.count);
       const undo: Command = { ...command, count: -command.count };
-      return removed.length ? { type: 'batch', commands: [undo, { type: 'setCells', sheetId: sheet.id, cells: removed }] } : undo;
+      return removed.length ? { type: 'batch', commands: [undo, ...removed] } : undo;
+    }
+    case 'setLines': {
+      const sheet = findSheet(workbook, command.sheetId);
+      const all = lineInfo(sheet, command.axis);
+      const old = command.lines.map(({ index, info }) => {
+        const previous = all.get(index) ?? null;
+        if (info) all.set(index, info);
+        else all.delete(index);
+        return { index, info: previous };
+      });
+      return { ...command, lines: old.reverse() };
+    }
+    case 'setFrozen': {
+      const sheet = findSheet(workbook, command.sheetId);
+      const key = command.axis === 'row' ? 'frozenRows' : 'frozenCols';
+      const count = sheet[key];
+      sheet[key] = command.count;
+      return { ...command, count };
+    }
+    case 'setSheetColor': {
+      const sheet = findSheet(workbook, command.sheetId);
+      const { color } = sheet;
+      sheet.color = command.color;
+      return { ...command, color };
     }
     case 'moveCells':
       return withOtherSheets(workbook, [command.sheetId, command.toSheetId], () => moveCells(workbook, command));
@@ -211,7 +259,7 @@ export const applyCommand = (workbook: Workbook, command: Command): Command => {
       const problem = sheetNameError(workbook, command.sheet.name);
       if (problem) throw new CommandError(problem);
       // Copied, so that later edits never reach the sheet stored in the undo history.
-      workbook.sheets.splice(command.index, 0, { ...command.sheet, cells: new Map(command.sheet.cells) });
+      workbook.sheets.splice(command.index, 0, copySheet(command.sheet));
       return { type: 'deleteSheet', sheetId: command.sheet.id };
     }
     case 'deleteSheet': {

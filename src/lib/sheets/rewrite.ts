@@ -159,3 +159,33 @@ export const normalizeFormula = (formula: string): string => {
   }
   return out + formula.slice(last);
 };
+
+/** References as offsets from the formula's own cell, the form Sheets puts on the clipboard. */
+export const toR1C1 = (formula: string, row: number, col: number): string => {
+  const part = (letter: string, position: number | null, absolute: boolean, home: number): string =>
+    position === null ? '' : absolute ? `${letter}${position + 1}` : `${letter}[${position - home}]`;
+  const corner = (c: RefCorner): string => part('R', c.row, c.absRow, row) + part('C', c.col, c.absCol, col);
+  let out = '';
+  let last = 0;
+  for (const { ref } of tokenize(formula)) {
+    if (!ref) continue;
+    const sheet = ref.sheet === undefined ? '' : `${quoteSheetName(ref.sheet)}!`;
+    out += formula.slice(last, ref.start) + sheet + corner(ref.a) + (ref.b ? `:${corner(ref.b)}` : '');
+    last = ref.end;
+  }
+  return out + formula.slice(last);
+};
+
+const R1C1 = /"(?:[^"]|"")*"|'(?:[^']|'')*'|(?<![\w.])(?:R(\[-?\d+\]|\d+)?C(\[-?\d+\]|\d+)?|R(\[-?\d+\]|\d+)|C(\[-?\d+\]|\d+))(?![\w.(])/g;
+
+export const fromR1C1 = (formula: string, row: number, col: number): string => {
+  const read = (part: string | undefined, home: number): { at: number; abs: boolean } =>
+    part === undefined ? { at: home, abs: false } : part.startsWith('[') ? { at: home + Number(part.slice(1, -1)), abs: false } : { at: Number(part) - 1, abs: true };
+  return formula.replace(R1C1, (match, r?: string, c?: string, rowOnly?: string, colOnly?: string) => {
+    if (match.startsWith('"') || match.startsWith("'")) return match;
+    const rowPart = colOnly === undefined ? read(r ?? rowOnly, row) : null;
+    const colPart = rowOnly === undefined ? read(c ?? colOnly, col) : null;
+    if ((rowPart?.at ?? 0) < 0 || (colPart?.at ?? 0) < 0) return '#REF!';
+    return cornerText({ row: rowPart?.at ?? null, col: colPart?.at ?? null, absRow: rowPart?.abs ?? false, absCol: colPart?.abs ?? false });
+  });
+};

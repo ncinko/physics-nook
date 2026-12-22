@@ -1,10 +1,10 @@
 # Nook Sheets
 
-A spreadsheet that works like Google Sheets, used to teach lab-data skills. It is being built in stages; so far there is the formula engine (no page yet).
+A spreadsheet that works like Google Sheets, used to teach lab-data skills. It is being built in stages; so far there is the formula engine and the grid, at `/sheets`. Work is not saved yet. The name is set in `src/lib/sheets/appName.ts`.
 
 ## How it fits together
 
-All logic is in `src/lib/sheets/` and has no DOM code.
+All logic is in `src/lib/sheets/` and has no DOM code. The interface is in `src/components/sheets/`.
 
 | File | What it does |
 | --- | --- |
@@ -19,6 +19,22 @@ All logic is in `src/lib/sheets/` and has no DOM code.
 | `values.ts` | Value types, conversions and error explanations. |
 | `parseInput.ts`, `numberFormat.ts`, `dates.ts` | Reading typed text and showing numbers. |
 | `numeric.ts` | Rounding, sums, distributions and least squares (QR). |
+| `session.ts` | One open workbook: selection, the entry being typed, undo, copy and paste. The interface only calls its methods. |
+| `selection.ts`, `layout.ts` | Moving the selection; where rows and columns sit in pixels. |
+| `fill.ts` | The fill handle and series detection. |
+| `clipboard.ts` | Tab-separated text, and the HTML that Google Sheets and Excel use. |
+| `formulaAssist.ts` | Suggestions, argument hints, F4 and brackets, for text that is still being typed. |
+| `display.ts` | How a value looks, and the format a new formula picks up from its inputs. |
+| `shortcuts.ts` | The one table of keyboard shortcuts, used by the keyboard, the menus and the shortcut list. |
+
+### The interface
+
+- `Grid.tsx` handles the pointer. The cells are a canvas behind a scrolling box; `gridGeometry.ts` says where things are and `gridPainter.ts` draws only what is on screen.
+- One text box stays focused over the active cell, unseen until something is typed. That is how the first key, other languages' keyboards and the browser's copy and paste events all work.
+- `FormulaText.tsx` is both that box and the formula bar. Both show `session.edit`, so they cannot differ.
+- `keyboard.ts` holds what every key does.
+- Colours are variables at the top of `sheets.css`, and every rule there starts with `.nook-sheets`.
+- `session.on(listener)` reports `select`, `edit`, `command`, `shortcut` and `menu` events, for lessons.
 
 Rows and columns are zero-based in code. A cell key is `cellKey(row, col)`.
 
@@ -53,7 +69,7 @@ fn('HYPOT', 'x n One side | y n The other side', 'Length of the longest side of 
 
 ## Testing
 
-`npm run test:sheets` checks every function against documented results, LINEST against NIST reference data, and random edits against a full recalculation. It also prints timings.
+`npm run test:sheets` checks every function against documented results, LINEST against NIST reference data, random edits against a full recalculation, and random actions against undoing and redoing all of them. It also prints timings.
 
 To try one formula:
 

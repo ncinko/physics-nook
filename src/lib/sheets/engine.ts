@@ -84,7 +84,6 @@ const MAX_PARSED = 100_000;
 export interface EngineOptions {
   now?: () => number;
   random?: () => number;
-  isRowHidden?: (sheetId: string, row: number, byFilterOnly: boolean) => boolean;
 }
 
 export class Engine {
@@ -99,6 +98,7 @@ export class Engine {
   private dirtyCount = 0;
   private volatiles = new Set<FormulaCell>();
   private blockedCells = new Set<FormulaCell>();
+  private usesHiddenRows = false;
   /**
    * Some formulas depend on each other only through the cells an array fills.
    * Which of them shows the error can depend on the order they run in, so while
@@ -122,6 +122,25 @@ export class Engine {
   /** The value shown in a cell. */
   value(sheetId: string, row: number, col: number): Scalar {
     return this.states.get(sheetId)?.columns[col]?.[row] ?? null;
+  }
+
+  /** Visits the cells in a range that are not blank. */
+  eachValue(sheetId: string, range: CellRange, visit: (value: Scalar, row: number, col: number) => void): void {
+    this.host.eachCell({ kind: 'ref', sheetId, ...range }, visit);
+  }
+
+  /** One past the last row and column with something to show. */
+  usedSize(sheetId: string): { rows: number; cols: number } {
+    const { columns } = this.states.get(sheetId)!;
+    let rows = 0;
+    let cols = 0;
+    columns.forEach((column, col) => {
+      const last = column.findLastIndex((value) => value !== null);
+      if (last < 0) return;
+      cols = col + 1;
+      rows = Math.max(rows, last + 1);
+    });
+    return { rows, cols };
   }
 
   /** The array result that fills this cell, or null. The first cell of `range` holds the formula. */
@@ -166,6 +185,7 @@ export class Engine {
     this.volatiles = new Set();
     this.blockedCells = new Set();
     this.spillLoop = false;
+    this.usesHiddenRows = false;
     this.arrays = new Map();
     this.dirtyCount = 0;
     this.lastRunCount = 0;
@@ -199,7 +219,9 @@ export class Engine {
     const edits = new Map<string, Set<number>>();
     const visit = (part: Command): boolean => {
       if (part.type === 'batch') return part.commands.every(visit);
-      if (part.type === 'setTitle' || part.type === 'reorderSheet') return true;
+      if (part.type === 'setTitle' || part.type === 'reorderSheet' || part.type === 'setFrozen' || part.type === 'setSheetColor') return true;
+      // Only SUBTOTAL looks at hidden rows; a new size changes no value.
+      if (part.type === 'setLines') return !this.usesHiddenRows || part.axis === 'col';
       if (part.type !== 'setCells') return false;
       let keys = edits.get(part.sheetId);
       if (!keys) edits.set(part.sheetId, (keys = new Set()));
@@ -283,6 +305,7 @@ export class Engine {
       if (named?.range && this.states.has(named.sheetId)) cell.precedents.push({ sheetId: named.sheetId, range: named.range });
     }
     for (const call of parsed.calls) {
+      if (call === 'SUBTOTAL') this.usesHiddenRows = true;
       const def = functions.get(call);
       if (def?.volatile) cell.volatile = true;
       if (def?.dynamic) cell.dynamic = true;
@@ -709,7 +732,7 @@ export class Engine {
         return { kind: 'ref', sheetId: named.sheetId, ...named.range };
       },
       formulaAt: (sheetId, row, col) => findSheet(this.workbook, sheetId).cells.get(cellKey(row, col))?.f ?? null,
-      isRowHidden: this.options.isRowHidden ?? (() => false),
+      isRowHidden: (sheetId, row, byFilterOnly) => !byFilterOnly && findSheet(this.workbook, sheetId).rowInfo.get(row)?.hidden === true,
       now: this.options.now ?? (() => nowSerial()),
       random: this.options.random ?? Math.random,
     };

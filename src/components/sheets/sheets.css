@@ -1,0 +1,693 @@
+/* Everything here sits under .nook-sheets, so nothing reaches the rest of the site. */
+.nook-sheets {
+  --ns-cell: #ffffff;
+  --ns-text: #1f1f1f;
+  --ns-line: #e1e3e1;
+  --ns-bar: #f8fafb;
+  --ns-panel: #ffffff;
+  --ns-panel-line: #c9cdd2;
+  --ns-hover: #e9edf0;
+  --ns-muted: #575b5f;
+  --ns-header: #f8f9fa;
+  --ns-header-text: #575b5f;
+  --ns-header-active: #d5ebdc;
+  --ns-header-selected: #1a7f45;
+  --ns-header-selected-text: #ffffff;
+  --ns-frozen: #bdc1c6;
+  --ns-accent: #1a7f45;
+  --ns-selection: rgba(26, 127, 69, 0.1);
+  --ns-error: #c5221f;
+  --ns-ref-0: #c2560a;
+  --ns-ref-1: #7627bb;
+  --ns-ref-2: #1967d2;
+  --ns-ref-3: #a50e64;
+  --ns-ref-4: #0b7285;
+  --ns-ref-5: #8a6100;
+  --ns-ref-6: #b3261e;
+
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--ns-bar);
+  color: var(--ns-text);
+  font-size: 13px;
+  line-height: 1.4;
+  color-scheme: light;
+}
+
+[data-theme='dark'] .nook-sheets {
+  --ns-cell: #17191c;
+  --ns-text: #e8eaed;
+  --ns-line: #34383d;
+  --ns-bar: #22252a;
+  --ns-panel: #2a2e33;
+  --ns-panel-line: #4b5157;
+  --ns-hover: #3a3f45;
+  --ns-muted: #b4bac0;
+  --ns-header: #22252a;
+  --ns-header-text: #b4bac0;
+  --ns-header-active: #28452f;
+  --ns-header-selected: #6cc58b;
+  --ns-header-selected-text: #10261a;
+  --ns-frozen: #5d646b;
+  --ns-accent: #6cc58b;
+  --ns-selection: rgba(108, 197, 139, 0.16);
+  --ns-error: #ff8b80;
+  --ns-ref-0: #ffad70;
+  --ns-ref-1: #cf9ff5;
+  --ns-ref-2: #8ab8ff;
+  --ns-ref-3: #ff8bcb;
+  --ns-ref-4: #6fd3df;
+  --ns-ref-5: #f0cd5b;
+  --ns-ref-6: #ff9c94;
+  color-scheme: dark;
+}
+
+.nook-sheets :is(input, textarea, button) {
+  font: inherit;
+  color: inherit;
+}
+
+.nook-sheets :is(button, a, input):focus-visible {
+  outline: 2px solid var(--ns-accent);
+  outline-offset: -2px;
+}
+
+.nook-sheets :is(p, h2, h3, dl, dd, ul) {
+  margin: 0;
+  padding: 0;
+}
+
+.nook-sheets kbd {
+  font: inherit;
+  color: var(--ns-muted);
+}
+
+.nook-sheets .ns-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.nook-sheets .ns-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 4px;
+}
+
+.nook-sheets .ns-icon:hover:not(:disabled) {
+  background: var(--ns-hover);
+}
+
+.nook-sheets .ns-icon:disabled {
+  opacity: 0.35;
+}
+
+/* Top of the window */
+.nook-sheets .ns-top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+}
+
+.nook-sheets .ns-title {
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  font-size: 16px;
+  text-overflow: ellipsis;
+}
+
+.nook-sheets .ns-title:hover {
+  border-color: var(--ns-panel-line);
+}
+
+.nook-sheets .ns-tools {
+  display: flex;
+  margin-left: 8px;
+}
+
+.nook-sheets .ns-formula-bar {
+  display: flex;
+  align-items: flex-start;
+  border-block: 1px solid var(--ns-panel-line);
+  background: var(--ns-panel);
+}
+
+.nook-sheets .ns-name-box {
+  flex: none;
+  width: 104px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-right: 1px solid var(--ns-panel-line);
+  background: transparent;
+}
+
+.nook-sheets .ns-name-box::-webkit-calendar-picker-indicator {
+  opacity: 0.6;
+}
+
+.nook-sheets .ns-fx {
+  flex: none;
+  padding: 4px 8px;
+  color: var(--ns-muted);
+  font-style: italic;
+}
+
+/* On touch screens only, where the keyboard may have no Enter or Esc. */
+.nook-sheets .ns-finish {
+  display: none;
+  flex: none;
+}
+
+/* The two editors: coloured text under a see-through text box of the same shape */
+.nook-sheets .ns-text {
+  display: grid;
+  font: 13px / 17px Arial, 'Liberation Sans', sans-serif;
+}
+
+.nook-sheets .ns-text > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: var(--ns-text-padding);
+  font: inherit;
+  letter-spacing: normal;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.nook-sheets .ns-text-copy {
+  color: var(--ns-text);
+  pointer-events: none;
+}
+
+.nook-sheets .ns-text textarea {
+  /* The copy decides how wide the box is, not the text box's own default. */
+  width: 0;
+  min-width: 100%;
+  height: 100%;
+  overflow: hidden;
+  resize: none;
+  outline: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--ns-text);
+}
+
+.nook-sheets .ns-text textarea::selection {
+  background: color-mix(in srgb, var(--ns-accent) 35%, transparent);
+}
+
+.nook-sheets .ns-bar-text {
+  --ns-text-padding: 5px 8px 4px 0;
+  flex: 1;
+  min-width: 0;
+  max-height: 128px;
+  overflow-y: auto;
+}
+
+.nook-sheets .ns-bracket-pair {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ns-accent) 30%, transparent);
+}
+
+.nook-sheets .ns-bracket-bad {
+  border-radius: 2px;
+  background: var(--ns-error);
+  color: var(--ns-panel);
+}
+
+.nook-sheets .ns-ref-0 { color: var(--ns-ref-0); }
+.nook-sheets .ns-ref-1 { color: var(--ns-ref-1); }
+.nook-sheets .ns-ref-2 { color: var(--ns-ref-2); }
+.nook-sheets .ns-ref-3 { color: var(--ns-ref-3); }
+.nook-sheets .ns-ref-4 { color: var(--ns-ref-4); }
+.nook-sheets .ns-ref-5 { color: var(--ns-ref-5); }
+.nook-sheets .ns-ref-6 { color: var(--ns-ref-6); }
+
+/* The grid */
+.nook-sheets .ns-grid {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.nook-sheets .ns-grid canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+}
+
+.nook-sheets .ns-scroller {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  outline: 0;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.nook-sheets .ns-add-rows {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 44px;
+  background: var(--ns-header);
+}
+
+.nook-sheets .ns-add-rows button {
+  position: sticky;
+  left: 54px;
+  margin-top: 8px;
+  padding: 3px 12px;
+  border: 1px solid var(--ns-panel-line);
+  border-radius: 4px;
+  background: var(--ns-panel);
+}
+
+.nook-sheets .ns-add-rows button:hover {
+  background: var(--ns-hover);
+}
+
+.nook-sheets .ns-editor-layer {
+  position: absolute;
+  inset: 24px 0 0 46px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.nook-sheets .ns-editor {
+  --ns-text-padding: 1px 3px;
+  position: absolute;
+  box-sizing: border-box;
+  align-content: end;
+  border: 2px solid var(--ns-accent);
+  background: var(--ns-cell);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  pointer-events: auto;
+}
+
+/* Kept in the page, unseen, so the first key typed lands in it. */
+.nook-sheets .ns-editor-idle {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.nook-sheets .ns-problem,
+.nook-sheets .ns-help,
+.nook-sheets .ns-menu,
+.nook-sheets .ns-message {
+  border: 1px solid var(--ns-panel-line);
+  border-radius: 6px;
+  background: var(--ns-panel);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+}
+
+.nook-sheets .ns-problem {
+  position: absolute;
+  z-index: 2;
+  padding: 8px 10px;
+  border-left: 4px solid var(--ns-error);
+  pointer-events: none;
+}
+
+.nook-sheets .ns-problem p {
+  margin-top: 4px;
+}
+
+/* Help while typing a formula */
+.nook-sheets .ns-help {
+  position: fixed;
+  z-index: 5;
+  width: max-content;
+  max-width: min(380px, calc(100vw - 8px));
+  overflow: hidden;
+}
+
+.nook-sheets .ns-help > * {
+  padding: 6px 10px;
+}
+
+.nook-sheets .ns-help > * + * {
+  border-top: 1px solid var(--ns-line);
+}
+
+.nook-sheets .ns-help ul {
+  padding: 4px 0;
+  list-style: none;
+}
+
+.nook-sheets .ns-help li {
+  display: flex;
+  flex-direction: column;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+
+.nook-sheets .ns-help li strong {
+  font-weight: 400;
+}
+
+.nook-sheets .ns-help li span {
+  color: var(--ns-muted);
+}
+
+.nook-sheets .ns-help li[aria-selected='true'],
+.nook-sheets .ns-help li[role='option']:hover {
+  background: var(--ns-hover);
+}
+
+.nook-sheets .ns-help .ns-help-hint {
+  color: var(--ns-muted);
+  cursor: default;
+}
+
+.nook-sheets .ns-help-call p + p {
+  margin-top: 4px;
+}
+
+.nook-sheets .ns-help-signature {
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.nook-sheets .ns-help-current {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ns-accent) 25%, transparent);
+  font-weight: 700;
+}
+
+.nook-sheets .ns-help-example {
+  color: var(--ns-muted);
+}
+
+.nook-sheets .ns-help-preview {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.nook-sheets .ns-help-preview span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nook-sheets .ns-help-preview small {
+  flex: none;
+  font-size: 12px;
+  color: var(--ns-muted);
+}
+
+.nook-sheets .ns-help-warning {
+  color: var(--ns-error);
+}
+
+/* Right-click menus */
+.nook-sheets .ns-menu {
+  position: fixed;
+  z-index: 10;
+  min-width: 200px;
+  max-width: calc(100vw - 8px);
+  max-height: calc(100dvh - 8px);
+  padding: 4px 0;
+  overflow-y: auto;
+  outline: 0;
+}
+
+.nook-sheets .ns-menu hr {
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--ns-line);
+}
+
+.nook-sheets .ns-menu [role^='menuitem']:not(.ns-swatches *) {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  width: 100%;
+  padding: 4px 14px;
+  text-align: left;
+}
+
+.nook-sheets .ns-menu [role^='menuitem']:not(.ns-swatches *):focus {
+  outline: 0;
+  background: var(--ns-hover);
+}
+
+.nook-sheets .ns-menu button:disabled {
+  opacity: 0.4;
+}
+
+.nook-sheets .ns-menu i {
+  display: inline-block;
+  width: 18px;
+  font-style: normal;
+}
+
+.nook-sheets .ns-swatches {
+  display: flex;
+  gap: 5px;
+  padding: 5px 14px;
+}
+
+.nook-sheets .ns-swatches button {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+
+.nook-sheets .ns-swatches button[aria-checked='true'],
+.nook-sheets .ns-swatches button:focus {
+  outline: 2px solid var(--ns-text);
+  outline-offset: 1px;
+}
+
+.nook-sheets .ns-swatches .ns-swatch-none {
+  border: 1px solid var(--ns-muted);
+  background: linear-gradient(135deg, transparent 46%, var(--ns-error) 46% 54%, transparent 54%);
+}
+
+/* Tabs and figures along the bottom */
+.nook-sheets .ns-bottom {
+  display: flex;
+  align-items: stretch;
+  height: 36px;
+  padding: 0 8px;
+  border-top: 1px solid var(--ns-panel-line);
+}
+
+.nook-sheets .ns-bottom > .ns-icon {
+  align-self: center;
+}
+
+.nook-sheets .ns-tabs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  margin-left: 4px;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+
+.nook-sheets .ns-tab {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.nook-sheets .ns-tab:hover {
+  background: var(--ns-hover);
+}
+
+.nook-sheets .ns-tab-active,
+.nook-sheets .ns-tab-active:hover {
+  background: var(--ns-header-active);
+  font-weight: 600;
+}
+
+.nook-sheets .ns-tab > [role='tab'] {
+  height: 100%;
+  padding: 0 14px;
+  white-space: pre;
+}
+
+.nook-sheets .ns-tab-active > [role='tab'] {
+  padding-right: 4px;
+}
+
+.nook-sheets .ns-tab input {
+  margin: 0 6px;
+  padding: 2px 6px;
+  background: var(--ns-panel);
+}
+
+.nook-sheets .ns-tab-menu {
+  height: 100%;
+  padding: 0 8px 0 4px;
+}
+
+.nook-sheets .ns-tab-color {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+}
+
+.nook-sheets .ns-tab-drop {
+  box-shadow: inset 3px 0 var(--ns-accent);
+}
+
+.nook-sheets .ns-tab-drop-end {
+  box-shadow: inset -3px 0 var(--ns-accent);
+}
+
+.nook-sheets .ns-stats {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
+.nook-sheets .ns-stats:hover {
+  background: var(--ns-hover);
+}
+
+.nook-sheets .ns-message {
+  position: fixed;
+  bottom: 48px;
+  left: 50%;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  padding: 6px 6px 6px 14px;
+  transform: translateX(-50%);
+}
+
+.nook-sheets .ns-dialog {
+  width: min(860px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--ns-panel-line);
+  border-radius: 8px;
+  background: var(--ns-panel);
+  color: var(--ns-text);
+}
+
+.nook-sheets .ns-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.nook-sheets .ns-dialog > div {
+  padding: 16px 20px;
+}
+
+.nook-sheets .ns-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.nook-sheets .ns-dialog h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.nook-sheets .ns-shortcuts {
+  columns: 2 300px;
+  column-gap: 32px;
+}
+
+.nook-sheets .ns-shortcuts section {
+  margin-top: 12px;
+}
+
+.nook-sheets .ns-shortcuts h3 {
+  break-after: avoid;
+  font-weight: 700;
+}
+
+.nook-sheets .ns-shortcuts dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 3px 0;
+  break-inside: avoid;
+  border-bottom: 1px solid var(--ns-line);
+}
+
+.nook-sheets .ns-shortcuts dd {
+  flex: none;
+}
+
+@media (max-width: 640px) {
+  .nook-sheets .ns-name-box {
+    width: 76px;
+  }
+}
+
+/* Touch screens: bigger targets, and text large enough that the page does not zoom in. */
+@media (pointer: coarse) {
+  .nook-sheets .ns-icon {
+    width: 38px;
+    height: 38px;
+  }
+
+  .nook-sheets .ns-text {
+    font-size: 16px;
+    line-height: 20px;
+  }
+
+  .nook-sheets .ns-bar-text {
+    --ns-text-padding: 8px 8px 8px 0;
+  }
+
+  .nook-sheets .ns-name-box {
+    height: 36px;
+    font-size: 16px;
+  }
+
+  .nook-sheets .ns-finish {
+    display: flex;
+  }
+
+  .nook-sheets .ns-fx {
+    padding-block: 9px;
+  }
+
+  .nook-sheets .ns-bottom {
+    height: 44px;
+  }
+
+  .nook-sheets .ns-menu [role^='menuitem']:not(.ns-swatches *) {
+    padding-block: 9px;
+  }
+
+  .nook-sheets .ns-swatches button {
+    width: 26px;
+    height: 26px;
+  }
+}

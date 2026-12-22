@@ -1,3 +1,5 @@
+import { SHEETS_NAME } from '../lib/sheets/appName.ts';
+
 export type InteractiveKind = 'inline' | 'standalone';
 
 export interface InteractiveEntry {
@@ -427,6 +429,15 @@ export const interactiveEntries: InteractiveEntry[] = [
     module: 'Mechanics',
     kind: 'standalone',
     tags: ['forces', 'lab', 'hardware', 'graphs'],
+  },
+  {
+    id: 'sheets',
+    title: SHEETS_NAME,
+    description: 'Enter readings, write formulas, and fill down a table in a spreadsheet made for lab data.',
+    href: '/sheets',
+    module: 'Measurement',
+    kind: 'standalone',
+    tags: ['measurement', 'spreadsheet', 'formulas', 'data'],
   },
   {
     id: 'sensor-lab',

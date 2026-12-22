@@ -253,6 +253,16 @@ function Workbench({ session, files }: { session: Session; files: Files }) {
         />
       ) : null}
       <div className="ns-main">
+        {lesson && showsLesson ? (
+          <LessonPanel
+            run={lesson} onDone={focusGrid} onRestart={() => void files.restartLesson()} onUseSample={lesson.lesson.runId ? () => void files.useSample() : undefined}
+            onHide={() => {
+              setShowsLesson(false);
+              focusGrid();
+            }}
+            nextLesson={LESSONS[LESSONS.findIndex(({ id }) => id === lesson.lesson.id) + 1]} onOpenLesson={(id) => void files.openLesson(id)} onKeep={() => void files.copy()}
+          />
+        ) : null}
         <Grid
           ref={gridRef} session={session} inputRef={cellInput} editorRef={cellBox} onKeyDown={onKeyDown}
           onContext={(x, y) => setMenu({ label: 'Cell actions', x, y, items: gridMenu(app) })}
@@ -279,16 +289,6 @@ function Workbench({ session, files }: { session: Session; files: Files }) {
               setPanel(null);
               focusGrid();
             }}
-          />
-        ) : null}
-        {lesson && showsLesson ? (
-          <LessonPanel
-            run={lesson} onDone={focusGrid} onRestart={() => void files.restartLesson()} onUseSample={lesson.lesson.runId ? () => void files.useSample() : undefined}
-            onHide={() => {
-              setShowsLesson(false);
-              focusGrid();
-            }}
-            nextLesson={LESSONS[LESSONS.findIndex(({ id }) => id === lesson.lesson.id) + 1]} onOpenLesson={(id) => void files.openLesson(id)} onKeep={() => void files.copy()}
           />
         ) : null}
       </div>

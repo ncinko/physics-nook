@@ -226,19 +226,31 @@ near(simulatedSignal(BUMP_PERIOD_S + BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9)
   // The motion starts with the run, and goes back to its start afterwards.
   const source = createSimulatedSource();
   let latest = Number.NaN;
-  source.subscribe((sample) => { latest = sample.channels['sim-position']; });
+  let ids: string[] = [];
+  source.subscribe((sample) => {
+    latest = sample.channels['sim-position'];
+    ids = Object.keys(sample.channels);
+  });
+  const announced: string[][] = [];
+  source.subscribeChannels((channels) => announced.push(channels.map(({ id }) => id)));
   const wait = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms); });
   await source.connect();
+  source.setScene!('hold');
   source.setScene!('cart');
   await source.start(0.02);
   await wait(60);
   near(latest, CART.start, SCENE_NOISE_M);
+  assert.deepEqual(ids, ['sim-position'], 'a scene has no force');
   await source.collect(0.02);
   await wait(CART.release * 1000 + 600);
   assert.ok(latest > CART.start + 0.05, 'the cart rolls after Collect');
   await source.collect(null);
   await wait(120);
   near(latest, CART.start, SCENE_NOISE_M);
+  source.setScene!(null);
+  await wait(120);
+  assert.deepEqual(ids, ['sim-force', 'sim-position']);
+  assert.deepEqual(announced, [['sim-force', 'sim-position'], ['sim-position'], ['sim-force', 'sim-position']]);
   await source.disconnect();
 }
 

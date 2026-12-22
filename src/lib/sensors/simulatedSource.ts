@@ -6,7 +6,8 @@
  *   - Force: a quiet baseline with a half-sine bump (a cart bumping the sensor)
  *     every three seconds.
  *   - Position: a slow sinusoid, like a hand moving a cart back and forth.
- * The guided lab replaces both with a scene: see `scenePosition`.
+ * The guided lab asks for a scene instead, which has position only: see
+ * `scenePosition`.
  * Timers drive it rather than requestAnimationFrame so it keeps running in a
  * background tab, as a real stream would.
  */
@@ -24,6 +25,9 @@ export const SIMULATED_CHANNELS: SensorChannel[] = [
   { id: 'sim-force', name: 'Simulated Force', unit: 'N', quantity: 'Force' },
   { id: 'sim-position', name: 'Simulated Position', unit: 'm', quantity: 'Position' },
 ];
+
+/** A scene is about motion, so it has only the Motion Detector. */
+const SCENE_CHANNELS = SIMULATED_CHANNELS.filter(({ quantity }) => quantity === 'Position');
 
 export const BUMP_PERIOD_S = 3;
 export const BUMP_WIDTH_S = 0.3;
@@ -80,6 +84,7 @@ export const createSimulatedSource = (): SensorSource => {
   let scene: SimulatedScene | null = null;
   /** When the current run was started; null between runs. */
   let collectedAt: number | null = null;
+  const channels = () => (scene ? SCENE_CHANNELS : SIMULATED_CHANNELS);
   const now = () => (performance.now() - origin) / 1000;
 
   const clear = () => {
@@ -93,15 +98,17 @@ export const createSimulatedSource = (): SensorSource => {
     timer = setInterval(
       () => {
         const t = now();
-        const { force, position } = scene
-          ? { force: 0, position: scenePosition(scene, t, collectedAt === null ? null : t - collectedAt) }
-          : simulatedSignal(t);
-        const spread = scene ? 2 * SCENE_NOISE_M : 0.004;
+        if (scene) {
+          const position = scenePosition(scene, t, collectedAt === null ? null : t - collectedAt);
+          samples.emit({ t, channels: { 'sim-position': position + (Math.random() - 0.5) * 2 * SCENE_NOISE_M } });
+          return;
+        }
+        const { force, position } = simulatedSignal(t);
         samples.emit({
           t,
           channels: {
             'sim-force': force + (Math.random() - 0.5) * 0.06,
-            'sim-position': position + (Math.random() - 0.5) * spread,
+            'sim-position': position + (Math.random() - 0.5) * 0.004,
           },
         });
       },
@@ -113,12 +120,12 @@ export const createSimulatedSource = (): SensorSource => {
     id: 'simulated',
     label: 'Simulated sensors',
     isReal: false,
-    channels: () => (connected ? SIMULATED_CHANNELS : []),
+    channels: () => (connected ? channels() : []),
 
     connect: async () => {
       connected = true;
-      statuses.emit({ kind: 'ready', message: 'Simulated force and position sensors' });
-      channelEvents.emit(SIMULATED_CHANNELS);
+      statuses.emit({ kind: 'ready', message: 'Simulated sensors' });
+      channelEvents.emit(channels());
     },
 
     start: async (periodSeconds) => {
@@ -136,7 +143,9 @@ export const createSimulatedSource = (): SensorSource => {
     },
 
     setScene: (next) => {
+      const before = channels();
       scene = next;
+      if (connected && channels() !== before) channelEvents.emit(channels());
     },
 
     stop: async () => {

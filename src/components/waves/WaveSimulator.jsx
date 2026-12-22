@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Pause, Play } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 
 import {
   DOMAIN_LENGTH,
@@ -9,15 +9,13 @@ import {
   startWave,
   waveSpeed,
 } from '../../lib/waves/travelingWave';
-import { Button, ControlBar, Segmented, Slider } from '../shared/InlineControls';
+import { ControlBar, PlayButton, Segmented, Slider } from '../shared/InlineControls';
 import { Readout } from '../shared/Readout';
+import { Span } from '../shared/Span';
+import { usePlotWidth } from '../shared/usePlotWidth';
 
 const INITIAL_SETTINGS = { amplitude: 0.7, wavelength: 2.6, frequency: 1.05 };
 
-// The plot is drawn at the width it is shown, up to MAX_WIDTH, so its labels stay
-// readable on a phone. Wider than that, the whole drawing scales up.
-const MIN_WIDTH = 280;
-const MAX_WIDTH = 960;
 const HEIGHT = 272;
 const MARGIN = { left: 40, right: 20 };
 const PLOT_TOP = 20;
@@ -32,18 +30,6 @@ const TRACKED_X = 5;
 
 const fixed = (value) => value.toFixed(2);
 
-/** A line with an arrowhead at each end, for marking a length. */
-function Span({ x1, y1, x2, y2, color }) {
-  const angle = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
-  return (
-    <g fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <line x1={x1} y1={y1} x2={x2} y2={y2} />
-      <path d="M 6 -5 L 0 0 L 6 5" transform={`translate(${x1} ${y1}) rotate(${angle})`} />
-      <path d="M -6 -5 L 0 0 L -6 5" transform={`translate(${x2} ${y2}) rotate(${angle})`} />
-    </g>
-  );
-}
-
 export default function WaveSimulator() {
   const [mode, setMode] = useState('transverse');
   const [direction, setDirection] = useState(1);
@@ -54,16 +40,7 @@ export default function WaveSimulator() {
   // changes once, when the slider is released, so one clean new wave sets off.
   const [settings, setSettings] = useState(INITIAL_SETTINGS);
   const [draft, setDraft] = useState(INITIAL_SETTINGS);
-  const [width, setWidth] = useState(MAX_WIDTH);
-  const plotRef = useRef(null);
-
-  useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => {
-      setWidth(Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, entry.contentRect.width))));
-    });
-    observer.observe(plotRef.current);
-    return () => observer.disconnect();
-  }, []);
+  const [plotRef, width] = usePlotWidth();
 
   useEffect(() => {
     if (!isPlaying) return undefined;
@@ -151,15 +128,7 @@ export default function WaveSimulator() {
             { value: 1, label: <>Right <ArrowRight aria-hidden="true" className="h-4 w-4" /></> },
           ]}
         />
-        <Button
-          type="button"
-          variant="secondary"
-          className="inline-flex min-w-24 items-center justify-center gap-2"
-          onClick={() => setIsPlaying((playing) => !playing)}
-        >
-          {isPlaying ? <Pause aria-hidden="true" className="h-4 w-4" /> : <Play aria-hidden="true" className="h-4 w-4" />}
-          {isPlaying ? 'Pause' : 'Play'}
-        </Button>
+        <PlayButton playing={isPlaying} onToggle={() => setIsPlaying((playing) => !playing)} />
       </ControlBar>
 
       <div ref={plotRef}>

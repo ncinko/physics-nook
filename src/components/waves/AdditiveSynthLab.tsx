@@ -7,16 +7,16 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import {
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Music2,
-  RotateCcw,
-  Shuffle,
-  SlidersHorizontal,
-  Volume2,
-} from 'lucide-react';
-import { getCssColor, onThemeChange } from '../shared/themeColors';
+  buildFrequencyTicks,
+  buildRowBinPlan,
+  buildSpectrogramRamp,
+  rampColorAt,
+  sampleRow,
+} from '../../lib/waves/spectrogram';
+import { Button, ControlBar, Segmented, Slider, Toggle } from '../shared/InlineControls';
+import { Readout } from '../shared/Readout';
+import { cssColorToRgb, getCssColor, onThemeChange } from '../shared/themeColors';
+import { usePlotWidth } from '../shared/usePlotWidth';
 
 type Envelope = {
   attack: number;
@@ -93,11 +93,8 @@ const THREE_NOTE_LOUDNESS_TARGET = 1.5;
 const CHORD_LOUDNESS_EXPONENT = Math.log(THREE_NOTE_LOUDNESS_TARGET) / Math.log(3);
 const MAX_UNISON_SPREAD_CENTS = 16;
 const MAX_VIBRATO_DEPTH_CENTS = 12;
-const WHITE_KEY_HEIGHT = 168;
-const BLACK_KEY_WIDTH = 31;
-const BLACK_KEY_HEIGHT = 104;
-const DISPLAYED_NOTE_COUNT = 37;
-const DISPLAYED_PIANO_MAX_WIDTH = 1040;
+const WHITE_KEY_HEIGHT = 150;
+const BLACK_KEY_HEIGHT = 94;
 const NOTE_START_MIDI = 21;
 const NOTE_COUNT = 88;
 const NOTE_END_MIDI = NOTE_START_MIDI + NOTE_COUNT - 1;
@@ -106,12 +103,10 @@ const KEYBOARD_ROOT_MAX_OCTAVE = 7;
 const INITIAL_KEYBOARD_ROOT_OCTAVE = 4;
 const SPECTROGRAM_MIN_FREQUENCY = 80;
 const SPECTROGRAM_MAX_FREQUENCY = 8000;
-const SPECTROGRAM_WIDTH = 960;
-const SPECTROGRAM_HEIGHT = 480;
-const SPECTROGRAM_ROW_HEIGHT = 2;
-const SYNTH_ACCENT = '#0f766e';
-const SPECTROGRAM_LOG_TICKS = [100, 250, 500, 1000, 2000, 4000, 8000];
-const SPECTROGRAM_LINEAR_TICKS = [80, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000];
+const SPECTROGRAM_COLUMNS = 720;
+const SPECTROGRAM_ROWS = 360;
+/** Columns added on each frame. */
+const SPECTROGRAM_STEP = 2;
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const COMPUTER_KEY_OFFSETS: Record<string, number> = {
@@ -294,12 +289,12 @@ const getKeyboardRangeNotes = (rootMidi: number) =>
     .map((midi) => PIANO_KEY_BY_ID.get(noteLabelFromMidi(midi)))
     .filter((note): note is NoteKey => Boolean(note));
 
-const getDisplayedPianoKeys = (rootMidi: number) => {
-  const latestStart = NOTE_END_MIDI - DISPLAYED_NOTE_COUNT + 1;
-  const startMidi = clamp(rootMidi - 12, NOTE_START_MIDI, latestStart);
-  const endMidi = Math.min(startMidi + DISPLAYED_NOTE_COUNT - 1, NOTE_END_MIDI);
+/** Three octaves, or one and a half where three would leave keys too narrow to tap. */
+const getDisplayedPianoKeys = (rootMidi: number, narrow: boolean) => {
+  const count = narrow ? 18 : 37;
+  const startMidi = clamp(narrow ? rootMidi : rootMidi - 12, NOTE_START_MIDI, NOTE_END_MIDI - count + 1);
 
-  return PIANO_KEYS.filter((key) => key.midi >= startMidi && key.midi <= endMidi);
+  return PIANO_KEYS.filter((key) => key.midi >= startMidi && key.midi < startMidi + count);
 };
 
 const getEffectiveHarmonics = (harmonics: number[]) => {
@@ -343,56 +338,6 @@ const sampleCompositeWave = (effectiveHarmonics: number[], sampleCount = WAVE_SA
   return max > 0 ? samples.map((sample) => sample / max) : samples;
 };
 
-const WAVE_GRAPH_WIDTH = 840;
-const WAVE_GRAPH_HEIGHT = 280;
-const WAVE_GRAPH_LEFT = 42;
-const WAVE_GRAPH_RIGHT = 24;
-const WAVE_GRAPH_TOP = 28;
-const WAVE_GRAPH_BOTTOM = 38;
-const WAVE_GRAPH_PLOT_WIDTH = WAVE_GRAPH_WIDTH - WAVE_GRAPH_LEFT - WAVE_GRAPH_RIGHT;
-const WAVE_GRAPH_PLOT_HEIGHT = WAVE_GRAPH_HEIGHT - WAVE_GRAPH_TOP - WAVE_GRAPH_BOTTOM;
-const WAVE_GRAPH_BASELINE = WAVE_GRAPH_TOP + WAVE_GRAPH_PLOT_HEIGHT / 2;
-const WAVE_GRAPH_AMPLITUDE = WAVE_GRAPH_PLOT_HEIGHT * 0.42;
-
-const wavePoint = (sample: number, index: number, sampleCount: number) => ({
-  x: WAVE_GRAPH_LEFT + (index / Math.max(sampleCount - 1, 1)) * WAVE_GRAPH_PLOT_WIDTH,
-  y: WAVE_GRAPH_BASELINE - sample * WAVE_GRAPH_AMPLITUDE,
-});
-
-const mixRgb = (from: [number, number, number], to: [number, number, number], amount: number) =>
-  from.map((channel, index) => Math.round(channel + (to[index] - channel) * amount)) as [number, number, number];
-
-const colorForAmplitude = (sample: number) => {
-  const value = clamp(sample, -1, 1);
-  const strength = Math.abs(value);
-  const center: [number, number, number] = [15, 118, 110];
-  const target: [number, number, number] = value >= 0 ? [239, 68, 68] : [59, 130, 246];
-  const [red, green, blue] = mixRgb(center, target, 0.18 + strength * 0.82);
-
-  return `rgb(${red}, ${green}, ${blue})`;
-};
-
-const buildWavePath = (samples: number[]) =>
-  samples
-    .map((sample, index) => {
-      const { x, y } = wavePoint(sample, index, samples.length);
-      return `${index === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${y.toFixed(2)}`;
-    })
-    .join(' ');
-
-const buildWaveSegments = (samples: number[]) =>
-  samples.slice(1).map((sample, index) => {
-    const previous = samples[index];
-    const start = wavePoint(previous, index, samples.length);
-    const end = wavePoint(sample, index + 1, samples.length);
-    const midpoint = (previous + sample) / 2;
-
-    return {
-      d: `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} L ${end.x.toFixed(2)} ${end.y.toFixed(2)}`,
-      color: colorForAmplitude(midpoint),
-    };
-  });
-
 const sampleLiveWave = ({
   activeFrequencies,
   effectiveHarmonics,
@@ -426,25 +371,66 @@ const sampleLiveWave = ({
   return samples.map((sample) => sample * chordMixScale * LIVE_WAVE_DISPLAY_GAIN);
 };
 
-const frequencyFromSpectrogramX = (x: number, width: number, scale: SpectrogramScale) => {
-  const t = clamp(x / Math.max(width - 1, 1), 0, 1);
+const WAVE_HEIGHT = 230;
+const WAVE_MARGIN = { left: 12, right: 12, top: 10, bottom: 26 };
+const WAVE_BASELINE = (WAVE_MARGIN.top + WAVE_HEIGHT - WAVE_MARGIN.bottom) / 2;
+const WAVE_AMPLITUDE_PX = WAVE_BASELINE - WAVE_MARGIN.top;
 
-  if (scale === 'linear') {
-    return SPECTROGRAM_MIN_FREQUENCY + t * (SPECTROGRAM_MAX_FREQUENCY - SPECTROGRAM_MIN_FREQUENCY);
-  }
+/** The current mixture while silent, and the scrolling signal while notes sound. */
+function WaveformPlot({ samples, isSounding }: { samples: number[]; isSounding: boolean }) {
+  const [plotRef, width] = usePlotWidth();
+  const toX = (fraction: number) =>
+    WAVE_MARGIN.left + fraction * (width - WAVE_MARGIN.left - WAVE_MARGIN.right);
+  const path = samples
+    .map((sample, index) => {
+      const x = toX(index / Math.max(samples.length - 1, 1));
+      const y = WAVE_BASELINE - sample * WAVE_AMPLITUDE_PX;
+      return `${index === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
+    })
+    .join(' ');
+  const ticks = [0, 0.25, 0.5, 0.75, 1];
 
-  return SPECTROGRAM_MIN_FREQUENCY *
-    (SPECTROGRAM_MAX_FREQUENCY / SPECTROGRAM_MIN_FREQUENCY) ** t;
-};
+  return (
+    <div ref={plotRef}>
+      <svg
+        viewBox={`0 0 ${width} ${WAVE_HEIGHT}`}
+        className="block h-auto w-full rounded-[var(--radius-control)] bg-[var(--surface-plot)]"
+        role="img"
+        aria-label={isSounding ? 'Live scrolling waveform' : 'One cycle of the waveform for the current harmonics'}
+        fontSize="13"
+      >
+        {ticks.map((position) => (
+          <g key={position}>
+            <line
+              x1={toX(position)}
+              x2={toX(position)}
+              y1={WAVE_MARGIN.top}
+              y2={WAVE_HEIGHT - WAVE_MARGIN.bottom}
+              stroke="var(--grid-line)"
+              opacity="0.6"
+            />
+            <text
+              x={toX(position)}
+              y={WAVE_HEIGHT - 8}
+              textAnchor={position === 0 ? 'start' : position === 1 ? 'end' : 'middle'}
+              fill="var(--text-muted)"
+            >
+              {isSounding
+                ? formatAxisMilliseconds(position * LIVE_WAVE_WINDOW_MS)
+                : position === 1
+                  ? '1 cycle'
+                  : formatNumber(position, 2)}
+            </text>
+          </g>
+        ))}
+        <line x1={toX(0)} x2={toX(1)} y1={WAVE_BASELINE} y2={WAVE_BASELINE} stroke="var(--text-muted)" opacity="0.6" />
+        <path d={path} fill="none" stroke="var(--accent-blue)" strokeWidth="3" strokeLinejoin="round" />
+      </svg>
+    </div>
+  );
+}
 
-const spectrogramXFromFrequency = (frequency: number, scale: SpectrogramScale) => {
-  const t = scale === 'linear'
-    ? (frequency - SPECTROGRAM_MIN_FREQUENCY) / (SPECTROGRAM_MAX_FREQUENCY - SPECTROGRAM_MIN_FREQUENCY)
-    : Math.log(frequency / SPECTROGRAM_MIN_FREQUENCY) /
-      Math.log(SPECTROGRAM_MAX_FREQUENCY / SPECTROGRAM_MIN_FREQUENCY);
-
-  return `${clamp(t, 0, 1) * 100}%`;
-};
+const BARS = { height: 220, side: 8, top: 22, bottom: 176 };
 
 function HarmonicBarGraph({
   harmonics,
@@ -453,32 +439,21 @@ function HarmonicBarGraph({
   harmonics: number[];
   onChange: (index: number, value: number) => void;
 }) {
-  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [plotRef, width] = usePlotWidth(260, 640);
   const activeIndexRef = useRef<number | null>(null);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
-  const width = 760;
-  const height = 280;
-  const left = 24;
-  const right = 24;
-  const top = 28;
-  const bottom = 226;
-  const plotWidth = width - left - right;
-  const barGap = 7;
-  const barWidth = (plotWidth - barGap * (HARMONIC_COUNT - 1)) / HARMONIC_COUNT;
+  const { height, side, top, bottom } = BARS;
+  const slot = (width - 2 * side) / HARMONIC_COUNT;
+  const barWidth = slot * 0.78;
 
-  const valueFromPointer = (event: ReactPointerEvent<SVGElement>) => {
-    const svg = svgRef.current;
-    if (!svg) {
-      return 0;
-    }
-
+  const updateFromPointer = (index: number, event: ReactPointerEvent<SVGSVGElement | SVGGElement>) => {
+    const svg = event.currentTarget instanceof SVGSVGElement
+      ? event.currentTarget
+      : event.currentTarget.ownerSVGElement;
+    if (!svg) return;
     const rect = svg.getBoundingClientRect();
     const y = ((event.clientY - rect.top) / Math.max(rect.height, 1)) * height;
-    return clamp((bottom - y) / (bottom - top), 0, 1);
-  };
-
-  const updateFromPointer = (index: number, event: ReactPointerEvent<SVGElement>) => {
-    onChange(index, valueFromPointer(event));
+    onChange(index, clamp((bottom - y) / (bottom - top), 0, 1));
   };
 
   const finishDrag = (event: ReactPointerEvent<SVGSVGElement>) => {
@@ -489,165 +464,96 @@ function HarmonicBarGraph({
     }
   };
 
-  const stepFromKey = (key: string) => {
-    if (key === 'ArrowUp' || key === 'ArrowRight') {
-      return 0.04;
-    }
-
-    if (key === 'ArrowDown' || key === 'ArrowLeft') {
-      return -0.04;
-    }
-
-    if (key === 'PageUp') {
-      return 0.12;
-    }
-
-    if (key === 'PageDown') {
-      return -0.12;
-    }
-
-    return 0;
-  };
-
   return (
-    <svg
-      ref={svgRef}
-      viewBox={`0 0 ${width} ${height}`}
-      className="h-auto w-full select-none rounded-[1.25rem] border border-[var(--grid-line)] bg-[color-mix(in_srgb,var(--sim-bg)_82%,white)] shadow-inner"
-      role="img"
-      aria-label="Interactive harmonic amplitude bar graph"
-      onPointerMove={(event) => {
-        if (activeIndexRef.current !== null) {
-          updateFromPointer(activeIndexRef.current, event);
-        }
-      }}
-      onPointerUp={finishDrag}
-      onPointerCancel={finishDrag}
-    >
-      <defs>
-        <linearGradient id="harmonic-bar-fill" x1="0%" x2="0%" y1="0%" y2="100%">
-          <stop offset="0%" stopColor="rgba(59,130,246,0.95)" />
-          <stop offset="100%" stopColor="rgba(15,118,110,0.86)" />
-        </linearGradient>
-      </defs>
-      {[0, 0.25, 0.5, 0.75, 1].map((tick) => {
-        const y = bottom - tick * (bottom - top);
-        return (
-          <line
-            key={tick}
-            x1={left}
-            x2={width - right}
-            y1={y}
-            y2={y}
-            stroke={tick === 0 ? 'rgba(15,23,42,0.26)' : 'rgba(148,163,184,0.22)'}
-            strokeWidth={tick === 0 ? 1.7 : 1.1}
-            strokeDasharray={tick === 0 ? undefined : '6 8'}
-          />
-        );
-      })}
+    <div ref={plotRef}>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="block h-auto w-full touch-none select-none rounded-[var(--radius-control)] bg-[var(--surface-plot)]"
+        role="group"
+        aria-label="Harmonic amplitudes"
+        fontSize="12"
+        onPointerMove={(event) => {
+          if (activeIndexRef.current !== null) updateFromPointer(activeIndexRef.current, event);
+        }}
+        onPointerUp={finishDrag}
+        onPointerCancel={finishDrag}
+      >
+        {[0.5, 1].map((tick) => {
+          const y = bottom - tick * (bottom - top);
+          return <line key={tick} x1={side} x2={width - side} y1={y} y2={y} stroke="var(--grid-line)" opacity="0.6" />;
+        })}
 
-      {normalizeHarmonics(harmonics).map((amplitude, index) => {
-        const harmonic = index + 1;
-        const x = left + index * (barWidth + barGap);
-        const barHeight = amplitude * (bottom - top);
-        const y = bottom - barHeight;
-        const isActive = activeIndex === index;
+        {normalizeHarmonics(harmonics).map((amplitude, index) => {
+          const harmonic = index + 1;
+          const x = side + (index + 0.5) * slot;
+          const barHeight = Math.max(amplitude * (bottom - top), 2);
+          const percent = Math.round(amplitude * 100);
+          const isActive = activeIndex === index;
 
-        return (
-          <g
-            key={harmonic}
-            role="slider"
-            aria-label={`Harmonic ${harmonic} amplitude ${Math.round(amplitude * 100)} percent`}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(amplitude * 100)}
-            tabIndex={0}
-            onPointerDown={(event) => {
-              activeIndexRef.current = index;
-              setActiveIndex(index);
-              event.currentTarget.ownerSVGElement?.setPointerCapture(event.pointerId);
-              updateFromPointer(index, event);
-            }}
-            onKeyDown={(event) => {
-              const step = stepFromKey(event.key);
-
-              if (step !== 0) {
-                event.preventDefault();
+          return (
+            <g
+              key={harmonic}
+              role="slider"
+              aria-label={`Harmonic ${harmonic} amplitude`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={percent}
+              aria-valuetext={`${percent} percent`}
+              tabIndex={0}
+              onPointerDown={(event) => {
+                activeIndexRef.current = index;
                 setActiveIndex(index);
-                onChange(index, clamp(amplitude + step, 0, 1));
-              } else if (event.key === 'Home') {
+                event.currentTarget.ownerSVGElement?.setPointerCapture(event.pointerId);
+                updateFromPointer(index, event);
+              }}
+              onKeyDown={(event) => {
+                const next = valueAfterKey(event.key, amplitude, 0, 1);
+                if (next === null) return;
                 event.preventDefault();
-                setActiveIndex(index);
-                onChange(index, 0);
-              } else if (event.key === 'End') {
-                event.preventDefault();
-                setActiveIndex(index);
-                onChange(index, 1);
-              }
-            }}
-            onBlur={() => {
-              if (activeIndexRef.current === index) {
-                activeIndexRef.current = null;
-              }
-              setActiveIndex((current) => (current === index ? null : current));
-            }}
-            onKeyUp={(event) => {
-              if (stepFromKey(event.key) !== 0 || event.key === 'Home' || event.key === 'End') {
-                setActiveIndex(null);
-              }
-            }}
-            className="cursor-ns-resize focus:outline-none"
-          >
-            <rect
-              x={x}
-              y={top}
-              width={barWidth}
-              height={bottom - top}
-              rx="8"
-              fill="rgba(148,163,184,0.14)"
-              stroke={isActive ? 'rgba(15,118,110,0.8)' : 'rgba(148,163,184,0.28)'}
-              strokeWidth={isActive ? 2.2 : 1.2}
-            />
-            <rect
-              x={x + 2}
-              y={Math.min(y, bottom - 4)}
-              width={barWidth - 4}
-              height={Math.max(barHeight, 4)}
-              rx="7"
-              fill="url(#harmonic-bar-fill)"
-            />
-            <text
-              x={x + barWidth / 2}
-              y={bottom + 20}
-              textAnchor="middle"
-              fill="rgba(71,85,105,0.84)"
-              fontSize="12"
-              fontWeight="800"
+                onChange(index, next);
+              }}
+              onFocus={() => setActiveIndex(index)}
+              onBlur={() => setActiveIndex((current) => (current === index ? null : current))}
+              className="cursor-ns-resize focus:outline-none"
             >
-              {harmonic}
-            </text>
-            {isActive ? (
-              <text
-                x={x + barWidth / 2}
-                y={Math.max(y - 8, top + 14)}
-                textAnchor="middle"
-                fill="rgba(15,23,42,0.72)"
-                fontSize="11"
-                fontWeight="700"
-              >
-                {Math.round(amplitude * 100)}
+              <rect x={x - slot / 2} y={0} width={slot} height={height} fill="transparent" />
+              <rect
+                x={x - barWidth / 2}
+                y={bottom - barHeight}
+                width={barWidth}
+                height={barHeight}
+                fill={isActive ? 'var(--accent-red)' : 'var(--accent-blue)'}
+              />
+              <text x={x} y={bottom + 17} textAnchor="middle" fill="var(--text-muted)">
+                {harmonic}
               </text>
-            ) : null}
-          </g>
-        );
-      })}
+              {isActive ? (
+                <text x={x} y={bottom - barHeight - 6} textAnchor="middle" fill="var(--text-primary)" fontWeight="600">
+                  {percent}
+                </text>
+              ) : null}
+            </g>
+          );
+        })}
 
-      <text x={left} y="262" fill="rgba(71,85,105,0.78)" fontSize="12" fontWeight="700">
-        harmonic number
-      </text>
-    </svg>
+        <line x1={side} x2={width - side} y1={bottom} y2={bottom} stroke="var(--text-muted)" />
+        <text x={width / 2} y={height - 8} textAnchor="middle" fill="var(--text-muted)">
+          Harmonic number
+        </text>
+      </svg>
+    </div>
   );
 }
+
+const ENVELOPE_PLOT = { height: 190, side: 18, top: 30, bottom: 164 };
+const ENVELOPE_LIMITS: Record<EnvelopeHandle, [number, number]> = {
+  attack: [0.005, 0.8],
+  decay: [0.01, 0.9],
+  sustain: [0.05, 1],
+  release: [0.025, 1.2],
+};
+// Where each stage starts and ends, as a fraction of the plot's width.
+const ENVELOPE_STAGES = { attack: [0, 0.25], decay: [0.28, 0.48], sustain: 0.72, release: [0.8, 1] } as const;
 
 function EnvelopeEditor({
   envelope,
@@ -656,61 +562,45 @@ function EnvelopeEditor({
   envelope: Envelope;
   onChange: (envelope: Envelope) => void;
 }) {
-  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [plotRef, width] = usePlotWidth(260, 640);
   const activeHandleRef = useRef<EnvelopeHandle | null>(null);
-  const width = 760;
-  const height = 260;
-  const top = 28;
-  const bottom = 210;
-  const left = 36;
-  const attackStart = left;
-  const attackEnd = 210;
-  const decayStart = 230;
-  const decayEnd = 370;
-  const sustainX = 530;
-  const releaseStart = 588;
-  const releaseEnd = 724;
-  const attackX = attackStart + (envelope.attack / 0.8) * (attackEnd - attackStart);
-  const decayX = decayStart + (envelope.decay / 0.9) * (decayEnd - decayStart);
+  const [focused, setFocused] = useState<EnvelopeHandle | null>(null);
+  const { height, side, top, bottom } = ENVELOPE_PLOT;
+  const toX = (fraction: number) => side + fraction * (width - 2 * side);
+  const stageX = (stage: 'attack' | 'decay' | 'release', seconds: number) => {
+    const [from, to] = ENVELOPE_STAGES[stage];
+    return toX(from + (seconds / ENVELOPE_LIMITS[stage][1]) * (to - from));
+  };
   const sustainY = bottom - envelope.sustain * (bottom - top);
-  const releaseX = releaseStart + (envelope.release / 1.2) * (releaseEnd - releaseStart);
-  const path = `M ${left} ${bottom} L ${attackX} ${top} L ${decayX} ${sustainY} L ${sustainX} ${sustainY} L ${releaseX} ${bottom}`;
+  const attackX = stageX('attack', envelope.attack);
+  const decayX = stageX('decay', envelope.decay);
+  const sustainX = toX(ENVELOPE_STAGES.sustain);
+  const releaseX = stageX('release', envelope.release);
 
-  const getPoint = (event: ReactPointerEvent<SVGElement>) => {
-    const svg = svgRef.current;
-    if (!svg) {
-      return { x: 0, y: 0 };
-    }
+  const setValue = (key: EnvelopeHandle, value: number) => {
+    const [min, max] = ENVELOPE_LIMITS[key];
+    return { ...envelope, [key]: clamp(value, min, max) };
+  };
 
+  const updateHandle = (handle: EnvelopeHandle, event: ReactPointerEvent<SVGSVGElement | SVGGElement>) => {
+    const svg = event.currentTarget instanceof SVGSVGElement
+      ? event.currentTarget
+      : event.currentTarget.ownerSVGElement;
+    if (!svg) return;
     const rect = svg.getBoundingClientRect();
-    return {
-      x: ((event.clientX - rect.left) / Math.max(rect.width, 1)) * width,
-      y: ((event.clientY - rect.top) / Math.max(rect.height, 1)) * height,
-    };
-  };
+    const fraction = (((event.clientX - rect.left) / Math.max(rect.width, 1)) * width - side) / (width - 2 * side);
+    const level = (bottom - ((event.clientY - rect.top) / Math.max(rect.height, 1)) * height) / (bottom - top);
 
-  const updateHandle = (handle: EnvelopeHandle, event: ReactPointerEvent<SVGElement>) => {
-    const point = getPoint(event);
-    const next = { ...envelope };
-
-    if (handle === 'attack') {
-      next.attack = clamp(((point.x - attackStart) / (attackEnd - attackStart)) * 0.8, 0.005, 0.8);
-    } else if (handle === 'decay') {
-      next.decay = clamp(((point.x - decayStart) / (decayEnd - decayStart)) * 0.9, 0.01, 0.9);
-      next.sustain = clamp((bottom - point.y) / (bottom - top), 0.05, 1);
-    } else if (handle === 'sustain') {
-      next.sustain = clamp((bottom - point.y) / (bottom - top), 0.05, 1);
-    } else {
-      next.release = clamp(((point.x - releaseStart) / (releaseEnd - releaseStart)) * 1.2, 0.025, 1.2);
+    if (handle === 'sustain') {
+      onChange(setValue('sustain', level));
+      return;
     }
 
+    const [from, to] = ENVELOPE_STAGES[handle];
+    const next = setValue(handle, ((fraction - from) / (to - from)) * ENVELOPE_LIMITS[handle][1]);
+    // The decay handle also sets the level it decays to.
+    if (handle === 'decay') next.sustain = clamp(level, ...ENVELOPE_LIMITS.sustain);
     onChange(next);
-  };
-
-  const startHandle = (handle: EnvelopeHandle, event: ReactPointerEvent<SVGElement>) => {
-    activeHandleRef.current = handle;
-    event.currentTarget.ownerSVGElement?.setPointerCapture(event.pointerId);
-    updateHandle(handle, event);
   };
 
   const finishHandle = (event: ReactPointerEvent<SVGSVGElement>) => {
@@ -720,165 +610,102 @@ function EnvelopeEditor({
     }
   };
 
-  const handles: Array<{ key: EnvelopeHandle; x: number; y: number; label: string }> = [
-    { key: 'attack', x: attackX, y: top, label: `attack ${formatNumber(envelope.attack, 2)} seconds` },
-    { key: 'decay', x: decayX, y: sustainY, label: `decay ${formatNumber(envelope.decay, 2)} seconds and sustain ${Math.round(envelope.sustain * 100)} percent` },
-    { key: 'sustain', x: sustainX, y: sustainY, label: `sustain ${Math.round(envelope.sustain * 100)} percent` },
-    { key: 'release', x: releaseX, y: bottom, label: `release ${formatNumber(envelope.release, 2)} seconds` },
+  const seconds = (value: number) => `${formatNumber(value, 2)} s`;
+  const handles: Array<{ key: EnvelopeHandle; x: number; y: number; name: string; value: string }> = [
+    { key: 'attack', x: attackX, y: top, name: 'Attack', value: seconds(envelope.attack) },
+    { key: 'decay', x: decayX, y: sustainY, name: 'Decay', value: seconds(envelope.decay) },
+    { key: 'sustain', x: sustainX, y: sustainY, name: 'Sustain', value: `${Math.round(envelope.sustain * 100)}%` },
+    { key: 'release', x: releaseX, y: bottom, name: 'Release', value: seconds(envelope.release) },
   ];
 
   return (
-    <svg
-      ref={svgRef}
-      viewBox={`0 0 ${width} ${height}`}
-      className="h-auto w-full select-none rounded-[1.25rem] border border-[var(--grid-line)] bg-[color-mix(in_srgb,var(--sim-bg)_82%,white)] shadow-inner"
-      role="img"
-      aria-label="Interactive ADSR envelope graph"
-      onPointerMove={(event) => {
-        if (activeHandleRef.current) {
-          updateHandle(activeHandleRef.current, event);
-        }
-      }}
-      onPointerUp={finishHandle}
-      onPointerCancel={finishHandle}
-    >
-      <rect x="0" y="0" width={width} height={height} rx="20" fill="transparent" />
-      {[0, 0.5, 1].map((tick) => {
-        const y = bottom - tick * (bottom - top);
-        return (
-          <g key={tick}>
-            <line
-              x1={left}
-              x2={releaseEnd}
-              y1={y}
-              y2={y}
-              stroke={tick === 0 ? 'rgba(15,23,42,0.26)' : 'rgba(148,163,184,0.22)'}
-              strokeWidth={tick === 0 ? 1.7 : 1.1}
-              strokeDasharray={tick === 0 ? undefined : '6 8'}
-            />
-            <text x="12" y={y + 4} fill="rgba(71,85,105,0.78)" fontSize="12" fontWeight="700">
-              {tick}
-            </text>
-          </g>
-        );
-      })}
-
-      <path d={`${path} L ${releaseX} ${bottom} L ${left} ${bottom} Z`} fill="rgba(59,130,246,0.1)" />
-      <path
-        d={path}
-        fill="none"
-        stroke="rgba(15,118,110,0.94)"
-        strokeWidth="5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {handles.map((handle) => (
-        <g
-          key={handle.key}
-          role="slider"
-          aria-label={handle.label}
-          tabIndex={0}
-          onPointerDown={(event) => startHandle(handle.key, event)}
-          className="cursor-grab focus:outline-none"
-        >
-          <circle
-            cx={handle.x}
-            cy={handle.y}
-            r="13"
-            fill={handle.key === 'release' ? 'rgba(239,68,68,0.92)' : 'rgba(59,130,246,0.95)'}
-            stroke="rgba(255,255,255,0.96)"
-            strokeWidth="3"
-          />
-          <text
-            x={handle.x}
-            y={handle.y - 20}
-            textAnchor="middle"
-            fill="rgba(15,23,42,0.74)"
-            fontSize="12"
-            fontWeight="800"
-          >
-            {handle.key[0].toUpperCase()}
-          </text>
-        </g>
-      ))}
-
-      <text x={left} y="246" fill="rgba(71,85,105,0.78)" fontSize="12" fontWeight="700">
-        A {formatNumber(envelope.attack, 2)}s
-      </text>
-      <text x={decayStart} y="246" fill="rgba(71,85,105,0.78)" fontSize="12" fontWeight="700">
-        D {formatNumber(envelope.decay, 2)}s
-      </text>
-      <text x={sustainX - 48} y="246" fill="rgba(71,85,105,0.78)" fontSize="12" fontWeight="700">
-        S {Math.round(envelope.sustain * 100)}%
-      </text>
-      <text x={releaseStart} y="246" fill="rgba(71,85,105,0.78)" fontSize="12" fontWeight="700">
-        R {formatNumber(envelope.release, 2)}s
-      </text>
-    </svg>
-  );
-}
-
-function MetricCard({
-  eyebrow,
-  value,
-  detail,
-  color = 'var(--accent-blue)',
-}: {
-  eyebrow: string;
-  value: string;
-  detail: string;
-  color?: string;
-}) {
-  return (
-    <div className="rounded-[1.25rem] border border-[var(--grid-line)] bg-[var(--bg-primary)] p-4 shadow-sm">
-      <p className="m-0 text-xs font-semibold uppercase tracking-[0.18em]" style={{ color }}>
-        {eyebrow}
-      </p>
-      <p className="mt-3 mb-1 text-2xl font-semibold tracking-tight text-[color:var(--text-primary)]">
-        {value}
-      </p>
-      <p className="m-0 text-sm leading-6 text-[color:var(--text-muted)]">{detail}</p>
+    <div ref={plotRef}>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="block h-auto w-full touch-none select-none rounded-[var(--radius-control)] bg-[var(--surface-plot)]"
+        role="group"
+        aria-label="Loudness of one note over time"
+        fontSize="13"
+        onPointerMove={(event) => {
+          if (activeHandleRef.current) updateHandle(activeHandleRef.current, event);
+        }}
+        onPointerUp={finishHandle}
+        onPointerCancel={finishHandle}
+      >
+        <line x1={side} x2={width - side} y1={bottom} y2={bottom} stroke="var(--text-muted)" opacity="0.6" />
+        <path
+          d={`M ${side} ${bottom} L ${attackX} ${top} L ${decayX} ${sustainY} L ${sustainX} ${sustainY} L ${releaseX} ${bottom}`}
+          fill="none"
+          stroke="var(--accent-blue)"
+          strokeWidth="3"
+          strokeLinejoin="round"
+        />
+        {handles.map((handle) => {
+          const [min, max] = ENVELOPE_LIMITS[handle.key];
+          return (
+            <g
+              key={handle.key}
+              role="slider"
+              aria-label={handle.name}
+              aria-valuemin={min}
+              aria-valuemax={max}
+              aria-valuenow={envelope[handle.key]}
+              aria-valuetext={handle.value}
+              tabIndex={0}
+              onPointerDown={(event) => {
+                activeHandleRef.current = handle.key;
+                event.currentTarget.ownerSVGElement?.setPointerCapture(event.pointerId);
+                updateHandle(handle.key, event);
+              }}
+              onKeyDown={(event) => {
+                const next = valueAfterKey(event.key, envelope[handle.key], min, max);
+                if (next === null) return;
+                event.preventDefault();
+                onChange(setValue(handle.key, next));
+              }}
+              onFocus={() => setFocused(handle.key)}
+              onBlur={() => setFocused((current) => (current === handle.key ? null : current))}
+              className="cursor-grab focus:outline-none"
+            >
+              <circle cx={handle.x} cy={handle.y} r="18" fill="transparent" />
+              <circle
+                cx={handle.x}
+                cy={handle.y}
+                r="8"
+                fill="var(--accent-blue)"
+                stroke={focused === handle.key ? 'var(--text-primary)' : 'var(--surface-plot)'}
+                strokeWidth="3"
+              />
+              <text x={handle.x} y={handle.y - 14} textAnchor="middle" fill="var(--text-primary)" fontWeight="600">
+                {handle.name[0]}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+      <Readout variant="inline" className="mt-2">
+        {handles.map((handle) => (
+          <Readout.Value key={handle.key} label={handle.name} value={handle.value} />
+        ))}
+      </Readout>
     </div>
   );
 }
 
-function ExtraRangeControl({
-  label,
-  value,
-  valueLabel,
-  min,
-  max,
-  step,
-  onChange,
-  disabled = false,
-}: {
-  label: string;
-  value: number;
-  valueLabel: string;
-  min: number;
-  max: number;
-  step: number;
-  onChange: (value: number) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <label className={`block py-3 ${disabled ? 'opacity-55' : ''}`}>
-      <span className="mb-2 flex items-center justify-between gap-4 text-sm">
-        <span className="font-semibold text-[color:var(--text-primary)]">{label}</span>
-        <span className="font-mono text-[color:var(--text-muted)]">{valueLabel}</span>
-      </span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        disabled={disabled}
-        onChange={(event) => onChange(parseFloat(event.currentTarget.value))}
-        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-slate-200 accent-slate-700 disabled:cursor-not-allowed"
-      />
-    </label>
-  );
+/** Where a focused handle moves for an arrow, page, Home or End key, or null for other keys. */
+function valueAfterKey(key: string, value: number, min: number, max: number) {
+  const steps: Record<string, number> = {
+    ArrowUp: 0.02,
+    ArrowRight: 0.02,
+    ArrowDown: -0.02,
+    ArrowLeft: -0.02,
+    PageUp: 0.1,
+    PageDown: -0.1,
+  };
+  if (key === 'Home') return min;
+  if (key === 'End') return max;
+  if (!(key in steps)) return null;
+  return clamp(value + steps[key]! * (max - min), min, max);
 }
 
 function isTextEditingTarget(target: EventTarget | null) {
@@ -906,7 +733,6 @@ export default function AdditiveSynthLab() {
   const [harmonics, setHarmonics] = useState<number[]>(() => normalizeHarmonics(INITIAL_HARMONICS));
   const [envelope, setEnvelope] = useState<Envelope>(INITIAL_ENVELOPE);
   const [extras, setExtras] = useState<ExtrasSettings>(INITIAL_EXTRAS);
-  const [extrasOpen, setExtrasOpen] = useState(false);
   const [activePresetKey, setActivePresetKey] = useState('custom');
   const [customRecipe, setCustomRecipe] = useState<CustomRecipe>(() => ({
     harmonics: normalizeHarmonics(INITIAL_HARMONICS),
@@ -917,7 +743,9 @@ export default function AdditiveSynthLab() {
   const [keyboardRootOctave, setKeyboardRootOctave] = useState(INITIAL_KEYBOARD_ROOT_OCTAVE);
   const [spectrogramScale, setSpectrogramScale] = useState<SpectrogramScale>('log');
   const [waveTime, setWaveTime] = useState(0);
+  const [pianoRef, pianoWidth] = usePlotWidth(200, 1200);
   const spectrogramCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const spectrogramRampRef = useRef<Uint8Array | null>(null);
   const graphRef = useRef<AudioGraph | null>(null);
   const activeNotesRef = useRef(activeNotes);
   const pressedNotesRef = useRef(pressedNotes);
@@ -933,8 +761,6 @@ export default function AdditiveSynthLab() {
   const animationRef = useRef<number | null>(null);
   const waveAnimationRef = useRef<number | null>(null);
   const waveLastTimestampRef = useRef<number | null>(null);
-  const spectrogramInitializedRef = useRef(false);
-  const lastSpectrogramScaleRef = useRef<SpectrogramScale | null>(null);
   const harmonicsRef = useRef(harmonics);
   const envelopeRef = useRef(envelope);
   const extrasRef = useRef(extras);
@@ -960,14 +786,24 @@ export default function AdditiveSynthLab() {
   const isSounding = soundingVoices > 0;
   const chordMixScale = getChordMixScale(soundingVoices);
   const keyboardRootMidi = (keyboardRootOctave + 1) * 12;
-  const spectrogramTicks = spectrogramScale === 'linear' ? SPECTROGRAM_LINEAR_TICKS : SPECTROGRAM_LOG_TICKS;
+  const narrowPiano = pianoWidth < 520;
+  const spectrogramTicks = useMemo(
+    () =>
+      buildFrequencyTicks({
+        minHz: SPECTROGRAM_MIN_FREQUENCY,
+        maxHz: SPECTROGRAM_MAX_FREQUENCY,
+        scale: spectrogramScale,
+        rows: SPECTROGRAM_ROWS,
+        minRowGap: 32,
+      }).filter(({ row }) => row > 12 && row < SPECTROGRAM_ROWS - 12),
+    [spectrogramScale],
+  );
   const computerKeyboardNotes = useMemo(() => getKeyboardRangeNotes(keyboardRootMidi), [keyboardRootMidi]);
-  const displayedPianoKeys = useMemo(() => getDisplayedPianoKeys(keyboardRootMidi), [keyboardRootMidi]);
+  const displayedPianoKeys = useMemo(() => getDisplayedPianoKeys(keyboardRootMidi, narrowPiano), [keyboardRootMidi, narrowPiano]);
   const displayedWhiteKeys = useMemo(() => displayedPianoKeys.filter((key) => !key.isBlack), [displayedPianoKeys]);
   const displayedBlackKeys = useMemo(() => displayedPianoKeys.filter((key) => key.isBlack), [displayedPianoKeys]);
   const firstDisplayedWhiteIndex = displayedWhiteKeys[0]?.whiteIndex ?? 0;
   const computerKeyboardRangeLabel = useMemo(() => getNoteRangeLabel(computerKeyboardNotes), [computerKeyboardNotes]);
-  const displayedPianoRangeLabel = useMemo(() => getNoteRangeLabel(displayedPianoKeys), [displayedPianoKeys]);
   const liveWaveSamples = useMemo(
     () =>
       isSounding
@@ -979,8 +815,6 @@ export default function AdditiveSynthLab() {
         : compositeSamples,
     [activeFrequencies, compositeSamples, effectiveHarmonics, isSounding, waveTime],
   );
-  const waveformPath = useMemo(() => buildWavePath(liveWaveSamples), [liveWaveSamples]);
-  const waveformSegments = useMemo(() => buildWaveSegments(liveWaveSamples), [liveWaveSamples]);
   const lowestVoice = Array.from(activeNotes.values()).reduce<SynthVoice | null>(
     (lowest, voice) => (!lowest || voice.frequency < lowest.frequency ? voice : lowest),
     null,
@@ -989,15 +823,7 @@ export default function AdditiveSynthLab() {
     ? pressedNoteList.map((note) => note.label).join(' ')
     : heldVoices.length
       ? heldVoices.map((voice) => voice.label).join(' ')
-      : 'None';
-  const heldNoteDetail = extras.arpeggiatorEnabled
-    ? pressedNoteList.length
-      ? `${pressedNoteList.length} key${pressedNoteList.length === 1 ? '' : 's'} arpeggiating`
-      : 'Hold keys to arpeggiate'
-    : isSounding
-      ? `${soundingVoices} voice${soundingVoices === 1 ? '' : 's'} sounding`
-      : 'Tap or hold piano keys';
-
+      : 'nothing yet';
   useEffect(() => {
     activeNotesRef.current = activeNotes;
   }, [activeNotes]);
@@ -1475,98 +1301,64 @@ export default function AdditiveSynthLab() {
 
   useEffect(() => {
     const canvas = spectrogramCanvasRef.current;
+    const context = canvas?.getContext('2d');
+    if (!canvas || !context) return undefined;
 
-    if (!canvas) {
-      return undefined;
-    }
-
-    const context = canvas.getContext('2d');
-    if (!context) {
-      return undefined;
-    }
-
-    const width = SPECTROGRAM_WIDTH;
-    const height = SPECTROGRAM_HEIGHT;
-    const scaleChanged = lastSpectrogramScaleRef.current !== spectrogramScale;
-    const shouldInitialize = canvas.width !== width || canvas.height !== height || !spectrogramInitializedRef.current || scaleChanged;
-
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
-    }
-
-    const frequencyData = new Uint8Array(1024);
-
-    const drawIdle = () => {
-      const theme = document.documentElement.getAttribute('data-theme');
-      const darkMode = theme === 'dark';
-      context.fillStyle = darkMode ? '#111827' : theme === 'paper' ? getCssColor('--surface-plot', '#ffffff') : '#f8fafc';
-      context.fillRect(0, 0, width, height);
-      context.fillStyle = darkMode ? 'rgba(15, 118, 110, 0.12)' : 'rgba(59, 130, 246, 0.08)';
-      context.fillRect(0, 0, width, height);
-      spectrogramInitializedRef.current = true;
-      lastSpectrogramScaleRef.current = spectrogramScale;
+    const paintTheme = () => {
+      const background = cssColorToRgb(getCssColor('--surface-plot', '#ffffff'), [255, 255, 255]);
+      spectrogramRampRef.current = buildSpectrogramRamp({
+        background,
+        cool: cssColorToRgb(getCssColor('--accent-blue', '#3b82f6'), [59, 130, 246]),
+        warm: cssColorToRgb(getCssColor('--accent-red', '#ef4444'), [239, 68, 68]),
+        ink: cssColorToRgb(getCssColor('--text-primary', '#111827'), [17, 24, 39]),
+      });
+      context.fillStyle = `rgb(${background.join(', ')})`;
+      context.fillRect(0, 0, canvas.width, canvas.height);
     };
 
-    const drawSpectrogramRow = () => {
-      const graph = graphRef.current;
-      if (!graph) {
-        return;
-      }
+    // A new scale or theme would not match what is already drawn, so start clean.
+    paintTheme();
+    return onThemeChange(paintTheme);
+  }, [spectrogramScale]);
 
-      const darkMode = document.documentElement.getAttribute('data-theme') === 'dark';
-      const quietColor = document.documentElement.getAttribute('data-theme') === 'paper'
-        ? `color-mix(in srgb, ${getCssColor('--surface-plot', '#ffffff')} 6%, transparent)`
-        : darkMode ? 'rgba(15, 23, 42, 0.08)' : 'rgba(248, 250, 252, 0.06)';
-      graph.analyser.getByteFrequencyData(frequencyData);
-      context.drawImage(canvas, 0, 0, width, height - SPECTROGRAM_ROW_HEIGHT, 0, SPECTROGRAM_ROW_HEIGHT, width, height - SPECTROGRAM_ROW_HEIGHT);
+  useEffect(() => {
+    const canvas = spectrogramCanvasRef.current;
+    const context = canvas?.getContext('2d');
+    const graph = graphRef.current;
+    if (!isSounding || !canvas || !context || !graph) return undefined;
 
-      for (let x = 0; x < width; x += 1) {
-        const frequency = frequencyFromSpectrogramX(x, width, spectrogramScale);
-        const bin = clamp(
-          Math.round(frequency / (graph.context.sampleRate / graph.analyser.fftSize)),
-          0,
-          frequencyData.length - 1,
-        );
-        const intensity = frequencyData[bin] / 255;
-        const alpha = clamp(intensity ** 1.4, 0, 0.96);
-        const red = Math.round(24 + intensity * 228);
-        const green = Math.round(92 + intensity * 134);
-        const blue = Math.round(132 + intensity * 72);
-
-        context.fillStyle = alpha > 0.02
-          ? `rgba(${red}, ${green}, ${blue}, ${alpha})`
-          : quietColor;
-        context.fillRect(x, 0, 1, SPECTROGRAM_ROW_HEIGHT);
-      }
-    };
+    const { analyser } = graph;
+    const levels = new Uint8Array(analyser.frequencyBinCount);
+    const plan = buildRowBinPlan({
+      rows: SPECTROGRAM_ROWS,
+      binCount: analyser.frequencyBinCount,
+      sampleRate: graph.context.sampleRate,
+      fftSize: analyser.fftSize,
+      minHz: SPECTROGRAM_MIN_FREQUENCY,
+      maxHz: SPECTROGRAM_MAX_FREQUENCY,
+      scale: spectrogramScale,
+    });
+    const column = context.createImageData(SPECTROGRAM_STEP, SPECTROGRAM_ROWS);
+    // One 32-bit number per pixel, in the browser's alpha-blue-green-red order.
+    const pixels = new Uint32Array(column.data.buffer);
 
     const draw = () => {
-      if (graphRef.current && isSounding) {
-        drawSpectrogramRow();
-        animationRef.current = window.requestAnimationFrame(draw);
-      } else {
-        animationRef.current = null;
+      const ramp = spectrogramRampRef.current;
+      if (ramp) {
+        analyser.getByteFrequencyData(levels);
+        for (let row = 0; row < SPECTROGRAM_ROWS; row += 1) {
+          const [red, green, blue] = rampColorAt(ramp, sampleRow(levels, plan, row));
+          pixels.fill(((255 << 24) | (blue << 16) | (green << 8) | red) >>> 0, row * SPECTROGRAM_STEP, (row + 1) * SPECTROGRAM_STEP);
+        }
+        // Move what is there to the left and add the newest moment at the right.
+        context.drawImage(canvas, -SPECTROGRAM_STEP, 0);
+        context.putImageData(column, SPECTROGRAM_COLUMNS - SPECTROGRAM_STEP, 0);
       }
+      animationRef.current = window.requestAnimationFrame(draw);
     };
-
-    if (animationRef.current !== null) {
-      window.cancelAnimationFrame(animationRef.current);
-    }
-
-    if (shouldInitialize) {
-      drawIdle();
-    }
-
-    draw();
-
-    const stopWatchingTheme = onThemeChange(() => {
-      // Repaint the empty display; retain any recorded spectrogram and audio state.
-      if (!graphRef.current) drawIdle();
-    });
+    animationRef.current = window.requestAnimationFrame(draw);
 
     return () => {
-      stopWatchingTheme();
       if (animationRef.current !== null) {
         window.cancelAnimationFrame(animationRef.current);
         animationRef.current = null;
@@ -1784,534 +1576,254 @@ export default function AdditiveSynthLab() {
     };
   }, [handleKeyDown, handleKeyUp]);
 
+  const pianoKey = (key: NoteKey) => {
+    const isHeld = activeNotes.get(key.id)?.status === 'held' ||
+      (extras.arpeggiatorEnabled && pressedNotes.has(key.id));
+    return {
+      type: 'button' as const,
+      onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => handlePointerDown(event, key),
+      onPointerUp: finishPointer,
+      onPointerCancel: finishPointer,
+      'aria-label': `Play ${key.label}`,
+      'data-held': isHeld || undefined,
+    };
+  };
+  const whiteKeyShare = 100 / Math.max(displayedWhiteKeys.length, 1);
+
   return (
     <div
       data-testid="additive-synth-lab"
-      className="grid h-full min-h-[56rem] grid-cols-1 gap-6 bg-[var(--sim-bg)] p-4 text-[color:var(--text-primary)] xl:grid-cols-[minmax(0,1.15fr)_minmax(22rem,0.85fr)] xl:p-5"
+      className="grid grid-cols-1 gap-x-8 gap-y-8 p-4 text-[var(--text-primary)] sm:p-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]"
       style={{ overflowAnchor: 'none' }}
-      tabIndex={0}
     >
-      <div className="space-y-5">
-        <div className="overflow-hidden rounded-[1.7rem] border border-[var(--grid-line)] bg-[color:var(--bg-primary)] bg-[image:linear-gradient(145deg,color-mix(in_srgb,var(--accent-blue)_10%,transparent),transparent_42%)] shadow-sm">
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--grid-line)] px-5 py-5">
-            <div>
-              <p className="m-0 text-xs font-semibold uppercase tracking-[0.18em]" style={{ color: SYNTH_ACCENT }}>
-                {isSounding ? 'Live waveform' : 'Harmonic sum'}
-              </p>
-              <p className="mt-2 mb-0 max-w-2xl text-sm leading-7 text-[color:var(--text-muted)]">
-                {isSounding
-                  ? 'The current signal uses a fixed display scale, so changing peak heights stay visible as it scrolls.'
-                  : 'One cycle of the waveform produced by the current harmonic mixture.'}
-              </p>
-            </div>
+      <div className="min-w-0 space-y-6">
+        <section>
+          <h3 className="type-title mt-0 mb-2">{isSounding ? 'Live waveform' : 'Harmonic sum'}</h3>
+          <WaveformPlot samples={liveWaveSamples} isSounding={isSounding} />
+          <Readout variant="inline" className="mt-2 min-h-6 text-base">
+            <Readout.Group label="Playing">{heldNoteValue}</Readout.Group>
+            {lowestVoice ? (
+              <Readout.Value label={<>Fundamental <i>f</i></>} value={formatNumber(lowestVoice.frequency, 1)} unit="Hz" />
+            ) : null}
+          </Readout>
+        </section>
 
-            <div className="inline-flex items-center gap-2 rounded-full border border-[var(--grid-line)] bg-[var(--surface-elevated)] px-3 py-2 text-sm font-semibold text-[color:var(--text-muted)] shadow-sm">
-              {isSounding ? 'Live' : 'Composite'}
-            </div>
-          </div>
-
-          <div className="p-4 sm:p-5">
-            <svg
-              viewBox="0 0 840 280"
-              className="h-auto w-full rounded-[1.35rem] border border-[var(--grid-line)] bg-[color-mix(in_srgb,var(--sim-bg)_82%,white)] shadow-inner"
-              role="img"
-              aria-label={isSounding ? 'Live scrolling waveform' : 'Composite waveform for the current harmonic mixture'}
-            >
-                <rect x="0" y="0" width="840" height="280" rx="22" fill="transparent" />
-                {[0, 0.25, 0.5, 0.75, 1].map((position) => {
-                  const x = 42 + position * 774;
-                  return (
-                    <g key={position}>
-                      <line x1={x} x2={x} y1="28" y2="242" stroke="rgba(148,163,184,0.2)" strokeWidth="1.2" />
-                      <text x={x} y="262" textAnchor="middle" fill="rgba(71,85,105,0.82)" fontSize="12" fontWeight="700">
-                        {isSounding
-                          ? formatAxisMilliseconds(position * LIVE_WAVE_WINDOW_MS)
-                          : position === 1
-                            ? '1 cycle'
-                            : formatNumber(position, 2)}
-                      </text>
-                    </g>
-                  );
-                })}
-                {[54, 135, 216].map((y, index) => (
-                  <line
-                    key={y}
-                    x1="42"
-                    x2="816"
-                    y1={y}
-                    y2={y}
-                    stroke={index === 1 ? 'rgba(15,23,42,0.28)' : 'rgba(148,163,184,0.22)'}
-                    strokeWidth={index === 1 ? '1.7' : '1.2'}
-                    strokeDasharray={index === 1 ? undefined : '7 8'}
-                  />
-                ))}
-                <path
-                  d={`${waveformPath} L 816 135 L 42 135 Z`}
-                  fill="rgba(59,130,246,0.1)"
-                />
-                <path
-                  d={waveformPath}
-                  fill="none"
-                  stroke="rgba(15,23,42,0.16)"
-                  strokeWidth="5.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                {waveformSegments.map((segment, index) => (
-                  <path
-                    key={index}
-                    d={segment.d}
-                    fill="none"
-                    stroke={segment.color}
-                    strokeWidth="4.4"
-                    strokeLinecap="round"
-                  />
-                ))}
-                <text x="58" y="34" fill="rgba(15,23,42,0.72)" fontSize="13" fontWeight="700">
-                  {isSounding ? 'slow-mo signal' : 'normalized amplitude'}
-                </text>
-            </svg>
-          </div>
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-2">
-          <MetricCard
-            eyebrow="Held notes"
-            value={heldNoteValue}
-            detail={heldNoteDetail}
-            color={SYNTH_ACCENT}
-          />
-          <MetricCard
-            eyebrow="Fundamental"
-            value={lowestVoice ? `${formatNumber(lowestVoice.frequency, 1)} Hz` : 'A0-C8'}
-            detail={lowestVoice ? lowestVoice.label : '88-key piano range'}
-          />
-        </div>
-
-        <div className="overflow-hidden rounded-[1.7rem] border border-[var(--grid-line)] bg-[var(--bg-primary)] shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--grid-line)] px-5 py-4">
-            <div>
-              <p className="m-0 text-xs font-semibold uppercase tracking-[0.18em]" style={{ color: SYNTH_ACCENT }}>
-                Piano keyboard
-              </p>
-              <p className="mt-2 mb-0 text-sm text-[color:var(--text-muted)]">
-                A W S E D F T G Y H U J K O L P ; maps to {computerKeyboardRangeLabel}. Z/X shift register.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => shiftKeyboardOctave(-1)}
-                disabled={keyboardRootOctave <= KEYBOARD_ROOT_MIN_OCTAVE}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--grid-line)] bg-[var(--surface-elevated)] text-[color:var(--text-primary)] shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--accent-blue)] hover:text-[var(--accent-blue)] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:translate-y-0 disabled:hover:border-[var(--grid-line)] disabled:hover:text-[color:var(--text-primary)]"
-                aria-label="Shift keyboard down one octave"
-                title="Lower register"
-              >
-                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <span className="rounded-full border border-[var(--grid-line)] bg-[var(--surface-elevated)] px-3 py-2 text-sm font-semibold text-[color:var(--text-muted)] shadow-sm">
-                Viewing {displayedPianoRangeLabel}
-              </span>
-              <button
-                type="button"
-                onClick={() => shiftKeyboardOctave(1)}
-                disabled={keyboardRootOctave >= KEYBOARD_ROOT_MAX_OCTAVE}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--grid-line)] bg-[var(--surface-elevated)] text-[color:var(--text-primary)] shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--accent-blue)] hover:text-[var(--accent-blue)] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:translate-y-0 disabled:hover:border-[var(--grid-line)] disabled:hover:text-[color:var(--text-primary)]"
-                aria-label="Shift keyboard up one octave"
-                title="Higher register"
-              >
-                <ChevronRight className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={releaseAllNotes}
-                className="inline-flex items-center gap-2 rounded-full border border-[var(--grid-line)] bg-[var(--surface-elevated)] px-3 py-2 text-sm font-semibold text-[color:var(--text-primary)] shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--accent-red)] hover:text-[var(--accent-red)]"
-              >
-                <Volume2 className="h-4 w-4" aria-hidden="true" />
-                Release
-              </button>
-            </div>
-          </div>
-
-          <div className="px-4 py-5">
-            <div
-              className="relative mx-auto"
-              style={{
-                width: '100%',
-                maxWidth: `${DISPLAYED_PIANO_MAX_WIDTH}px`,
-                height: `${WHITE_KEY_HEIGHT}px`,
-              }}
-            >
-              <div className="absolute inset-0 flex">
-                {displayedWhiteKeys.map((key) => {
-                  const isHeld = activeNotes.get(key.id)?.status === 'held' ||
-                    (extras.arpeggiatorEnabled && pressedNotes.has(key.id));
-                  return (
-                    <button
-                      type="button"
-                      key={key.id}
-                      onPointerDown={(event) => handlePointerDown(event, key)}
-                      onPointerUp={finishPointer}
-                      onPointerCancel={finishPointer}
-                      className={`relative flex shrink-0 items-end justify-center border border-slate-300 pb-3 text-xs font-bold shadow-sm transition-colors ${
-                        isHeld
-                          ? 'bg-[color-mix(in_srgb,var(--accent-blue)_22%,white)] text-[var(--accent-blue)]'
-                          : 'bg-white text-slate-600 hover:bg-slate-50'
-                      }`}
-                      style={{
-                        width: `${100 / Math.max(displayedWhiteKeys.length, 1)}%`,
-                        height: `${WHITE_KEY_HEIGHT}px`,
-                        borderRadius: '0 0 0.7rem 0.7rem',
-                      }}
-                      aria-label={`Play ${key.label}`}
-                    >
-                      {key.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {displayedBlackKeys.map((key) => {
-                const isHeld = activeNotes.get(key.id)?.status === 'held' ||
-                  (extras.arpeggiatorEnabled && pressedNotes.has(key.id));
-                const whiteKeyCount = Math.max(displayedWhiteKeys.length, 1);
-                const relativeWhiteIndex = key.whiteIndex - firstDisplayedWhiteIndex;
-                return (
-                  <button
-                    type="button"
-                    key={key.id}
-                    onPointerDown={(event) => handlePointerDown(event, key)}
-                    onPointerUp={finishPointer}
-                    onPointerCancel={finishPointer}
-                    className={`absolute top-0 z-10 flex items-end justify-center pb-3 text-[0.65rem] font-bold text-white shadow-md transition-colors ${
-                      isHeld
-                        ? 'bg-[var(--accent-red)]'
-                        : 'bg-slate-900 hover:bg-slate-700'
-                    }`}
-                    style={{
-                      left: `${((relativeWhiteIndex + 1) / whiteKeyCount) * 100}%`,
-                      width: `clamp(18px, ${(0.62 / whiteKeyCount) * 100}%, ${BLACK_KEY_WIDTH}px)`,
-                      height: `${BLACK_KEY_HEIGHT}px`,
-                      borderRadius: '0 0 0.55rem 0.55rem',
-                      transform: 'translateX(-50%)',
-                    }}
-                    aria-label={`Play ${key.label}`}
-                  />
-                );
-              })}
-            </div>
-
-            <div
-              className="mx-auto mt-5 overflow-hidden rounded-[1.1rem] border border-[var(--grid-line)] bg-[color-mix(in_srgb,var(--sim-bg)_82%,white)] shadow-inner"
-              style={{ width: '100%', maxWidth: `${SPECTROGRAM_WIDTH}px` }}
-            >
-              <div className="flex items-center justify-between gap-4 border-b border-[var(--grid-line)] px-4 py-3">
-                <p className="m-0 text-xs font-semibold uppercase tracking-[0.18em] text-[var(--accent-blue)]">
-                  Wideband spectrogram
-                </p>
-                <div className="flex flex-wrap items-center justify-end gap-3">
-                  <div className="inline-flex rounded-full border border-[var(--grid-line)] bg-[var(--surface-elevated)] p-1 shadow-sm">
-                    {(['log', 'linear'] as const).map((scale) => (
-                      <button
-                        type="button"
-                        key={scale}
-                        onClick={() => setSpectrogramScale(scale)}
-                        aria-pressed={spectrogramScale === scale}
-                        className={`rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition-all ${
-                          spectrogramScale === scale
-                            ? 'bg-[var(--accent-blue)] text-white'
-                            : 'text-[color:var(--text-muted)] hover:text-[var(--accent-blue)]'
-                        }`}
-                      >
-                        {scale}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="m-0 font-mono text-xs text-[color:var(--text-muted)]">
-                    {SPECTROGRAM_MIN_FREQUENCY} Hz-{SPECTROGRAM_MAX_FREQUENCY / 1000} kHz
-                  </p>
-                </div>
-              </div>
-              <div
-                className="relative"
-                style={{
-                  width: '100%',
-                  height: `${SPECTROGRAM_HEIGHT}px`,
-                }}
-              >
-                <canvas
-                  ref={spectrogramCanvasRef}
-                  className="block"
-                  style={{
-                    width: '100%',
-                    height: `${SPECTROGRAM_HEIGHT}px`,
-                  }}
-                  aria-label="Live wideband spectrogram"
-                />
-                <svg
-                  viewBox={`0 0 ${SPECTROGRAM_WIDTH} ${SPECTROGRAM_HEIGHT}`}
-                  className="pointer-events-none absolute inset-0 h-full w-full"
-                  aria-hidden="true"
+        <section ref={pianoRef}>
+          <div className="relative w-full touch-none select-none" style={{ height: WHITE_KEY_HEIGHT }}>
+            <div className="absolute inset-0 flex">
+              {displayedWhiteKeys.map((key) => (
+                <button
+                  key={key.id}
+                  {...pianoKey(key)}
+                  className="flex min-w-0 items-end justify-center rounded-b-md border border-[#8a8a8a] bg-white pb-2 text-xs font-semibold text-[#444] transition-colors data-held:bg-[var(--accent-blue)] data-held:text-white"
+                  style={{ width: `${whiteKeyShare}%` }}
                 >
-                  {spectrogramTicks.map((frequency) => {
-                    const x = spectrogramXFromFrequency(frequency, spectrogramScale);
-                    return (
-                      <g key={frequency}>
-                        <line
-                          x1={x}
-                          x2={x}
-                          y1="0"
-                          y2={SPECTROGRAM_HEIGHT}
-                          stroke="rgba(148,163,184,0.22)"
-                          strokeWidth="1"
-                        />
-                        <text
-                          x={x}
-                          y="16"
-                          textAnchor="middle"
-                          fill="rgba(71,85,105,0.82)"
-                          fontSize="11"
-                          fontWeight="800"
-                        >
-                          {frequency >= 1000 ? `${frequency / 1000}k` : frequency}
-                        </text>
-                      </g>
-                    );
-                  })}
-                </svg>
-              </div>
+                  {key.label.startsWith('C') || pianoWidth / displayedWhiteKeys.length > 26 ? key.label : ''}
+                </button>
+              ))}
             </div>
+
+            {displayedBlackKeys.map((key) => (
+              <button
+                key={key.id}
+                {...pianoKey(key)}
+                className="absolute top-0 z-10 -translate-x-1/2 rounded-b-md border border-[#8a8a8a] bg-[#1c1c1c] transition-colors data-held:bg-[var(--accent-blue)]"
+                style={{
+                  left: `${(key.whiteIndex - firstDisplayedWhiteIndex + 1) * whiteKeyShare}%`,
+                  width: `${0.62 * whiteKeyShare}%`,
+                  height: BLACK_KEY_HEIGHT,
+                }}
+              />
+            ))}
           </div>
-        </div>
+
+          <ControlBar align="start" className="mt-3">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => shiftKeyboardOctave(-1)}
+              disabled={keyboardRootOctave <= KEYBOARD_ROOT_MIN_OCTAVE}
+            >
+              Octave down
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => shiftKeyboardOctave(1)}
+              disabled={keyboardRootOctave >= KEYBOARD_ROOT_MAX_OCTAVE}
+            >
+              Octave up
+            </Button>
+            <Button type="button" variant="secondary" onClick={releaseAllNotes} disabled={!isSounding}>
+              Stop all notes
+            </Button>
+          </ControlBar>
+          <p className="type-supporting mt-2 mb-0 hidden sm:block">
+            On a computer keyboard, the row from A to ; plays {computerKeyboardRangeLabel}, with the sharps on the row above.
+            Z and X change octave.
+          </p>
+        </section>
+
+        <section>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+            <h3 className="type-title m-0">Spectrogram</h3>
+            <Segmented
+              label="Frequency scale"
+              value={spectrogramScale}
+              onChange={setSpectrogramScale}
+              options={[
+                { value: 'log', label: 'Logarithmic' },
+                { value: 'linear', label: 'Linear' },
+              ]}
+            />
+          </div>
+          <div className="relative overflow-hidden rounded-[var(--radius-control)] bg-[var(--surface-plot)]">
+            <canvas
+              ref={spectrogramCanvasRef}
+              width={SPECTROGRAM_COLUMNS}
+              height={SPECTROGRAM_ROWS}
+              className="block h-64 w-full"
+              role="img"
+              aria-label="Live spectrogram, with frequency going up and time going right"
+            />
+            {spectrogramTicks.map((tick) => (
+              <span
+                key={tick.hz}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 flex -translate-y-1/2 items-center gap-2 pl-2 text-xs text-[var(--text-muted)]"
+                style={{ top: `${(tick.row / (SPECTROGRAM_ROWS - 1)) * 100}%` }}
+              >
+                <span className="w-8 rounded bg-[var(--surface-plot)] text-right tabular-nums">{tick.label}</span>
+                <span className="h-px flex-1 bg-[var(--grid-line)] opacity-60" />
+              </span>
+            ))}
+          </div>
+          <p className="type-supporting mt-2 mb-0">
+            Frequency (Hz) goes up and time goes right. Stronger frequencies stand out more.
+          </p>
+        </section>
       </div>
 
-      <div className="space-y-5">
-        <div className="rounded-[1.7rem] border border-[var(--grid-line)] bg-[var(--bg-primary)] p-5 shadow-sm">
-          <div className="mb-4 flex items-start justify-between gap-3">
-            <div>
-              <p className="m-0 text-xs font-semibold uppercase tracking-[0.18em] text-[var(--accent-blue)]">
-                Presets
-              </p>
-              <p className="mt-2 mb-0 text-sm leading-6 text-[color:var(--text-muted)]">
-                Starting recipes for common harmonic shapes.
-              </p>
-            </div>
-            <Music2 className="mt-0.5 h-5 w-5 text-[var(--accent-blue)]" aria-hidden="true" />
-          </div>
-
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
-            <button
-              type="button"
-              onClick={applyCustomPreset}
-              className={`min-h-16 rounded-[1.05rem] border px-4 py-3 text-left transition-all duration-200 hover:-translate-y-0.5 ${
-                activePresetKey === 'custom'
-                  ? 'border-[var(--accent-blue)] bg-[color-mix(in_srgb,var(--accent-blue)_10%,var(--bg-primary))] shadow-sm'
-                  : 'border-[var(--grid-line)] bg-[var(--surface-elevated)] hover:border-[var(--accent-blue)]'
-              }`}
-            >
-              <span className="block text-sm font-semibold text-[color:var(--text-primary)]">Custom</span>
-              <span className="mt-1 block text-xs text-[color:var(--text-muted)]">Your saved harmonic shape</span>
-            </button>
-            {PRESETS.map((preset) => {
-              const active = activePresetKey === preset.key;
+      <div className="min-w-0 space-y-6">
+        <section>
+          <h3 className="type-title mt-0 mb-2">Start from a sound</h3>
+          <div className="flex flex-wrap gap-2">
+            {[{ key: 'custom', label: 'Your own' }, ...PRESETS].map(({ key, label }) => {
+              const preset = PRESETS.find((candidate) => candidate.key === key);
+              const active = activePresetKey === key;
               return (
-                <button
+                <Button
+                  key={key}
                   type="button"
-                  key={preset.key}
-                  onClick={() => applyPreset(preset)}
-                  className={`min-h-16 rounded-[1.05rem] border px-4 py-3 text-left transition-all duration-200 hover:-translate-y-0.5 ${
-                    active
-                      ? 'border-[var(--accent-blue)] bg-[color-mix(in_srgb,var(--accent-blue)_10%,var(--bg-primary))] shadow-sm'
-                      : 'border-[var(--grid-line)] bg-[var(--surface-elevated)] hover:border-[var(--accent-blue)]'
-                  }`}
+                  variant={active ? 'primary' : 'secondary'}
+                  aria-pressed={active}
+                  onClick={() => (preset ? applyPreset(preset) : applyCustomPreset())}
                 >
-                  <span className="block text-sm font-semibold text-[color:var(--text-primary)]">{preset.label}</span>
-                  <span className="mt-1 block text-xs text-[color:var(--text-muted)]">{preset.detail}</span>
-                </button>
+                  {label}
+                </Button>
               );
             })}
           </div>
-        </div>
+          <p className="type-supporting mt-2 mb-0">
+            {PRESETS.find((preset) => preset.key === activePresetKey)?.detail ?? 'The last sound you shaped yourself'}
+          </p>
+        </section>
 
-        <div className="rounded-[1.7rem] border border-[var(--grid-line)] bg-[var(--bg-primary)] p-5 shadow-sm">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="m-0 text-xs font-semibold uppercase tracking-[0.18em]" style={{ color: SYNTH_ACCENT }}>
-                Harmonic amplitudes
-              </p>
-              <p className="mt-2 mb-0 text-sm text-[color:var(--text-muted)]">
-                Sixteen partials, each an integer multiple of the fundamental frequency.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={randomizeHarmonics}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--grid-line)] bg-[var(--surface-elevated)] text-[color:var(--text-primary)] shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--accent-blue)] hover:text-[var(--accent-blue)]"
-                aria-label="Randomize harmonic amplitudes"
-                title="Randomize"
-              >
-                <Shuffle className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={resetSynth}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--grid-line)] bg-[var(--surface-elevated)] text-[color:var(--text-primary)] shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--accent-red)] hover:text-[var(--accent-red)]"
-                aria-label="Reset synthesizer"
-                title="Reset"
-              >
-                <RotateCcw className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
+        <section>
+          <h3 className="type-title mt-0 mb-2">Harmonic amplitudes</h3>
+          <HarmonicBarGraph harmonics={harmonics} onChange={updateHarmonic} />
+          <ControlBar align="start" className="mt-3">
+            <Button type="button" variant="secondary" onClick={randomizeHarmonics}>
+              Randomize
+            </Button>
+            <Button type="button" variant="secondary" onClick={resetSynth}>
+              Reset everything
+            </Button>
+          </ControlBar>
+        </section>
 
-          <HarmonicBarGraph
-            harmonics={harmonics}
-            onChange={updateHarmonic}
+        <section>
+          <h3 className="type-title mt-0 mb-2">Loudness over time (ADSR)</h3>
+          <EnvelopeEditor
+            envelope={envelope}
+            onChange={(nextEnvelope) => {
+              envelopeRef.current = nextEnvelope;
+              setEnvelope(nextEnvelope);
+              saveCustomRecipe(harmonicsRef.current, nextEnvelope);
+            }}
           />
-        </div>
+        </section>
 
-        <div className="rounded-[1.7rem] border border-[var(--grid-line)] bg-[var(--bg-primary)] p-5 shadow-sm">
-          <div className="mb-4 flex items-center gap-2">
-            <SlidersHorizontal className="h-5 w-5" style={{ color: SYNTH_ACCENT }} aria-hidden="true" />
-            <p className="m-0 text-xs font-semibold uppercase tracking-[0.18em]" style={{ color: SYNTH_ACCENT }}>
-              Shape
-            </p>
-          </div>
-
-          <div className="space-y-5">
-            <EnvelopeEditor
-              envelope={envelope}
-              onChange={(nextEnvelope) => {
-                envelopeRef.current = nextEnvelope;
-                setEnvelope(nextEnvelope);
-                saveCustomRecipe(harmonicsRef.current, nextEnvelope);
-              }}
+        <details className="border-t border-[var(--grid-line)] pt-3">
+          <summary className="cursor-pointer font-semibold">More controls</summary>
+          <div className="mt-3 space-y-3">
+            <Slider
+              label="Tone filter"
+              unit="% open"
+              min={0}
+              max={100}
+              value={Math.round(extras.tone * 100)}
+              onChange={(percent) => updateExtras({ tone: percent / 100 })}
             />
-          </div>
-        </div>
-
-        <div className="overflow-hidden rounded-[1.7rem] border border-[var(--grid-line)] bg-[var(--bg-primary)] shadow-sm">
-          <button
-            type="button"
-            onClick={() => setExtrasOpen((current) => !current)}
-            aria-expanded={extrasOpen}
-            aria-controls="synth-extras-panel"
-            className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--accent-blue)_7%,transparent)]"
-          >
-            <span>
-              <span className="block text-xs font-semibold uppercase tracking-[0.18em]" style={{ color: SYNTH_ACCENT }}>
-                Extras
-              </span>
-              <span className="mt-2 block text-sm text-[color:var(--text-muted)]">
-                Tone, motion, thickness, and peak control.
-              </span>
-            </span>
-            <ChevronDown
-              className={`h-5 w-5 shrink-0 text-[color:var(--text-muted)] transition-transform ${extrasOpen ? 'rotate-180' : ''}`}
-              aria-hidden="true"
+            <Slider
+              label="Unison spread"
+              unit="cents"
+              min={0}
+              max={MAX_UNISON_SPREAD_CENTS}
+              step={0.5}
+              value={extras.unisonSpread}
+              onChange={(unisonSpread) => updateExtras({ unisonSpread })}
             />
-          </button>
-
-          {extrasOpen && (
-            <div id="synth-extras-panel" className="border-t border-[var(--grid-line)] px-5 pb-5 pt-2">
-              <div className="divide-y divide-[var(--grid-line)]">
-                <ExtraRangeControl
-                  label="Tone filter"
-                  value={extras.tone}
-                  valueLabel={`${Math.round(extras.tone * 100)}% open`}
-                  min={0}
-                  max={1}
-                  step={0.01}
-                  onChange={(tone) => updateExtras({ tone })}
-                />
-                <ExtraRangeControl
-                  label="Unison spread"
-                  value={extras.unisonSpread}
-                  valueLabel={`${formatNumber(extras.unisonSpread, 1)} cents`}
-                  min={0}
-                  max={MAX_UNISON_SPREAD_CENTS}
-                  step={0.5}
-                  onChange={(unisonSpread) => updateExtras({ unisonSpread })}
-                />
-                <ExtraRangeControl
-                  label="Vibrato depth"
-                  value={extras.vibratoDepth}
-                  valueLabel={`${formatNumber(extras.vibratoDepth, 1)} cents`}
-                  min={0}
-                  max={MAX_VIBRATO_DEPTH_CENTS}
+            <Slider
+              label="Vibrato depth"
+              unit="cents"
+              min={0}
+              max={MAX_VIBRATO_DEPTH_CENTS}
+              step={0.25}
+              value={extras.vibratoDepth}
+              onChange={(vibratoDepth) => updateExtras({ vibratoDepth })}
+            />
+            <Slider
+              label="Vibrato rate"
+              unit="Hz"
+              min={2.5}
+              max={8}
+              step={0.1}
+              value={extras.vibratoRate}
+              disabled={extras.vibratoDepth <= 0}
+              onChange={(vibratoRate) => updateExtras({ vibratoRate })}
+            />
+            <ControlBar align="start">
+              <Toggle label="Soft limiter" checked={extras.softLimit} onChange={(softLimit) => updateExtras({ softLimit })} />
+              <Toggle
+                label="Arpeggiator"
+                checked={extras.arpeggiatorEnabled}
+                onChange={(arpeggiatorEnabled) => updateExtras({ arpeggiatorEnabled })}
+              />
+            </ControlBar>
+            {extras.arpeggiatorEnabled && (
+              <>
+                <Slider
+                  label="Arpeggio rate"
+                  unit="notes/s"
+                  min={1}
+                  max={12}
                   step={0.25}
-                  onChange={(vibratoDepth) => updateExtras({ vibratoDepth })}
+                  value={extras.arpeggiatorRate}
+                  onChange={(arpeggiatorRate) => updateExtras({ arpeggiatorRate })}
                 />
-                <ExtraRangeControl
-                  label="Vibrato rate"
-                  value={extras.vibratoRate}
-                  valueLabel={`${formatNumber(extras.vibratoRate, 1)} Hz`}
-                  min={2.5}
-                  max={8}
-                  step={0.1}
-                  disabled={extras.vibratoDepth <= 0}
-                  onChange={(vibratoRate) => updateExtras({ vibratoRate })}
+                <Slider
+                  label="Note length"
+                  unit="% of step"
+                  min={12}
+                  max={95}
+                  value={Math.round(extras.arpeggiatorGate * 100)}
+                  onChange={(percent) => updateExtras({ arpeggiatorGate: percent / 100 })}
                 />
-              </div>
-
-              <button
-                type="button"
-                onClick={() => updateExtras({ softLimit: !extras.softLimit })}
-                aria-pressed={extras.softLimit}
-                className={`mt-3 flex w-full items-center justify-between gap-3 rounded-[1rem] border px-3 py-3 text-left text-sm font-semibold transition-colors ${
-                  extras.softLimit
-                    ? 'border-[var(--accent-blue)] bg-[color-mix(in_srgb,var(--accent-blue)_10%,var(--bg-primary))] text-[var(--accent-blue)]'
-                    : 'border-[var(--grid-line)] bg-[var(--surface-elevated)] text-[color:var(--text-primary)] hover:border-[var(--accent-blue)]'
-                }`}
-              >
-                <span>Soft limiter</span>
-                <span className="font-mono text-xs text-[color:var(--text-muted)]">
-                  {extras.softLimit ? 'on' : 'off'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => updateExtras({ arpeggiatorEnabled: !extras.arpeggiatorEnabled })}
-                aria-pressed={extras.arpeggiatorEnabled}
-                className={`mt-3 flex w-full items-center justify-between gap-3 rounded-[1rem] border px-3 py-3 text-left text-sm font-semibold transition-colors ${
-                  extras.arpeggiatorEnabled
-                    ? 'border-[var(--accent-blue)] bg-[color-mix(in_srgb,var(--accent-blue)_10%,var(--bg-primary))] text-[var(--accent-blue)]'
-                    : 'border-[var(--grid-line)] bg-[var(--surface-elevated)] text-[color:var(--text-primary)] hover:border-[var(--accent-blue)]'
-                }`}
-              >
-                <span>Arpeggiator</span>
-                <span className="font-mono text-xs text-[color:var(--text-muted)]">
-                  {extras.arpeggiatorEnabled ? 'on' : 'off'}
-                </span>
-              </button>
-
-              {extras.arpeggiatorEnabled && (
-                <div className="mt-2 divide-y divide-[var(--grid-line)]">
-                  <ExtraRangeControl
-                    label="Arp rate"
-                    value={extras.arpeggiatorRate}
-                    valueLabel={`${formatNumber(extras.arpeggiatorRate, 1)} steps/s`}
-                    min={1}
-                    max={12}
-                    step={0.25}
-                    onChange={(arpeggiatorRate) => updateExtras({ arpeggiatorRate })}
-                  />
-                  <ExtraRangeControl
-                    label="Gate length"
-                    value={extras.arpeggiatorGate}
-                    valueLabel={`${Math.round(extras.arpeggiatorGate * 100)}%`}
-                    min={0.12}
-                    max={0.95}
-                    step={0.01}
-                    onChange={(arpeggiatorGate) => updateExtras({ arpeggiatorGate })}
-                  />
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+              </>
+            )}
+          </div>
+        </details>
       </div>
     </div>
   );

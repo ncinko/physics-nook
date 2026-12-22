@@ -1,166 +1,81 @@
 ---
-const cards = [
-  {
-    title: 'Amplitude',
-    body:
-      'A larger amplitude means taller crests, deeper troughs, or stronger compressions. It also determines the energy carried by the wave.',
-    svg: 'amplitude',
-  },
-  {
-    title: 'Wavelength',
-    body:
-      'The wavelength is the distance between matching points on successive cycles, such as crest to crest or compression to compression.',
-    svg: 'wavelength',
-  },
-  {
-    title: 'Period',
-    body:
-      'The period is the time it takes the waveform to shift spatially by one wavelength. Locally, the medium oscillates with this same period.',
-    svg: 'period',
-  },
-];
+const WIDTH = 280;
+const HEIGHT = 130;
+const BASELINE = 78;
+const AMPLITUDE = 44;
+const WAVELENGTH = 126;
+const CREST_X = 74;
 
-const buildSinePath = ({
-  start = -12,
-  end = 292,
-  step = 4,
-  baseline = 78,
-  amplitude = 50,
-  wavelength = 126,
-  crestX = 74,
-} = {}) =>
-  Array.from({ length: Math.floor((end - start) / step) + 1 }, (_, index) => {
-    const x = start + index * step;
-    const y = baseline - amplitude * Math.cos(((x - crestX) / wavelength) * Math.PI * 2);
-    return `${index === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
-  }).join(' ');
+const wavePath = Array.from({ length: 141 }, (_, index) => {
+  const x = index * 2;
+  const y = BASELINE - AMPLITUDE * Math.cos(((x - CREST_X) / WAVELENGTH) * Math.PI * 2);
+  return `${index === 0 ? 'M' : 'L'} ${x} ${y.toFixed(1)}`;
+}).join(' ');
 
-const quickReferenceSinePath = buildSinePath();
+// The period sketch: one wavelength slides past the dashed line on every turn of the clock.
+const PERIOD_WAVELENGTH = 72;
+const slidingPath = Array.from({ length: 131 }, (_, index) => {
+  const x = -PERIOD_WAVELENGTH + index * 2;
+  const y = 78 - 22 * Math.sin((x / PERIOD_WAVELENGTH) * Math.PI * 2);
+  return `${index === 0 ? 'M' : 'L'} ${x} ${y.toFixed(1)}`;
+}).join(' ');
+const PROBE_X = 126;
+const probeHeights = Array.from({ length: 25 }, (_, index) =>
+  (78 - 22 * Math.sin((PROBE_X / PERIOD_WAVELENGTH - index / 24) * Math.PI * 2)).toFixed(1),
+).join(';');
+const PERIOD_SECONDS = '3.2s';
+const figureClass = 'm-0';
+const plotClass = 'block h-auto w-full rounded-[var(--radius-control)] bg-[var(--surface-plot)]';
 ---
 
-<section class="not-prose my-10 overflow-hidden rounded-[var(--radius-panel)] border border-[var(--grid-line)] bg-[color:var(--sim-bg)] bg-[image:radial-gradient(circle_at_top_right,color-mix(in_srgb,var(--accent-blue)_14%,transparent),transparent_34%),radial-gradient(circle_at_bottom_left,color-mix(in_srgb,var(--accent-red)_12%,transparent),transparent_36%)] shadow-sm">
-  <div class="border-b border-[var(--grid-line)] px-6 py-5">
-    <p class="type-label mb-2 text-[var(--accent-blue)]">Wave Guide</p>
-    <p class="mt-3 mb-0 max-w-3xl text-sm leading-7 text-[color:var(--text-muted)]">
-     Many equivalent variable choices exist, but this trio is often the clearest place to start.
-    </p>
-  </div>
+<div class="not-prose my-8 grid gap-6 sm:grid-cols-3">
+  <figure class={figureClass}>
+    <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} class={plotClass} role="img" aria-label="Amplitude: the height of a crest above equilibrium">
+      <line x1="0" x2={WIDTH} y1={BASELINE} y2={BASELINE} stroke="var(--text-muted)" stroke-dasharray="6 6" opacity="0.6"></line>
+      <path d={wavePath} fill="none" stroke="var(--accent-blue)" stroke-width="3"></path>
+      <g fill="none" stroke="var(--accent-red)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d={`M ${CREST_X} ${BASELINE} V ${BASELINE - AMPLITUDE} m -6 7 l 6 -7 l 6 7 M ${CREST_X - 6} ${BASELINE - 7} l 6 7 l 6 -7`}></path>
+      </g>
+      <text x={CREST_X + 10} y={BASELINE - 6} fill="var(--accent-red)" font-size="17" font-style="italic" font-weight="600">A</text>
+    </svg>
+    <figcaption class="type-supporting mt-2">A larger amplitude carries more energy.</figcaption>
+  </figure>
 
-  <div class="grid gap-px bg-[var(--grid-line)] lg:grid-cols-3">
-    {cards.map((card) => (
-      <article class="bg-[var(--bg-primary)] p-5">
-        <h4 class="type-title mt-0 mb-2 text-[color:var(--text-primary)]">{card.title}</h4>
-        <p class="mt-0 mb-4 text-sm leading-7 text-[color:var(--text-muted)]">{card.body}</p>
+  <figure class={figureClass}>
+    <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} class={plotClass} role="img" aria-label="Wavelength: the distance from one crest to the next">
+      <line x1="0" x2={WIDTH} y1={BASELINE} y2={BASELINE} stroke="var(--text-muted)" stroke-dasharray="6 6" opacity="0.6"></line>
+      <path d={wavePath} fill="none" stroke="var(--accent-blue)" stroke-width="3"></path>
+      <g fill="none" stroke="var(--accent-red)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d={`M ${CREST_X} 24 H ${CREST_X + WAVELENGTH} m -7 -6 l 7 6 l -7 6 M ${CREST_X + 7} 18 l -7 6 l 7 6`}></path>
+      </g>
+      <text x={CREST_X + WAVELENGTH / 2} y="18" text-anchor="middle" fill="var(--accent-red)" font-size="17" font-style="italic" font-weight="600">λ</text>
+    </svg>
+    <figcaption class="type-supporting mt-2">Any two matching points work: crest to crest, or trough to trough.</figcaption>
+  </figure>
 
-        <div class="rounded-[var(--radius-control)] border border-[var(--grid-line)] bg-[color-mix(in_srgb,var(--sim-bg)_78%,white)] p-4 shadow-sm">
-          {card.svg === 'amplitude' && (
-            <svg viewBox="0 0 280 140" class="h-auto w-full" role="img" aria-label="Amplitude sketch">
-              <defs>
-                <linearGradient id="amplitude-wave-edge-fade" x1="0" x2="1" y1="0" y2="0">
-                  <stop offset="0%" stop-color="white" stop-opacity="0" />
-                  <stop offset="12%" stop-color="white" stop-opacity="1" />
-                  <stop offset="88%" stop-color="white" stop-opacity="1" />
-                  <stop offset="100%" stop-color="white" stop-opacity="0" />
-                </linearGradient>
-                <mask id="amplitude-wave-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="280" height="140">
-                  <rect x="0" y="0" width="280" height="140" fill="url(#amplitude-wave-edge-fade)" />
-                </mask>
-              </defs>
-              <line x1="14" x2="266" y1="78" y2="78" stroke="rgba(71, 85, 105, 0.28)" stroke-width="2" stroke-dasharray="7 7" />
-              <path d={quickReferenceSinePath} fill="none" stroke="rgba(59, 130, 246, 0.92)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" mask="url(#amplitude-wave-mask)" />
-              <line x1="74" x2="74" y1="78" y2="28" stroke="rgba(239, 68, 68, 0.84)" stroke-width="3" stroke-linecap="round" />
-              <path d="M 66 36 L 74 28 L 82 36" fill="none" stroke="rgba(239, 68, 68, 0.84)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-              <path d="M 66 70 L 74 78 L 82 70" fill="none" stroke="rgba(239, 68, 68, 0.84)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-              <text x="80" y="60" fill="rgba(239, 68, 68, 0.9)" font-size="13" font-weight="700">A</text>
-            </svg>
-          )}
-
-          {card.svg === 'wavelength' && (
-            <svg viewBox="0 0 280 140" class="h-auto w-full" role="img" aria-label="Wavelength sketch">
-              <defs>
-                <linearGradient id="wavelength-wave-edge-fade" x1="0" x2="1" y1="0" y2="0">
-                  <stop offset="0%" stop-color="white" stop-opacity="0" />
-                  <stop offset="12%" stop-color="white" stop-opacity="1" />
-                  <stop offset="88%" stop-color="white" stop-opacity="1" />
-                  <stop offset="100%" stop-color="white" stop-opacity="0" />
-                </linearGradient>
-                <mask id="wavelength-wave-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="280" height="140">
-                  <rect x="0" y="0" width="280" height="140" fill="url(#wavelength-wave-edge-fade)" />
-                </mask>
-              </defs>
-              <path d={quickReferenceSinePath} fill="none" stroke="rgba(59, 130, 246, 0.92)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" mask="url(#wavelength-wave-mask)" />
-              <line x1="74" x2="200" y1="18" y2="18" stroke="rgba(59, 130, 246, 0.92)" stroke-width="3" stroke-linecap="round" />
-              <text x="130" y="14" fill="rgba(59, 130, 246, 0.92)" font-size="16" font-weight="700">&lambda;</text>
-              <path d="M 80 10 L 70 18 L 80 26" fill="none" stroke="rgba(59, 130, 246, 0.92)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-              <path d="M 190 10 L 200 18 L 190 26" fill="none" stroke="rgba(59, 130, 246, 0.92)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-              <circle cx="74" cy="28" r="5.5" fill="rgba(15, 23, 42, 0.78)" />
-              <circle cx="200" cy="28" r="5.5" fill="rgba(15, 23, 42, 0.78)" />
-            </svg>
-          )}
-
-          {card.svg === 'period' && (
-            <svg
-              viewBox="0 0 280 140"
-              class="h-auto w-full"
-              role="img"
-              aria-label="Animated period sketch showing a clock measuring the time between successive wave cycles passing a fixed point"
-            >
-              <defs>
-                <clipPath id="period-wave-window">
-                  <rect x="18" y="24" width="154" height="92" rx="18" />
-                </clipPath>
-              </defs>
-
-              <rect x="18" y="24" width="154" height="92" rx="18" fill="rgba(15, 118, 110, 0.06)" stroke="rgba(15, 118, 110, 0.18)" stroke-width="1.6" />
-              <line x1="122" x2="122" y1="28" y2="112" stroke="rgba(15, 118, 110, 0.48)" stroke-width="2.5" stroke-dasharray="5 6" />
-
-              <g clip-path="url(#period-wave-window)">
-                <line x1="18" x2="172" y1="78" y2="78" stroke="rgba(71, 85, 105, 0.24)" stroke-width="2" stroke-dasharray="7 7" />
-                <g>
-                  <path
-                    d="M -220 78 Q -202 114 -184 78 T -148 78 T -112 78 T -76 78 T -40 78 T -4 78 T 32 78 T 68 78 T 104 78 T 140 78 T 176 78 T 212 78 T 248 78 T 284 78 T 320 78 T 356 78"
-                    fill="none"
-                    stroke="rgba(15, 118, 110, 0.16)"
-                    stroke-width="12"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                  <path
-                    d="M -220 78 Q -202 114 -184 78 T -148 78 T -112 78 T -76 78 T -40 78 T -4 78 T 32 78 T 68 78 T 104 78 T 140 78 T 176 78 T 212 78 T 248 78 T 284 78 T 320 78 T 356 78"
-                    fill="none"
-                    stroke="rgba(15, 118, 110, 0.92)"
-                    stroke-width="4.8"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                  <animateTransform attributeName="transform" type="translate" from="0 0" to="72 0" dur="3.2s" repeatCount="indefinite" />
-                </g>
-              </g>
-
-              <circle cx="122" cy="60" r="6" fill="rgba(15, 118, 110, 0.92)">
-                <animate attributeName="cy" values="60;64.5;78;91.5;96;91.5;78;64.5;60" dur="3.2s" repeatCount="indefinite" />
-              </circle>
-
-              <circle cx="224" cy="70" r="40" fill="rgba(255, 255, 255, 0.82)" stroke="rgba(15, 118, 110, 0.22)" stroke-width="2.2" />
-              <circle cx="224" cy="70" r="29" fill="none" stroke="rgba(15, 118, 110, 0.08)" stroke-width="1.2" />
-              <line x1="224" x2="224" y1="34" y2="42" stroke="rgba(15, 118, 110, 0.18)" stroke-width="1.7" stroke-linecap="round" />
-              <line x1="224" x2="224" y1="98" y2="106" stroke="rgba(15, 118, 110, 0.18)" stroke-width="1.7" stroke-linecap="round" />
-              <line x1="188" x2="196" y1="70" y2="70" stroke="rgba(15, 118, 110, 0.18)" stroke-width="1.7" stroke-linecap="round" />
-              <line x1="252" x2="260" y1="70" y2="70" stroke="rgba(15, 118, 110, 0.18)" stroke-width="1.7" stroke-linecap="round" />
-              <text x="224" y="51" text-anchor="middle" fill="rgba(15, 118, 110, 0.9)" font-size="9.5" font-weight="700">T</text>
-              <text x="245" y="73.5" text-anchor="middle" fill="rgba(15, 118, 110, 0.9)" font-size="9.5" font-weight="700">T/4</text>
-              <text x="224" y="95" text-anchor="middle" fill="rgba(15, 118, 110, 0.9)" font-size="9.5" font-weight="700">T/2</text>
-              <text x="202" y="73.5" text-anchor="middle" fill="rgba(15, 118, 110, 0.9)" font-size="9.5" font-weight="700">3T/4</text>
-              <line x1="224" x2="224" y1="70" y2="48" stroke="rgba(15, 118, 110, 0.92)" stroke-width="3.2" stroke-linecap="round">
-                <animateTransform attributeName="transform" type="rotate" from="0 224 70" to="360 224 70" dur="3.2s" repeatCount="indefinite" />
-              </line>
-              <circle cx="224" cy="70" r="4.5" fill="rgba(15, 118, 110, 0.96)" />
-            </svg>
-          )}
-        </div>
-      </article>
-    ))}
-  </div>
-
-
-</section>
+  <figure class={figureClass}>
+    <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} class={plotClass} role="img" aria-label="Period: a clock makes one turn while one full cycle passes a fixed line">
+      <defs>
+        <clipPath id="period-window"><rect x="0" y="0" width="176" height={HEIGHT}></rect></clipPath>
+      </defs>
+      <line x1={PROBE_X} x2={PROBE_X} y1="34" y2="122" stroke="var(--text-muted)" stroke-dasharray="6 6"></line>
+      <g clip-path="url(#period-window)">
+        <path d={slidingPath} fill="none" stroke="var(--accent-blue)" stroke-width="3">
+          <animateTransform attributeName="transform" type="translate" from="0 0" to={`${PERIOD_WAVELENGTH} 0`} dur={PERIOD_SECONDS} repeatCount="indefinite"></animateTransform>
+        </path>
+      </g>
+      <circle cx={PROBE_X} cy="78" r="6" fill="var(--accent-red)">
+        <animate attributeName="cy" values={probeHeights} dur={PERIOD_SECONDS} repeatCount="indefinite"></animate>
+      </circle>
+      <g stroke="var(--text-primary)" stroke-width="2" stroke-linecap="round">
+        <circle cx="228" cy="78" r="30" fill="none"></circle>
+        <path d="M 228 48 v 6 M 228 108 v -6 M 198 78 h 6 M 258 78 h -6"></path>
+        <line x1="228" x2="228" y1="78" y2="57" stroke="var(--accent-red)" stroke-width="3">
+          <animateTransform attributeName="transform" type="rotate" from="0 228 78" to="360 228 78" dur={PERIOD_SECONDS} repeatCount="indefinite"></animateTransform>
+        </line>
+      </g>
+      <text x="228" y="36" text-anchor="middle" fill="var(--accent-red)" font-size="17" font-style="italic" font-weight="600">T</text>
+    </svg>
+    <figcaption class="type-supporting mt-2">The clock turns once while one full cycle passes the red point.</figcaption>
+  </figure>
+</div>

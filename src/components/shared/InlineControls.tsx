@@ -1,4 +1,5 @@
 import React, { useId, type ButtonHTMLAttributes, type ChangeEvent, type ReactNode, type SyntheticEvent } from 'react';
+import { Pause, Play } from 'lucide-react';
 
 // Themed control primitives for inline interactive islands. They keep the control
 // row visually consistent across the site without imposing a heavy panel: a
@@ -104,6 +105,22 @@ export function Button({ variant = 'primary', className = '', ...rest }: ButtonP
   return <button className={`${base} ${className}`.trim()} {...rest} />;
 }
 
+/** Starts and stops an animation. Keeps its width when the word changes. */
+export function PlayButton({ playing, onToggle }: { playing: boolean; onToggle: () => void }) {
+  const Icon = playing ? Pause : Play;
+  return (
+    <Button
+      type="button"
+      variant="secondary"
+      className="inline-flex min-w-24 items-center justify-center gap-2"
+      onClick={onToggle}
+    >
+      <Icon aria-hidden="true" className="h-4 w-4" />
+      {playing ? 'Pause' : 'Play'}
+    </Button>
+  );
+}
+
 interface SegmentedProps<T extends string | number> {
   /** Accessible name for the group. */
   label: string;
@@ -112,7 +129,7 @@ interface SegmentedProps<T extends string | number> {
   options: { value: T; label: ReactNode }[];
 }
 
-/** One choice out of two or three, all visible at once. */
+/** One choice out of a few short ones, all visible at once. */
 export function Segmented<T extends string | number>({ label, value, onChange, options }: SegmentedProps<T>) {
   return (
     <div

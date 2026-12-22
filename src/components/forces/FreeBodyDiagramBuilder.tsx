@@ -208,7 +208,7 @@ export default function FreeBodyDiagramBuilder() {
       </div>
 
       {checked && (
-        <div className="grid gap-2 rounded-lg border border-theme-grid bg-[var(--surface-elevated)] px-4 py-3">
+        <div className="grid gap-2 rounded-lg border border-current bg-[var(--surface-elevated)] px-4 py-3">
           <p className="m-0 font-semibold text-[color:var(--text-primary)]">
             {evaluation.correct
               ? 'That is the complete diagram.'

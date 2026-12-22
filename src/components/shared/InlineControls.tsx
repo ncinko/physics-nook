@@ -120,7 +120,7 @@ export function Select({ label, value, onChange, options, ariaLabel }: SelectPro
         value={value}
         aria-label={ariaLabel}
         onChange={(e: ChangeEvent<HTMLSelectElement>) => onChange(e.target.value)}
-        className="rounded-md border border-theme-grid bg-[var(--surface-elevated)] px-2 py-1 text-[var(--text-primary)]"
+        className="rounded-md border border-current bg-[var(--surface-elevated)] px-2 py-1 text-[var(--text-primary)]"
       >
         {options.map((opt) => (
           <option key={opt.value} value={opt.value}>

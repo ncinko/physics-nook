@@ -54,11 +54,11 @@ const otherModules = exploreModuleGroups.filter((group) => !cardIds.has(group.id
           <div class="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
             {homeCards.map((card) => (
               <div
-                class="pointer-events-auto group rounded-[2rem] border border-theme-grid bg-[color:color-mix(in_srgb,var(--surface-elevated)_96%,transparent)] p-4 shadow-[0_28px_85px_rgba(15,23,42,0.14)] backdrop-blur sm:p-6"
+                class="pointer-events-auto group rounded-[2rem] border border-current bg-[color:color-mix(in_srgb,var(--surface-elevated)_96%,transparent)] p-4 shadow-[0_28px_85px_rgba(15,23,42,0.14)] backdrop-blur sm:p-6"
                 style={`--card-accent: ${card.accent};`}
               >
                 <a href={card.href} class="block">
-                  <h2 class="text-2xl font-semibold tracking-tight text-theme-text transition-colors duration-300 hover:text-[var(--card-accent)] sm:text-3xl">
+                  <h2 class="text-2xl font-semibold tracking-tight text-[var(--text-primary)] transition-colors duration-300 hover:text-[var(--card-accent)] sm:text-3xl">
                     {card.title}
                   </h2>
                 </a>

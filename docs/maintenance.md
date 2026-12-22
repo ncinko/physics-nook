@@ -35,7 +35,7 @@ npm run build
 npm run game:build
 ```
 
-Treat major upgrades separately. For UI packages such as `lucide-react`, run the type check and both builds after the upgrade, then smoke-test pages that import the package.
+Treat major upgrades separately. `vite` is listed in `package.json` to keep Astro, Tailwind and the game client on the same major version; raise it only together with Astro. For UI packages such as `lucide-react`, run the type check and both builds after the upgrade, then smoke-test pages that import the package.
 
 Run `npm prune` or start from a fresh `npm ci` if `npm ls --depth=0` reports extraneous packages.
 
@@ -48,8 +48,11 @@ npm run audit:repo
 npm run test:all
 npm run check
 npm run build
+npm run audit:build
 npm run game:build
 ```
+
+GitHub Actions runs the same list on every push (`.github/workflows/checks.yml`).
 
 For targeted work, run the relevant domain test plus the build that owns the changed surface.
 

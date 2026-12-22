@@ -25,6 +25,7 @@
     "coaster:sync": "node scripts/sync-coaster.mjs",
     "coaster:ship": "node scripts/coaster-ship.mjs",
     "audit:repo": "node scripts/repo-audit.mjs",
+    "audit:build": "node scripts/check-build.mjs",
     "test:site": "node --experimental-strip-types tests/site/run-tests.ts",
     "test:shared": "node --experimental-strip-types tests/shared/run-tests.ts",
     "test:kinematics": "node --experimental-strip-types tests/kinematics/run-tests.ts",
@@ -42,14 +43,14 @@
     "test:ripple": "node --experimental-strip-types tests/ripple/run-tests.ts",
     "test:solar": "node --experimental-strip-types tests/solar/run-tests.ts",
     "test:astronomy": "node --experimental-strip-types tests/astronomy/run-tests.ts",
-    "test:caerbannog": "node --experimental-strip-types tests/caerbannog/run-tests.ts && node --experimental-strip-types tests/caerbannog/replay-tests.ts",
+    "test:caerbannog": "node scripts/run-tests.mjs caerbannog",
     "test:electromagnetism": "node --experimental-strip-types tests/electromagnetism/run-tests.ts",
     "test:rotation": "node --experimental-strip-types tests/rotation/run-tests.ts",
     "test:hamlet": "node --experimental-strip-types tests/hamlet/run-tests.ts",
-    "test:wavepool": "node --experimental-strip-types tests/wavepool/run-tests.ts",
+    "test:wavepool": "node scripts/run-tests.mjs wavepool",
     "test:aurora": "node --experimental-strip-types tests/aurora/run-tests.ts",
     "test:home": "node --experimental-strip-types tests/home/run-tests.ts",
-    "test:all": "npm run test:site && npm run test:shared && npm run test:math && npm run test:measurement && npm run test:kinematics && npm run test:vernier && npm run test:sensors && npm run test:sheets && npm run test:forces && npm run test:quantum && npm run test:coaster && npm run test:energy && npm run test:oscillations && npm run test:waves && npm run test:ripple && npm run test:solar && npm run test:astronomy && npm run test:caerbannog && npm run test:electromagnetism && npm run test:rotation && npm run test:hamlet && npm run test:aurora && npm run test:wavepool && npm run test:home"
+    "test:all": "node scripts/run-tests.mjs"
   },
   "dependencies": {
     "@astrojs/mdx": "^5.0.4",
@@ -71,9 +72,9 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.9",
-    "@tailwindcss/typography": "^0.5.19",
     "@types/node": "^25.6.2",
     "@types/three": "^0.184.1",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "vite": "^7.3.8"
   }
 }

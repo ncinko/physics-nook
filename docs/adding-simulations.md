@@ -31,7 +31,7 @@ Build controls and readouts from the shared primitives so every interactive them
 - `src/components/shared/Readout.tsx` - `Readout` with `Readout.Group` / `Readout.Value`; presentation- and count-agnostic.
 - `SimulationBlock` (standalone only) - the breakout shell, header, and fullscreen toggle.
 
-Colors come from CSS custom properties in `global.css` (`--text-primary`, `--grid-line`, `--accent-*`, and the surface ladder below). Use these tokens, not hardcoded hex. The Tailwind `theme-*` aliases do not work - Tailwind v4 never reads `tailwind.config.mjs` here - so write `bg-[var(--token)]`.
+Colors come from CSS custom properties in `global.css` (`--text-primary`, `--grid-line`, `--accent-*`, and the surface ladder below). Use these tokens, not hardcoded hex. Write them as `bg-[var(--token)]`.
 
 ## Scene Surfaces
 
@@ -81,7 +81,7 @@ At minimum, test deterministic helpers:
 - geometry continuity and collision cases;
 - protocol behavior for multiplayer rooms.
 
-Each domain test runner should be callable from `package.json`. Add new runners to `test:all`.
+Put tests in `tests/<domain>/run-tests.ts`. `npm run test:all` finds every `tests/*/*-tests.ts` by itself, and `npm run test:all -- <domain>` runs one folder. Files run side by side, so move a check that takes more than a few seconds into its own `*-tests.ts`.
 
 ## Large Files
 

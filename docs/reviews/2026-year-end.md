@@ -19,6 +19,11 @@ Reviewed December 22, 2026, against the published site. Counts describe the site
 | No privacy note, contact or licence | Leaderboards store names and hashed IP addresses, and two astronomy tools look up approximate location. This matters for a site students use |
 | Tests never run automatically | There is no CI, so a broken push to `main` can go live |
 
+Found later, while checking the first fixes:
+
+- The page title heading is missing on Friction, Magnetic Force, Magnetic Field, the home page, Resources, and the Moon and Solar System explorers. Relativity and Energy have two. Screen readers use it to name the page.
+- Astro has security advisories that are only fixed in version 7. Most concern sites rendered on a server, which this one is not, but it is a reason to do that upgrade soon.
+
 ### Styling and the "vibe-coded" look
 Sources: [Krebs's count of 500 Show HN sites, via GIGAZINE](http://gigazine.net/gsc_news/en/20260423-design-slop), [Supercharge's 60 signs](https://supercharge.design/blog/60-signs-of-ai-slop-in-ui-design), [Hacker News thread](https://news.ycombinator.com/item?id=49290499).
 

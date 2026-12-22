@@ -154,21 +154,21 @@ export default function DiskDropCollision() {
           </tr>
         </thead>
         <tbody>
-          <tr className="border-t border-theme-grid">
+          <tr className="border-t border-current">
             <td className="px-3 py-1 text-left text-[var(--text-muted)]">L (kg·m²/s)</td>
             <td className={cell}>{collision.angularMomentum.toFixed(2)}</td>
             <td className={`${cell} ${phase === 'coupled' ? 'font-semibold text-[var(--accent-green)]' : 'text-[var(--text-muted)]'}`}>
               {phase === 'coupled' ? collision.angularMomentum.toFixed(2) : '—'}
             </td>
           </tr>
-          <tr className="border-t border-theme-grid">
+          <tr className="border-t border-current">
             <td className="px-3 py-1 text-left text-[var(--text-muted)]">KE (J)</td>
             <td className={cell}>{collision.keInitial.toFixed(2)}</td>
             <td className={`${cell} ${phase === 'coupled' ? 'font-semibold text-[var(--accent-red)]' : 'text-[var(--text-muted)]'}`}>
               {phase === 'coupled' ? collision.keFinal.toFixed(2) : '—'}
             </td>
           </tr>
-          <tr className="border-t border-theme-grid">
+          <tr className="border-t border-current">
             <td className="px-3 py-1 text-left text-[var(--text-muted)]">ω (rad/s)</td>
             <td className={cell}>{omega1.toFixed(2)}</td>
             <td className={`${cell} ${phase === 'coupled' ? 'font-semibold' : 'text-[var(--text-muted)]'}`}>

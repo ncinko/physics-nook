@@ -1346,7 +1346,7 @@ export default function SpectrogramLab() {
 
       {/* Readouts -------------------------------------------------------- */}
       {showMeasurements && (
-        <div className="rounded-[var(--radius-control)] border border-theme-grid bg-[var(--bg-primary)] px-3 py-2">
+        <div className="rounded-[var(--radius-control)] border border-current bg-[var(--bg-primary)] px-3 py-2">
           {/* Fixed-width sections and tabular digits, so a changing value never
               shoves its neighbours along. Fundamental keeps its slot even when
               there is no confident estimate. */}

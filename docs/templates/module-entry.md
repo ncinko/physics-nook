@@ -52,8 +52,9 @@ In `src/data/interactives.ts`, one entry per `InteractiveAnchor` on the page:
 ```sh
 npm run audit:repo   # route <-> metadata consistency
 npm run build        # for content-only changes
+npm run audit:build  # links, anchors, sitemap and drafts in the built site
 npm run check         # Astro type checking
 ```
 
 For a page with simulation or scoring logic, also run the relevant
-`npm run test:<domain>` script.
+tests with `npm run test:all -- <domain>`.

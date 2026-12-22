@@ -638,7 +638,7 @@ export function VideoAnalysisLab() {
             const file = event.dataTransfer.files?.[0];
             if (file) openFile(file);
           }}
-          className="flex flex-1 flex-col items-center justify-center gap-4 rounded-xl border-2 border-dashed border-theme-grid p-10 text-center"
+          className="flex flex-1 flex-col items-center justify-center gap-4 rounded-xl border-2 border-dashed border-current p-10 text-center"
         >
           <h3 className="m-0 text-lg font-semibold">Drop or select video</h3>
 
@@ -677,7 +677,7 @@ export function VideoAnalysisLab() {
             <p className="m-0 text-sm text-[var(--text-muted)]">{sizeWarning}</p>
           )}
           {!video.supportsFrameCallback && (
-            <p className="m-0 rounded-md border border-theme-grid bg-[var(--surface-elevated)] px-3 py-2 text-sm leading-6 text-[var(--text-muted)]">
+            <p className="m-0 rounded-md border border-current bg-[var(--surface-elevated)] px-3 py-2 text-sm leading-6 text-[var(--text-muted)]">
               This browser can&rsquo;t report exact frame times, so set the frame rate below to match
               your camera. Timings will be off by a constant fraction of a frame, which shifts only
               the intercept of a fit.
@@ -768,7 +768,7 @@ export function VideoAnalysisLab() {
             </div>
 
             <div className="video-analysis-col-graph flex min-w-0 flex-col gap-3">
-              <div className="rounded-lg border border-theme-grid bg-[var(--surface-elevated)] p-2">
+              <div className="rounded-lg border border-current bg-[var(--surface-elevated)] p-2">
                 <AnalysisPlot
                   exportRef={plotSvgRef}
                   series={plotSeries}
@@ -1001,7 +1001,7 @@ export function VideoAnalysisLab() {
                   value={manualCopyText}
                   rows={6}
                   onFocus={(event) => event.target.select()}
-                  className="w-full rounded-md border border-theme-grid bg-[var(--surface-elevated)] p-2 font-mono text-xs text-[var(--text-primary)]"
+                  className="w-full rounded-md border border-current bg-[var(--surface-elevated)] p-2 font-mono text-xs text-[var(--text-primary)]"
                 />
                 </div>
               )}

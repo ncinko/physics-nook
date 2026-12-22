@@ -45,7 +45,7 @@ const shellWidthClass = width === 'reading' ? 'mx-auto max-w-[64.8rem]' : '';
   <div
     data-simulation-block
     class:list={[
-      'simulation-shell relative flex flex-col overflow-hidden rounded-[var(--radius-panel)] border border-theme-grid bg-[var(--sim-bg)] shadow-sm',
+      'simulation-shell relative flex flex-col overflow-hidden rounded-[var(--radius-panel)] border border-current bg-[var(--sim-bg)] shadow-sm',
       shellWidthClass,
     ]}
   >
@@ -57,7 +57,7 @@ const shellWidthClass = width === 'reading' ? 'mx-auto max-w-[64.8rem]' : '';
           'absolute top-4 right-4 z-20 rounded-[var(--radius-control)] px-3 py-2 text-xs font-semibold uppercase tracking-[0.1em] shadow-sm transition-colors',
           highlightFullscreen
             ? 'border border-[color:color-mix(in_srgb,var(--accent-blue)_45%,var(--grid-line))] bg-[var(--accent-blue)] text-white shadow-md ring-2 ring-[color:color-mix(in_srgb,var(--accent-blue)_25%,transparent)] hover:brightness-110'
-            : 'border border-theme-grid bg-[var(--surface-elevated)] text-theme-text hover:border-theme-blue hover:text-theme-blue',
+            : 'border border-current bg-[var(--surface-elevated)] text-[var(--text-primary)] hover:border-[var(--accent-blue)] hover:text-[var(--accent-blue)]',
         ]}
         aria-label="Enter fullscreen"
       >
@@ -65,7 +65,7 @@ const shellWidthClass = width === 'reading' ? 'mx-auto max-w-[64.8rem]' : '';
       </button>
     )}
     {showHeader && (title || description) && (
-      <header class="border-b border-theme-grid bg-[var(--surface-elevated)] px-5 py-4 pr-28 backdrop-blur">
+      <header class="border-b border-current bg-[var(--surface-elevated)] px-5 py-4 pr-28 backdrop-blur">
         {title && <h2 class="type-title m-0 text-[color:var(--text-primary)]">{title}</h2>}
         {description && <p class="mt-1 mb-0 text-sm text-[var(--text-muted)]">{description}</p>}
       </header>

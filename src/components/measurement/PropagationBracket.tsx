@@ -105,7 +105,7 @@ export function PropagationBracket() {
       </svg>
 
       {/* the four extremes, smallest and largest highlighted */}
-      <div className="rounded-lg border border-theme-grid bg-[var(--surface-elevated)] px-4 py-3 font-mono text-sm leading-7">
+      <div className="rounded-lg border border-current bg-[var(--surface-elevated)] px-4 py-3 font-mono text-sm leading-7">
         {cornerRows.map(({ x, y, result }, index) => {
           const isLow = Math.abs(result - bracket.low) < 1e-9;
           const isHigh = Math.abs(result - bracket.high) < 1e-9;

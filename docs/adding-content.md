@@ -65,7 +65,9 @@ Match the voice already established in pages like `src/pages/astronomy/orbits.md
 For a content-only change, run:
 
 ```sh
+npm run audit:repo
 npm run build
+npm run audit:build
 ```
 
-For a content change with simulation or scoring behavior, also run the relevant domain test script or `npm run test:all`.
+For a content change with simulation or scoring behavior, also run `npm run test:all -- <domain>`, or `npm run test:all` for everything.

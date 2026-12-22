@@ -59,7 +59,8 @@ The site uses one typeface, Atkinson Hyperlegible Next, self-hosted through `@fo
 - Do not replace the homepage with a marketing landing page or add explanatory hero copy unless the product direction changes.
 - Do not restyle lesson pages into card-heavy dashboards; preserve the quiet textbook cadence.
 - Prefer existing theme tokens from `src/styles/global.css`, and pick the surface from the ladder above rather than inventing a shade.
-- The Tailwind `theme-*` color aliases in `tailwind.config.mjs` emit no CSS: this is Tailwind v4 with no `@config`, so the config file is never read. `border-theme-grid` falls back to `currentColor`, which is what produces the black-outlined cards. Do not "fix" those to `--grid-line`; write new code as `bg-[var(--token)]`.
+- This is Tailwind v4 with no config file: write theme colors as `bg-[var(--token)]`. Card outlines are `border-current`, which draws them in the text color. That is what produces the black-outlined cards, so do not "fix" them to `--grid-line`.
+- `npm run audit:repo` counts hard-coded corners, palette colors and gradients in each file against `scripts/style-baseline.json`, and fails if a count goes up. After removing some, run `npm run audit:repo -- --update-styles` to record the lower number.
 - Tailwind cannot parse `bg-[<gradient>,var(--token)]`: it infers `background-image`, where a trailing color is invalid, and drops the declaration silently. Write the halves separately, as `bg-[color:var(--token)] bg-[image:<gradient>]`.
 - Keep reusable visual changes in shared layout/component files instead of copying one-off styles through MDX pages.
 - For visual changes, smoke-test `/`, `/interactives`, `/resources`, `/math/vectors`, and `/oscillations` at desktop and mobile widths.

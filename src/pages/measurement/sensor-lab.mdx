@@ -20,7 +20,7 @@ import { measurementPath } from '../../data/modules';
 
 **Plug in or swap sensors at any time;** each gets its own card with its reading, Zero and units. **Motion Detectors and Photogates** plugged into the DIG 1 and DIG 2 ports connect now, alone or together. Close Logger Pro and Graphical Analysis first, since only one program can use the LabQuest at a time. **Analog sensors** on CH 1 to CH 3 are read using the calibration stored in the sensor, and can run alongside the digital ports; a Photogate is then sampled only as often as the analog sensors, so time gates without them. Force Plates and the magnetic field sensor have been checked; other 0-5 V sensors are expected to work and are untested. A Force Plate can also be calibrated with a known weight. If a force reading rises and falls slowly on its own, try running the laptop on battery. Pick the sample rate beside Collect. With a Motion Detector plugged in, readings update once a second until you collect, so that it is not clicking constantly. Use the simulated sensors to try everything below without hardware.
 
-1. Click a sensor's card to graph it. Press **Zero** with nothing applied to the sensor.
+1. Click a sensor's card to graph it, or click the graph's vertical axis title to tick several; **Add plot** puts a second graph below, for instance velocity under position. Press **Zero** with nothing applied to the sensor.
 2. Choose how long to record and when to start. A trigger waits for the signal to cross a level, and the half second before it is kept.
 3. Press **Collect**, then **Stop** if you did not set a duration.
 4. Drag the dashed handles to select an interval. The readouts and the line fit cover only that interval.

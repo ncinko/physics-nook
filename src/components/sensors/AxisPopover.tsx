@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { ZoomIn, ZoomOut } from 'lucide-react';
 import { Button } from '../shared/InlineControls';
+import PlotPopover from './PlotPopover';
 import { withBound, zoomRange, type AxisRange } from '../../lib/sensors/axis';
 
 const fmt = (value: number) => (Number.isFinite(value) ? value.toFixed(3) : '');
 
 interface AxisPopoverProps {
-  axis: 'x' | 'y';
   label: string;
   unit: string;
   range: AxisRange;
@@ -17,13 +17,10 @@ interface AxisPopoverProps {
 }
 
 /**
- * Range controls for one axis, opened from its label on the plot. Closes on
- * Escape, on a click anywhere outside, or on a second click of the label.
- * A half-typed number sits in a draft until Enter or blur commits it, so
+ * Range controls for one axis, opened from the axis or its numbers. A half-typed number sits in a draft until Enter or blur commits it, so
  * typing a minus sign does not collapse the plot.
  */
 export default function AxisPopover({
-  axis,
   label,
   unit,
   range,
@@ -32,30 +29,7 @@ export default function AxisPopover({
   onClose,
   className = '',
 }: AxisPopoverProps) {
-  const rootRef = useRef<HTMLDivElement | null>(null);
   const [draft, setDraft] = useState<{ which: 'min' | 'max'; text: string } | null>(null);
-
-  useEffect(() => {
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Element | null;
-      if (rootRef.current?.contains(target)) return;
-      // The label toggles the popover itself; closing here would reopen it.
-      if (target?.closest(`[data-axis-label="${axis}"]`)) return;
-      onClose();
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      onClose();
-      document.querySelector<SVGGElement>(`[data-axis-label="${axis}"]`)?.focus();
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    rootRef.current?.querySelector('input')?.focus();
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [axis, onClose]);
 
   const commit = () => {
     if (draft) {
@@ -83,12 +57,7 @@ export default function AxisPopover({
   );
 
   return (
-    <div
-      ref={rootRef}
-      role="dialog"
-      aria-label={`${label} axis range`}
-      className={`absolute z-10 flex flex-col gap-2 rounded-[var(--radius-control)] border border-[var(--grid-line)] bg-[var(--surface-elevated)] p-3 shadow-md ${className}`.trim()}
-    >
+    <PlotPopover label={`${label} axis range`} onClose={onClose} className={className}>
       <p className="type-label m-0">
         {label} range ({unit})
       </p>
@@ -108,6 +77,6 @@ export default function AxisPopover({
           Autoscale
         </Button>
       </div>
-    </div>
+    </PlotPopover>
   );
 }

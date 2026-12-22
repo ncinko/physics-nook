@@ -13,6 +13,8 @@ import { parseSensorRecord } from '../../src/lib/vernier/sensorRecord.ts';
 import { FORCE_PLATE_RECORD, MAGNET_RECORD } from '../vernier/sensor-records.ts';
 import { convertValue } from '../../src/lib/sensors/units.ts';
 import { rateChoices, wantedPeriod } from '../../src/lib/sensors/rates.ts';
+import { baseId, velocity, withDerived } from '../../src/lib/sensors/derived.ts';
+import { nextPlot, shownIds, toggled } from '../../src/lib/sensors/plots.ts';
 import { createMixedMerger } from '../../src/lib/sensors/mixedMerger.ts';
 import { createAnalogDecoder } from '../../src/lib/sensors/analogDecoder.ts';
 import { calibrateForce, readStoredGain } from '../../src/lib/sensors/forceCalibration.ts';
@@ -411,6 +413,40 @@ near(simulatedSignal(BUMP_PERIOD_S + BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9)
   assert.equal(ramp.fit, 'quadratic');
   assert.deepEqual(ramp.missing, []);
   assert.equal(ramp.triggerMode, 'immediate');
+}
+
+// --- derived channels and plot choices ----------------------------------------
+{
+  const channels: SensorChannel[] = [
+    { id: 'ch1', name: 'Force Plate (CH 1)', unit: 'N', quantity: 'Force' },
+    { id: 'ch2', name: 'Force Plate (CH 2)', unit: 'N', quantity: 'Force' },
+    { id: 'dig1', name: 'Motion Detector (DIG 1)', unit: 'm', quantity: 'Position' },
+  ];
+  const all = withDerived(channels);
+  assert.deepEqual(all.slice(3).map((entry) => [entry.id, entry.name, entry.unit]), [
+    ['dig1:velocity', 'Velocity (DIG 1)', 'm/s'],
+  ]);
+  assert.equal(baseId('dig1:velocity'), 'dig1');
+
+  // Constant speed gives that speed, at the ends too and at slow sampling.
+  for (const step of [0.05, 1]) {
+    const t = Array.from({ length: 20 }, (_, i) => i * step);
+    velocity(t, t.map((time) => 2 - 0.5 * time)).forEach((v) => assert.ok(Math.abs(v + 0.5) < 1e-9, `${v}`));
+  }
+  const gap = velocity([0, 0.05, 0.1], [1, Number.NaN, 1.2]);
+  assert.ok(Number.isNaN(gap[1]));
+  assert.ok(Math.abs(gap[0] - 2) < 1e-9);
+  assert.ok(Number.isNaN(velocity([0], [1])[0]));
+
+  const first = { key: 1, show: null };
+  assert.deepEqual(shownIds(first, all, ''), ['ch1', 'ch2'], 'alike sensors share a graph');
+  assert.deepEqual(shownIds(first, all, 'dig1'), ['dig1']);
+  assert.deepEqual(shownIds({ key: 1, show: [] }, all, ''), [], 'an empty choice stays empty');
+  assert.deepEqual(shownIds({ key: 1, show: ['gone'] }, all, ''), ['ch1', 'ch2']);
+  assert.deepEqual(toggled(['ch1'], 'dig1'), ['ch1', 'dig1']);
+  assert.deepEqual(toggled(['ch1', 'dig1'], 'ch1'), ['dig1']);
+  assert.deepEqual(nextPlot([first], all, 'dig1'), { key: 2, show: ['ch1'] });
+  assert.deepEqual(nextPlot([first, { key: 2, show: ['dig1'] }], all, ''), { key: 3, show: ['dig1:velocity'] });
 }
 
 // --- sample rates -------------------------------------------------------------

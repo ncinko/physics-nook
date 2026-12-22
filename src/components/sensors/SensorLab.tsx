@@ -12,6 +12,9 @@ import Readout from '../shared/Readout';
 import AnalysisStrip from './AnalysisStrip';
 import AxisPopover from './AxisPopover';
 import SensorCard from './SensorCard';
+import PlotPopover from './PlotPopover';
+import { baseId, isDerived, velocity, withDerived } from '../../lib/sensors/derived';
+import { MAX_PLOTS, nextPlot, shownIds, toggled, type PlotSpec } from '../../lib/sensors/plots';
 import MenuBar, { type MenuDef } from './MenuBar';
 import './sensorLab.css';
 import { copyText } from '../../utils/clipboard';
@@ -52,6 +55,14 @@ const LIVE_REFRESH_MS = 100;
 const MAX_PLOT_POINTS = 700;
 /** Graph height in plot units (width is 720): taller than the shared 380 default. */
 const PLOT_HEIGHT = 480;
+/** Height of each graph when there is more than one. */
+const SHORT_PLOT_HEIGHT = 320;
+
+/** The margin the plot adds around automatic bounds, so shared time axes match. */
+const paddedRange = ({ min, max }: AxisRange): AxisRange => {
+  const pad = (max - min || 1) * 0.06;
+  return { min: min - pad, max: max + pad };
+};
 const MAX_LIVE_SAMPLES = 12000;
 
 type Mode = 'explore' | 'analyze';
@@ -141,15 +152,18 @@ export default function SensorLab() {
   const [triggerMode, setTriggerMode] = useState<TriggerMode>('immediate');
   const [triggerLevel, setTriggerLevel] = useState('1');
   const [overlay, setOverlay] = useState(false);
-  /** Draw every channel that shares the selected one's quantity and unit. */
-  const [together, setTogether] = useState(true);
+  const [plots, setPlots] = useState<PlotSpec[]>([{ key: 1, show: null }]);
+  /** The graph that Analyze and Save plot image act on. */
+  const [activeKey, setActiveKey] = useState(1);
   const [mode, setMode] = useState<Mode>('explore');
   const [fitRange, setFitRange] = useState<TimeRange | null>(null);
   const [fitKind, setFitKind] = useState<FitKind>('none');
-  const [pins, setPins] = useState<PlotPin[]>([]);
-  const [openAxis, setOpenAxis] = useState<'x' | 'y' | null>(null);
+  /** Pinned points by plot key. */
+  const [pins, setPins] = useState<Record<number, PlotPin[]>>({});
+  const [openMenu, setOpenMenu] = useState<{ key: number; kind: 'x' | 'y' | 'data' } | null>(null);
   const [xRange, setXRange] = useState<AxisRange | null>(null);
-  const [yRange, setYRange] = useState<AxisRange | null>(null);
+  /** Fixed vertical ranges by plot key; absent means automatic. */
+  const [yRanges, setYRanges] = useState<Record<number, AxisRange | null>>({});
   const [layout, setLayout] = useState<ExportLayout>('wide');
   const [labId, setLabId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -179,16 +193,9 @@ export default function SensorLab() {
   }, [runs, loaded]);
 
   useEffect(() => {
-    // Ranges are in the channel units; a different channel starts on auto.
-    setXRange(null);
-    setYRange(null);
-    setOpenAxis(null);
-  }, [channelId]);
-
-  useEffect(() => {
     // Pins are points on one particular view of one run.
-    setPins([]);
-  }, [activeRunId, overlay, channelId, together]);
+    setPins({});
+  }, [activeRunId, overlay]);
 
   // The run extent, so a zoomed view can be turned into an analysis window.
   const runExtent = (): AxisRange | null =>
@@ -209,7 +216,7 @@ export default function SensorLab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [xRange]);
 
-  const closeAxis = useCallback(() => setOpenAxis(null), []);
+  const closeMenu = useCallback(() => setOpenMenu(null), []);
 
   const activeRun = runs.find((run) => run.id === activeRunId) ?? null;
   // Connected sensors in their chosen units.
@@ -218,8 +225,22 @@ export default function SensorLab() {
     return scale ? { ...entry, unit: scale.unit } : entry;
   });
   // A saved run is read by its own channels, whatever is plugged in now.
-  const viewChannels = activeRun && !overlay ? activeRun.channels : liveChannels;
-  const channel = viewChannels.find((entry) => entry.id === channelId) ?? viewChannels[0] ?? null;
+  const viewChannels = withDerived(activeRun && !overlay ? activeRun.channels : liveChannels);
+  const activePlot = plots.find((plot) => plot.key === activeKey) ?? plots[0];
+  const activeShown = shownIds(activePlot, viewChannels, channelId);
+  const channel =
+    viewChannels.find((entry) => entry.id === (activeShown.includes(channelId) ? channelId : activeShown[0])) ??
+    null;
+  /** The measured sensor that a recording triggers on. */
+  const triggerChannel =
+    liveChannels.find((entry) => entry.id === baseId(channel?.id ?? '')) ?? liveChannels[0] ?? null;
+
+  /** Changes what a graph shows; its range and pins belonged to the old data. */
+  const showOn = (key: number, show: string[]) => {
+    setPlots((current) => current.map((plot) => (plot.key === key ? { ...plot, show } : plot)));
+    setYRanges((current) => ({ ...current, [key]: null }));
+    setPins((current) => ({ ...current, [key]: [] }));
+  };
   const connected = status.kind === 'ready' || status.kind === 'streaming';
   /** A real interface is identifying its sensors; the stream has not begun. */
   const linking = status.kind === 'connecting';
@@ -345,7 +366,7 @@ export default function SensorLab() {
 
   const startRecording = async () => {
     const source = sourceRef.current;
-    if (!channel || !source) return;
+    if (!triggerChannel || !source) return;
     setStarting(true);
     await source.collect(1 / Number(rate));
     setStarting(false);
@@ -355,7 +376,7 @@ export default function SensorLab() {
       channels: liveChannels,
       trigger: {
         mode: Number.isFinite(level) ? triggerMode : 'immediate',
-        channelId: channel.id,
+        channelId: triggerChannel.id,
         level: Number.isFinite(level) ? level : 0,
       },
       preTriggerSeconds: 0.5,
@@ -368,8 +389,8 @@ export default function SensorLab() {
     setOverlay(false);
     setMode('explore');
     setFitRange(null);
-    setPins([]);
-    setOpenAxis(null);
+    setPins({});
+    setOpenMenu(null);
     setRecording(true);
     setNotice(null);
   };
@@ -436,7 +457,7 @@ export default function SensorLab() {
     convertRef.current[id] = { from, to };
     setUnits((current) => ({ ...current, [id]: unit }));
     clearLive();
-    setYRange(null);
+    setYRanges({});
   };
 
   const showLive = () => {
@@ -455,11 +476,18 @@ export default function SensorLab() {
   const channelIndex = (run: SensorRun, id: string) => run.channels.findIndex((c) => c.id === id);
 
   // --- plotting -------------------------------------------------------------
-  const analysisY = useMemo(() => {
-    if (!activeRun || !channel) return null;
-    const index = channelIndex(activeRun, channel.id);
-    return index === -1 ? null : activeRun.values[index];
-  }, [activeRun, channel]);
+  /** A channel's values along a saved run, or null if the run lacks its sensor. */
+  const runValues = (run: SensorRun, id: string): number[] | null => {
+    const index = channelIndex(run, baseId(id));
+    if (index === -1) return null;
+    return isDerived(id) ? velocity(run.t, run.values[index]) : run.values[index];
+  };
+
+  const analysisY = useMemo(
+    () => (activeRun && channel ? runValues(activeRun, channel.id) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeRun, channel?.id],
+  );
 
   const windowRange: TimeRange | null = activeRun
     ? (fitRange ?? { min: 0, max: activeRun.t[activeRun.t.length - 1] ?? 1 })
@@ -472,24 +500,22 @@ export default function SensorLab() {
         : null,
     // windowRange is derived from fitRange and activeRun.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [analyzing, activeRun, analysisY, fitRange, fitKind, channel],
+    [analyzing, activeRun, analysisY, fitRange, fitKind, channel?.id, channel?.unit],
   );
   const fitCurve = fitSummary && windowRange ? sampleFit(fitSummary, windowRange) : null;
 
-  // Channels that can share the selected channel's axis, itself included.
-  const alike = channel
-    ? viewChannels.filter((entry) => entry.quantity === channel.quantity && entry.unit === channel.unit)
-    : [];
-  const plotted = channel ? (together && alike.length > 1 ? alike : [channel]) : [];
-
-  const buildSeries = (): PlotSeries[] => {
-    if (!channel) return [];
+  const buildSeries = (ids: readonly string[]): PlotSeries[] => {
+    // A channel keeps its colour and marker on every graph it appears on.
+    const chosen = viewChannels
+      .map((entry, order) => ({ entry, order }))
+      .filter(({ entry }) => ids.includes(entry.id));
     const styled = (order: number) => ({ color: trackColor(order), shape: trackShape(order) });
     if (!activeRun && !overlay) {
       const live = liveRef.current;
       const origin = recStartRef.current;
-      return plotted.map((entry, order) => {
-        const y = live.v[entry.id] ?? [];
+      return chosen.map(({ entry, order }) => {
+        const measured = live.v[baseId(entry.id)] ?? [];
+        const y = isDerived(entry.id) ? velocity(live.t, measured) : measured;
         const points = live.t
           .map((t, i) => ({ x: origin === null ? t : t - origin, y: y[i], sigmaX: null, sigmaY: null }))
           .filter((point) => Number.isFinite(point.y) && (origin === null || point.x >= 0));
@@ -504,31 +530,45 @@ export default function SensorLab() {
     const shown = overlay ? runs : activeRun ? [activeRun] : [];
     return shown
       .flatMap((run) =>
-        plotted.flatMap((entry) => {
-          const index = channelIndex(run, entry.id);
-          return index === -1 ? [] : [{ run, entry, index }];
+        chosen.flatMap(({ entry, order }) => {
+          const values = runValues(run, entry.id);
+          return values ? [{ run, entry, order, values }] : [];
         }),
       )
-      .map(({ run, entry, index }, order) => ({
+      .map(({ run, entry, order, values }, index) => ({
         key: `${run.id}-${entry.id}`,
-        label: plotted.length > 1 ? `${run.label}, ${entry.name}` : run.label,
-        ...styled(order),
+        label: chosen.length > 1 ? `${run.label}, ${entry.name}` : run.label,
+        ...styled(overlay ? index : order),
         // A NaN is a dropout (an echo out of range): leave a gap, not a point.
         points: decimate(
           run.t
-            .map((x, i) => ({ x, y: run.values[index][i], sigmaX: null, sigmaY: null }))
+            .map((x, i) => ({ x, y: values[i], sigmaX: null, sigmaY: null }))
             .filter((point) => Number.isFinite(point.y)),
         ),
         faded: false,
       }));
   };
+
+  const axisNames = (ids: readonly string[]) => {
+    const names = viewChannels
+      .filter((entry) => ids.includes(entry.id))
+      .map((entry) => `${entry.quantity} (${entry.unit})`);
+    return [...new Set(names)].join(', ') || 'Choose data';
+  };
+
   // Not memoised: the live branch reads refs and must follow every tick render.
-  const series = buildSeries();
-  const plotPoints = series.flatMap((entry) => entry.points);
-  const autoX = boundsOf(plotPoints.map((point) => point.x)) ?? { min: 0, max: 1 };
-  const autoY = boundsOf(plotPoints.map((point) => point.y)) ?? { min: 0, max: 1 };
+  const graphs = plots.map((plot) => {
+    const ids = shownIds(plot, viewChannels, channelId);
+    return { plot, ids, series: buildSeries(ids), yLabel: axisNames(ids) };
+  });
+  const activeGraph = graphs.find((graph) => graph.plot.key === activePlot.key) ?? graphs[0];
+  const plotPoints = activeGraph.series.flatMap((entry) => entry.points);
+  const allPoints = graphs.flatMap((graph) => graph.series.flatMap((entry) => entry.points));
+  // One time axis for every graph, so events line up down the page.
+  const autoX = boundsOf(allPoints.map((point) => point.x)) ?? { min: 0, max: 1 };
   const shownX = xRange ?? autoX;
-  const shownY = yRange ?? autoY;
+  const sharedX = xRange ?? (graphs.length > 1 ? paddedRange(autoX) : null);
+  const pinCount = Object.values(pins).reduce((sum, list) => sum + list.length, 0);
 
   const stats =
     analyzing && activeRun && analysisY ? seriesStats(activeRun.t, analysisY, windowRange) : null;
@@ -536,11 +576,16 @@ export default function SensorLab() {
     analyzing && activeRun && analysisY ? integrate(activeRun.t, analysisY, windowRange) : null;
 
   const xLabel = 'Time (s)';
-  const yLabel = channel ? `${channel.quantity} (${channel.unit})` : 'Value';
   const viewingLive = activeRunId === null && !overlay;
 
-  const formatHover = (point: PlotPin) =>
-    `${overlay || plotted.length > 1 ? `${point.seriesLabel}: ` : ''}t = ${fmt(point.x)} s · ${channel?.quantity ?? 'value'} = ${fmt(point.y)} ${channel?.unit ?? ''}`.trim();
+  const formatHover = (ids: readonly string[]) => (point: PlotPin) => {
+    // The series key ends in the channel id; the longest match is the channel.
+    const entry = viewChannels
+      .filter((candidate) => point.seriesKey.endsWith(`-${candidate.id}`))
+      .sort((a, b) => b.id.length - a.id.length)[0];
+    const prefix = overlay || ids.length > 1 ? `${point.seriesLabel}: ` : '';
+    return `${prefix}t = ${fmt(point.x)} s · ${entry?.quantity ?? 'value'} = ${fmt(point.y)} ${entry?.unit ?? ''}`.trim();
+  };
 
   // --- export ---------------------------------------------------------------
   const exportRuns = overlay || !activeRun ? runs : [activeRun];
@@ -560,7 +605,7 @@ export default function SensorLab() {
         plotRef.current,
         {
           title: `Sensor Lab — ${activeRun?.label ?? 'live'}`,
-          captionLines: [yLabel, ...(fitSummary ? [`${fitSummary.equation} (R² = ${fmt(fitSummary.rSquared, 4)})`] : [])],
+          captionLines: [activeGraph.yLabel, ...(fitSummary ? [`${fitSummary.equation} (R² = ${fmt(fitSummary.rSquared, 4)})`] : [])],
         },
         'sensor-lab-plot.png',
       );
@@ -582,7 +627,10 @@ export default function SensorLab() {
     setDuration(setup.duration);
     setTriggerMode(setup.triggerMode);
     setTriggerLevel(setup.triggerLevel);
-    if (setup.channelId) setChannelId(setup.channelId);
+    if (setup.channelId) {
+      setChannelId(setup.channelId);
+      showOn(activePlot.key, [setup.channelId]);
+    }
     // A lab starts from the live graph, with nothing carried over from before.
     if (connected) showLive();
     setMode('explore');
@@ -599,13 +647,16 @@ export default function SensorLab() {
     if (!labId) return;
     const lab = findLab(labId);
     const target = lab ? resolveLab(lab, liveChannels).channelId : null;
-    if (target) setChannelId(target);
+    if (target) {
+      setChannelId(target);
+      showOn(activeKey, [target]);
+    }
     // Only a change in what is connected should re-pick the channel.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [channels]);
 
   // --- menus ----------------------------------------------------------------
-  const hasZoom = xRange !== null || yRange !== null;
+  const hasZoom = xRange !== null || Object.values(yRanges).some(Boolean);
   const menus: MenuDef[] = [
     {
       id: 'labs',
@@ -681,9 +732,9 @@ export default function SensorLab() {
         {
           type: 'item',
           id: 'clear-pins',
-          label: pins.length > 0 ? `Clear pins (${pins.length})` : 'Clear pins',
-          disabled: pins.length === 0,
-          onSelect: () => setPins([]),
+          label: pinCount > 0 ? `Clear pins (${pinCount})` : 'Clear pins',
+          disabled: pinCount === 0,
+          onSelect: () => setPins({}),
         },
         {
           type: 'item',
@@ -692,7 +743,7 @@ export default function SensorLab() {
           disabled: !hasZoom,
           onSelect: () => {
             setXRange(null);
-            setYRange(null);
+            setYRanges({});
           },
         },
       ],
@@ -910,9 +961,9 @@ export default function SensorLab() {
                   {overlay ? 'All runs' : (activeRun?.label ?? (recording ? 'Recording' : 'Live'))}
                 </p>
                 <div className="flex items-center gap-2">
-                  {pins.length > 0 && !analyzing ? (
-                    <Button variant="secondary" onClick={() => setPins([])}>
-                      Clear pins ({pins.length})
+                  {pinCount > 0 && !analyzing ? (
+                    <Button variant="secondary" onClick={() => setPins({})}>
+                      Clear pins ({pinCount})
                     </Button>
                   ) : null}
                   <div role="group" aria-label="Plot mode" className="inline-flex gap-1">
@@ -935,64 +986,144 @@ export default function SensorLab() {
                   </div>
                 </div>
               </div>
-              <div className="sensor-lab-plot relative [&_svg]:mx-auto [&_svg]:max-h-[60vh]">
-                <AnalysisPlot
-                  series={series}
-                  xLabel={xLabel}
-                  yLabel={yLabel}
-                  fitCurve={fitCurve}
-                  fitColor="var(--accent-red)"
-                  fitRange={analyzing ? windowRange : null}
-                  onFitRangeChange={(min, max) => setFitRange({ min, max })}
-                  residuals={null}
-                  summary={
-                    fitSummary
-                      ? `${fitSummary.equation}`
-                      : activeRun
-                        ? `${activeRun.label}, ${activeRun.t.length} samples`
-                        : 'Live view'
-                  }
-                  exportRef={plotRef}
-                  emptyMessage="Connect sensors to see a live graph."
-                  xRange={xRange}
-                  yRange={yRange}
-                  hover={!analyzing}
-                  formatHover={formatHover}
-                  pins={analyzing ? [] : pins}
-                  onPinsChange={viewingLive || analyzing ? undefined : setPins}
-                  onAxisLabelClick={(axis) => setOpenAxis((current) => (current === axis ? null : axis))}
-                  xCustom={xRange !== null}
-                  yCustom={yRange !== null}
-                  plotHeight={PLOT_HEIGHT}
-                />
-                {openAxis === 'x' ? (
-                  <AxisPopover
-                    axis="x"
-                    label="Time"
-                    unit="s"
-                    range={shownX}
-                    manual={xRange !== null}
-                    onChange={setXRange}
-                    onClose={closeAxis}
-                    className="bottom-14 left-1/2 -translate-x-1/2"
-                  />
-                ) : null}
-                {openAxis === 'y' ? (
-                  <AxisPopover
-                    axis="y"
-                    label={channel?.quantity ?? 'Value'}
-                    unit={channel?.unit ?? ''}
-                    range={shownY}
-                    manual={yRange !== null}
-                    onChange={setYRange}
-                    onClose={closeAxis}
-                    className="left-20 top-1/2 -translate-y-1/2"
-                  />
-                ) : null}
-              </div>
+              {graphs.map(({ plot, ids, series, yLabel }, index) => {
+                const active = plot.key === activePlot.key;
+                const many = graphs.length > 1;
+                const range = yRanges[plot.key] ?? null;
+                const autoY = boundsOf(series.flatMap((entry) => entry.points).map((point) => point.y));
+                const menu = openMenu?.key === plot.key ? openMenu.kind : null;
+                const toggleMenu = (kind: 'x' | 'y' | 'data') => {
+                  setActiveKey(plot.key);
+                  setOpenMenu(menu === kind ? null : { key: plot.key, kind });
+                };
+                return (
+                  <div
+                    key={plot.key}
+                    role="group"
+                    aria-label={`Plot ${index + 1}`}
+                    onPointerDownCapture={() => setActiveKey(plot.key)}
+                    className={`sensor-lab-plot relative [&_svg]:mx-auto [&_svg]:max-h-[60vh] ${
+                      many ? `rounded-lg border ${active ? 'border-[var(--accent-blue)]' : 'border-transparent'}` : ''
+                    }`}
+                  >
+                    <AnalysisPlot
+                      series={series}
+                      xLabel={xLabel}
+                      yLabel={yLabel}
+                      fitCurve={active ? fitCurve : null}
+                      fitColor="var(--accent-red)"
+                      fitRange={analyzing ? windowRange : null}
+                      onFitRangeChange={(min, max) => setFitRange({ min, max })}
+                      residuals={null}
+                      summary={
+                        active && fitSummary
+                          ? `${fitSummary.equation}`
+                          : `${activeRun ? activeRun.label : 'Live view'}: ${yLabel}`
+                      }
+                      exportRef={active ? plotRef : undefined}
+                      emptyMessage={
+                        ids.length === 0
+                          ? 'Click the vertical axis title to choose what to plot.'
+                          : 'Connect sensors to see a live graph.'
+                      }
+                      xRange={sharedX}
+                      yRange={range}
+                      hover={!analyzing}
+                      formatHover={formatHover(ids)}
+                      pins={analyzing ? [] : (pins[plot.key] ?? [])}
+                      onPinsChange={
+                        viewingLive || analyzing
+                          ? undefined
+                          : (next) => setPins((current) => ({ ...current, [plot.key]: next }))
+                      }
+                      onAxisClick={toggleMenu}
+                      onYLabelClick={() => toggleMenu('data')}
+                      xCustom={xRange !== null}
+                      yCustom={range !== null}
+                      plotHeight={many ? SHORT_PLOT_HEIGHT : PLOT_HEIGHT}
+                    />
+                    {many ? (
+                      <button
+                        type="button"
+                        aria-label={`Remove plot ${index + 1}`}
+                        title="Remove plot"
+                        className="absolute right-1 top-1 rounded p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                        onClick={() => {
+                          setPlots((current) => current.filter((other) => other.key !== plot.key));
+                          setOpenMenu(null);
+                        }}
+                      >
+                        <X aria-hidden="true" className="h-4 w-4" />
+                      </button>
+                    ) : null}
+                    {menu === 'x' ? (
+                      <AxisPopover
+                        label="Time"
+                        unit="s"
+                        range={shownX}
+                        manual={xRange !== null}
+                        onChange={setXRange}
+                        onClose={closeMenu}
+                        className="bottom-14 left-1/2 -translate-x-1/2"
+                      />
+                    ) : null}
+                    {menu === 'y' ? (
+                      <AxisPopover
+                        label="Vertical"
+                        unit={yLabel}
+                        range={range ?? autoY ?? { min: 0, max: 1 }}
+                        manual={range !== null}
+                        onChange={(next) => setYRanges((current) => ({ ...current, [plot.key]: next }))}
+                        onClose={closeMenu}
+                        className="left-20 top-1/2 -translate-y-1/2"
+                      />
+                    ) : null}
+                    {menu === 'data' ? (
+                      <PlotPopover
+                        label="What to plot"
+                        onClose={closeMenu}
+                        className="left-10 top-1/2 -translate-y-1/2"
+                      >
+                        <p className="type-label m-0">Plot</p>
+                        {viewChannels.map((entry) => (
+                          <label key={entry.id} className="inline-flex items-center gap-2 text-sm">
+                            <input
+                              type="checkbox"
+                              checked={ids.includes(entry.id)}
+                              onChange={() => showOn(plot.key, toggled(ids, entry.id))}
+                            />
+                            <span>
+                              {entry.name} ({entry.unit})
+                            </span>
+                          </label>
+                        ))}
+                      </PlotPopover>
+                    ) : null}
+                  </div>
+                );
+              })}
+              {plots.length < MAX_PLOTS && viewChannels.length > 0 ? (
+                <div>
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      const added = nextPlot(plots, viewChannels, channelId);
+                      // Pin down what the others show, so adding one changes none of them.
+                      setPlots([
+                        ...plots.map((plot) => ({ ...plot, show: shownIds(plot, viewChannels, channelId) })),
+                        added,
+                      ]);
+                      setActiveKey(added.key);
+                      setOpenMenu(null);
+                    }}
+                  >
+                    Add plot
+                  </Button>
+                </div>
+              ) : null}
               {analyzing && activeRun && windowRange ? (
                 <AnalysisStrip
-                  runLabel={activeRun.label}
+                  runLabel={channel ? `${activeRun.label}, ${channel.name}` : activeRun.label}
                   window={windowRange}
                   unit={channel?.unit ?? ''}
                   stats={stats}
@@ -1003,8 +1134,8 @@ export default function SensorLab() {
                 />
               ) : (
                 <p className="type-supporting m-0 text-[var(--text-muted)]">
-                  Hover over the graph to read values and click a point to pin it. Click an axis label to set
-                  its range.
+                  Hover over the graph to read values and click a point to pin it. Click the vertical axis
+                  title to choose what to plot, and an axis or its numbers to set the range.
                 </p>
               )}
             </>
@@ -1034,9 +1165,12 @@ export default function SensorLab() {
                   key={`${entry.id}-${entry.name}`}
                   channel={entry}
                   value={fmt(latestRef.current[entry.id])}
-                  selected={entry.id === channel?.id}
+                  selected={entry.id === baseId(channel?.id ?? '')}
                   disabled={recording}
-                  onSelect={() => setChannelId(entry.id)}
+                  onSelect={() => {
+                    setChannelId(entry.id);
+                    showOn(activePlot.key, [entry.id]);
+                  }}
                   onZero={() => tare(entry.id)}
                   onUnit={(unit) => chooseUnit(entry.id, unit)}
                   calibration={
@@ -1053,20 +1187,10 @@ export default function SensorLab() {
                   }
                 />
               ))}
-              {channel && alike.length > 1 ? (
-                <label className="inline-flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={together}
-                    onChange={(event) => setTogether(event.target.checked)}
-                  />
-                  <span>Graph all {channel.quantity.toLowerCase()} sensors together</span>
-                </label>
-              ) : null}
             </section>
           ) : null}
 
-          {connected && channel && liveChannels.length > 0 ? (
+          {connected && triggerChannel ? (
             <section aria-label="Collect" className="flex flex-col gap-3">
               <div className="flex flex-wrap items-center gap-3">
                 <Select
@@ -1092,7 +1216,7 @@ export default function SensorLab() {
                       onChange={(event) => setTriggerLevel(event.target.value)}
                       className="w-20 rounded-md border border-[var(--grid-line)] bg-[var(--surface-plot)] px-2 py-1 text-right font-mono tabular-nums"
                     />
-                    <span className="text-[var(--text-muted)]">{channel.unit}</span>
+                    <span className="text-[var(--text-muted)]">{triggerChannel.unit}</span>
                   </label>
                 ) : null}
               </div>

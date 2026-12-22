@@ -4,6 +4,7 @@
  */
 import { MAX_COLS, MAX_ROWS, cellKey, contains, keyCol, keyRow } from './address.ts';
 import type { CellRange } from './address.ts';
+import type { Chart, ErrorBars } from './chartTypes.ts';
 import {
   adjustFormula,
   adjustSpan,
@@ -100,8 +101,30 @@ const mapFeatures = (sheet: Sheet, change: (range: CellRange) => CellRange | nul
   });
 };
 
-/** Formulas kept outside cells: in conditional formats. */
-const rewriteFormats = (sheet: Sheet, rewrite: (formula: string, sheet: Sheet) => string): Command[] => {
+/** A chart with every reference changed; the same object when none is. */
+const rewriteChart = (chart: Chart, rewrite: (formula: string) => string): Chart => {
+  let changed = false;
+  const next = (formula: string): string => {
+    const out = rewrite(formula);
+    changed ||= out !== formula;
+    return out;
+  };
+  const bars = (error: ErrorBars): ErrorBars => (error.type === 'cells' ? { ...error, source: next(error.source) } : error);
+  const out: Chart = {
+    ...chart,
+    labels: chart.labels === null ? null : next(chart.labels),
+    series: chart.series.map((series) => ({
+      ...series,
+      values: next(series.values),
+      ...(series.xError ? { xError: bars(series.xError) } : {}),
+      ...(series.yError ? { yError: bars(series.yError) } : {}),
+    })),
+  };
+  return changed ? out : chart;
+};
+
+/** Formulas kept outside cells: in conditional formats and charts. */
+const rewriteFeatures = (sheet: Sheet, rewrite: (formula: string, sheet: Sheet) => string): Command[] => {
   let changed = false;
   const formats = sheet.formats.map((format) => {
     if (format.type !== 'single') return format;
@@ -110,7 +133,11 @@ const rewriteFormats = (sheet: Sheet, rewrite: (formula: string, sheet: Sheet) =
     changed = true;
     return { ...format, condition: { ...format.condition, values } };
   });
-  return changed ? setFeatures(sheet, { formats }) : [];
+  const charts = sheet.charts.map((chart) => rewriteChart(chart, (formula) => rewrite(formula, sheet)));
+  return setFeatures(sheet, {
+    ...(changed ? { formats } : {}),
+    ...(charts.some((chart, i) => chart !== sheet.charts[i]) ? { charts } : {}),
+  });
 };
 
 /** Rewrites every formula, returning the commands that put the old ones back. */
@@ -132,7 +159,7 @@ const rewriteFormulas = (workbook: Workbook, rewrite: (formula: string, sheet: S
     }
     return [
       ...(old.length ? [{ type: 'setCells', sheetId: sheet.id, cells: old } as const] : []),
-      ...rewriteFormats(sheet, rewrite),
+      ...rewriteFeatures(sheet, rewrite),
     ];
   });
 
@@ -211,6 +238,13 @@ const changeLines = (workbook: Workbook, sheet: Sheet, axis: Axis, at: number, c
     const span = adjustSpan(range[lo], range[hi], at, count);
     return span && span[0] === range[lo] && span[1] === range[hi] ? range : span && { ...range, [lo]: span[0], [hi]: span[1] };
   });
+  // A chart stays with the cell under its corner, or with the next one when that is deleted.
+  const place = axis === 'row' ? 'row' : 'col';
+  const charts = sheet.charts.map((chart) => {
+    const next = chart[place] < at ? chart[place] : count < 0 && chart[place] < at - count ? at : chart[place] + count;
+    return next === chart[place] ? chart : { ...chart, [place]: Math.min(next, size + count - 1) };
+  });
+  if (charts.some((chart, i) => chart !== sheet.charts[i])) features.unshift(...setFeatures(sheet, { charts }));
   const frozenKey = axis === 'row' ? 'frozenRows' : 'frozenCols';
   const frozen = sheet[frozenKey];
   if (at < frozen) sheet[frozenKey] = Math.max(at, frozen + count);
@@ -282,16 +316,17 @@ const moveCells = (workbook: Workbook, command: Extract<Command, { type: 'moveCe
 /** `moveCells` also edits formulas on other sheets; this records those. */
 const withOtherSheets = (workbook: Workbook, skip: readonly string[], change: () => Command): Command => {
   const others = workbook.sheets.filter((sheet) => !skip.includes(sheet.id)).map((sheet) => [sheet, new Map(sheet.cells)] as const);
-  const formats = workbook.sheets.map((sheet) => [sheet, sheet.formats] as const);
+  const features = workbook.sheets.map((sheet) => [sheet, sheet.formats, sheet.charts] as const);
   const undo = change();
   const commands = others.flatMap(([sheet, old]): Command[] => {
     const cells: CellChange[] = [];
     for (const [key, cell] of old) if (sheet.cells.get(key) !== cell) cells.push({ row: keyRow(key), col: keyCol(key), cell });
     return cells.length ? [{ type: 'setCells', sheetId: sheet.id, cells }] : [];
   });
-  // Set last, so the formats return to exactly what they were.
-  const oldFormats = formats.flatMap(([sheet, old]): Command[] => (sheet.formats === old ? [] : [{ type: 'setFeatures', sheetId: sheet.id, features: { formats: old } }]));
-  return { type: 'batch', commands: [undo, ...commands, ...oldFormats] };
+  // Set last, so these return to exactly what they were.
+  const oldFeatures = features.flatMap(([sheet, formats, charts]): Command[] =>
+    sheet.formats === formats && sheet.charts === charts ? [] : [{ type: 'setFeatures', sheetId: sheet.id, features: { formats, charts } }]);
+  return { type: 'batch', commands: [undo, ...commands, ...oldFeatures] };
 };
 
 export const applyCommand = (workbook: Workbook, command: Command): Command => {

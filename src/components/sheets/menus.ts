@@ -146,7 +146,7 @@ export const MENU_BAR: BarMenu[] = [
     items: (app) => [
       { label: 'Rows', items: () => list(app, 'rowsAbove', 'rowsBelow') },
       { label: 'Columns', items: () => list(app, 'colsLeft', 'colsRight') },
-      ...list(app, 'addSheet', null),
+      ...list(app, 'addSheet', null, 'chart'),
       { label: 'Function', items: () => functionItems(app) },
       ...list(app, 'link', null, 'checkbox', 'dropdown', null, 'note'),
     ],
@@ -181,6 +181,9 @@ export const MENU_BAR: BarMenu[] = [
   },
   { name: 'Help', items: (app) => list(app, 'allFunctions', 'shortcuts', 'saving') },
 ];
+
+/** The menu of the selected chart. */
+export const chartMenu = (app: App): MenuItem[] => list(app, 'editChart', 'downloadChart', 'duplicateChart', null, 'deleteChart');
 
 /** The right-click menu of the grid. */
 export const gridMenu = (app: App): MenuItem[] => {

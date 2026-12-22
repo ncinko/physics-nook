@@ -12,6 +12,7 @@ import { Session } from '../../src/lib/sheets/session.ts';
 import { selectRange } from '../../src/lib/sheets/selection.ts';
 import { SHORTCUTS, matchShortcut, shortcutLabel } from '../../src/lib/sheets/shortcuts.ts';
 import { applyBorders, applyStyle, mergeSelection, setBanding, unmerge } from '../../src/lib/sheets/formatting.ts';
+import { addChart, pasteChart, placeChart } from '../../src/lib/sheets/chartActions.ts';
 import { insertCheckboxes, quickSort, setFilterColumn, setRule, toggleFilter, trimSelection } from '../../src/lib/sheets/dataActions.ts';
 import { at, tidy, workbookOf } from './helpers.ts';
 import type { Cells } from './helpers.ts';
@@ -424,6 +425,9 @@ const randomActions = (): void => {
       () => toggleFilter(session),
       () => setFilterColumn(session, session.sheet.filter?.range.c1 ?? 0, random(2) ? { hidden: ['2', '3', ''] } : null),
       () => quickSort(session, random(2) === 0),
+      () => { addChart(session); },
+      () => { const [chart] = session.sheet.charts; if (chart) placeChart(session, chart.id, { x: random(900), y: random(500), width: 300, height: 200 }, 'move chart'); },
+      () => { const [chart] = session.sheet.charts; if (chart) pasteChart(session, chart, session.activeSheetId); },
       () => setBanding(session, session.selection.ranges[0], random(3) ? { header: null, first: '#ffffff', second: '#eeeeee' } : null),
       () => session.run('rule', {
         type: 'setFeatures', sheetId: session.activeSheetId,

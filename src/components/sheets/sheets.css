@@ -594,6 +594,169 @@
   white-space: nowrap;
 }
 
+/* Charts */
+.nook-sheets .ns-chart-pane {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.nook-sheets .ns-chart-window {
+  position: sticky;
+  overflow: hidden;
+}
+
+.nook-sheets .ns-chart-sheet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.nook-sheets .ns-chart {
+  position: absolute;
+  pointer-events: auto;
+  outline: 1px solid var(--ns-panel-line);
+  background: var(--ns-cell);
+  user-select: none;
+}
+
+.nook-sheets .ns-chart:is(.ns-chart-selected, :focus-visible) {
+  outline: 2px solid var(--ns-accent);
+}
+
+.nook-sheets .ns-chart-selected {
+  z-index: 1;
+  touch-action: none;
+  cursor: move;
+}
+
+.nook-sheets .ns-chart-picture svg {
+  display: block;
+}
+
+.nook-sheets .ns-chart-mark {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 2px solid;
+  border-radius: 50%;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.nook-sheets .ns-chart-tip {
+  position: absolute;
+  z-index: 1;
+  width: max-content;
+  max-width: 230px;
+  padding: 5px 9px;
+  border: 1px solid var(--ns-panel-line);
+  border-radius: 4px;
+  background: var(--ns-panel);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.nook-sheets .ns-chart-buttons {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+}
+
+.nook-sheets .ns-chart-buttons button[aria-haspopup] {
+  opacity: 0;
+}
+
+.nook-sheets :is(.ns-chart:hover, .ns-chart:focus-within, .ns-chart-selected) .ns-chart-buttons button[aria-haspopup] {
+  opacity: 1;
+}
+
+.nook-sheets .ns-chart-edge {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--ns-cell);
+  background: var(--ns-accent);
+  transform: translate(-50%, -50%);
+}
+
+.nook-sheets .ns-chart-edge-nw { top: 0; left: 0; cursor: nwse-resize; }
+.nook-sheets .ns-chart-edge-n { top: 0; left: 50%; cursor: ns-resize; }
+.nook-sheets .ns-chart-edge-ne { top: 0; left: 100%; cursor: nesw-resize; }
+.nook-sheets .ns-chart-edge-e { top: 50%; left: 100%; cursor: ew-resize; }
+.nook-sheets .ns-chart-edge-se { top: 100%; left: 100%; cursor: nwse-resize; }
+.nook-sheets .ns-chart-edge-s { top: 100%; left: 50%; cursor: ns-resize; }
+.nook-sheets .ns-chart-edge-sw { top: 100%; left: 0; cursor: nesw-resize; }
+.nook-sheets .ns-chart-edge-w { top: 50%; left: 0; cursor: ew-resize; }
+
+/* The chart editor */
+.nook-sheets .ns-text-field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.nook-sheets .ns-text-button {
+  align-self: flex-start;
+  color: var(--ns-link);
+}
+
+.nook-sheets .ns-text-field > .ns-text-button {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.nook-sheets .ns-text-button:hover {
+  text-decoration: underline;
+}
+
+.nook-sheets .ns-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.nook-sheets .ns-series {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+
+.nook-sheets .ns-series > .ns-range-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.nook-sheets .ns-notes {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--ns-note);
+  background: var(--ns-hover);
+}
+
+.nook-sheets .ns-section {
+  border-bottom: 1px solid var(--ns-line);
+}
+
+.nook-sheets .ns-section summary {
+  padding: 6px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nook-sheets .ns-section > div {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 0 14px;
+}
+
 /* Find and replace */
 .nook-sheets .ns-find {
   position: absolute;
@@ -1411,6 +1574,12 @@
 
 /* Touch screens: bigger targets, and text large enough that the page does not zoom in. */
 @media (pointer: coarse) {
+  .nook-sheets .ns-chart-edge {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+  }
+
   .nook-sheets .ns-tool {
     min-width: 36px;
     height: 38px;

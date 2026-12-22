@@ -97,6 +97,8 @@ export class Session {
   view: { zoom: number; formulas: boolean; formulaBar: boolean; found: ReadonlySet<number> | null } = { zoom: 1, formulas: false, formulaBar: true, found: null };
   /** Styles picked up by the paint roller, by row and column. `keep` paints more than once. */
   roller: { styles: (CellStyle | undefined)[][]; keep: boolean } | null = null;
+  /** The chart that is selected, on the active sheet. */
+  chartId: string | null = null;
   /** Set by a lesson while it changes locked cells itself. */
   ignoreLocks = false;
   private measure: Measure = roughMeasure;
@@ -147,6 +149,12 @@ export class Session {
 
   setView(changes: Partial<Session['view']>): void {
     this.view = { ...this.view, ...changes };
+    this.changed();
+  }
+
+  selectChart(id: string | null): void {
+    if (this.chartId === id) return;
+    this.chartId = id;
     this.changed();
   }
 
@@ -414,6 +422,7 @@ export class Session {
       else this.selections.set(id, clampSelection(saved, findSheet(this.workbook, id)));
     }
     this.activeSheetId = ids.has(sheetId) ? sheetId : this.workbook.sheets[0].id;
+    if (!this.sheet.charts.some(({ id }) => id === this.chartId)) this.chartId = null;
     this.conditional = null;
   }
 
@@ -435,6 +444,7 @@ export class Session {
       ? { ...selection, active: mergeStart(merges, selection.active), ranges: selection.ranges.map((range) => expandRange(merges, range)) }
       : selection;
     this.selections.set(this.activeSheetId, whole);
+    this.chartId = null;
     this.message = null;
     this.changed();
     this.emit({ type: 'select', sheetId: this.activeSheetId, selection: whole });
@@ -1154,6 +1164,7 @@ export class Session {
     if (this.edit && !this.isPointing) this.commitEdit();
     if (this.edit?.point) this.edit = { ...this.edit, point: null, text: this.edit.text.slice(0, this.edit.point.start) + this.edit.text.slice(this.edit.point.end), start: this.edit.point.start, end: this.edit.point.start };
     this.activeSheetId = id;
+    this.chartId = null;
     this.tabStart = null;
     this.changed();
     this.emit({ type: 'select', sheetId: id, selection: this.selection });

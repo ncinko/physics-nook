@@ -1,4 +1,4 @@
-/** The panels beside the grid: conditional formatting, input rules, alternating colours and names. */
+/** The panels beside the grid. Conditional formatting, input rules, alternating colours and names are here; charts have a file of their own. */
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { ArrowUp, Bold, Italic, Pencil, Plus, Strikethrough, Trash2, Underline, X } from 'lucide-react';
@@ -12,32 +12,19 @@ import type { Session } from '../../lib/sheets/session';
 import { fixedRange } from '../../lib/sheets/validation';
 import type { ConditionalFormat, InputRule, ScalePoint } from '../../lib/sheets/workbook';
 import type { App, PanelName } from './actions';
-import ColorChoices from './ColorChoices';
+import ChartPanel from './ChartPanel';
+import { ColorField, selectedText } from './fields';
 import { ConditionFields, trimCondition } from './forms';
 
 interface PanelProps {
   app: App;
 }
 
-const selectedText = (session: Session): string => session.selection.ranges.map(rangeName).join(', ');
-
 function RangeField({ session, value, onChange, isWrong }: { session: Session; value: string; onChange: (text: string) => void; isWrong: boolean }) {
   return (
     <div className="ns-range-field">
       <label>Cells <input className="ns-field" value={value} spellCheck={false} aria-invalid={isWrong} onChange={(event) => onChange(event.target.value)} /></label>
       <button type="button" className="ns-button" onClick={() => onChange(selectedText(session))}>Use selection</button>
-    </div>
-  );
-}
-
-function ColorField({ label, value, none, onChange }: { label: string; value: string | null; none?: string; onChange: (color: string | null) => void }) {
-  const [isOpen, setIsOpen] = useState(false);
-  return (
-    <div className="ns-color-field">
-      <button type="button" className="ns-button" aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)}>
-        <i style={{ background: value ?? 'transparent' }} /> {label}
-      </button>
-      {isOpen ? <ColorChoices label={label} value={value} none={none} onChange={(color) => { onChange(color); setIsOpen(false); }} /> : null}
     </div>
   );
 }
@@ -337,6 +324,7 @@ const PANELS: Record<PanelName, { title: string; content: (props: PanelProps) =>
   rules: { title: 'Data validation', content: RulesPanel },
   banding: { title: 'Alternating colours', content: BandingPanel },
   names: { title: 'Named ranges', content: NamesPanel },
+  chart: { title: 'Chart editor', content: ChartPanel },
 };
 
 export default function SidePanel({ name, app, onClose }: PanelProps & { name: PanelName; onClose: () => void }) {

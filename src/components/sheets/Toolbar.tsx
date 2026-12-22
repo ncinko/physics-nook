@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import {
   AlignLeft, AlignCenter, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, ArrowRightToLine, Baseline, Bold,
-  ChevronDown, DecimalsArrowLeft, DecimalsArrowRight, DollarSign, EllipsisVertical, Funnel, Grid2X2, Italic, Link2, Minus, PaintBucket, PaintRoller, Percent,
+  ChartNoAxesColumn,  ChevronDown, DecimalsArrowLeft, DecimalsArrowRight, DollarSign, EllipsisVertical, Funnel, Grid2X2, Italic, Link2, Minus, PaintBucket, PaintRoller, Percent,
   Plus, Printer, Redo2, RotateCcwSquare, Scissors, Sigma, Strikethrough, TableCellsMerge, Undo2, WrapText,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -18,7 +18,7 @@ const LOOKS_ONLY = 'Changes how the number looks. The value stays the same.';
 const TIPS: Partial<Record<ActionId, string>> = {
   formatCurrency: LOOKS_ONLY, formatPercent: LOOKS_ONLY, moreDecimals: LOOKS_ONLY, fewerDecimals: LOOKS_ONLY,
 };
-const NAMES: Partial<Record<ActionId, string>> = { formatCurrency: 'Format as currency', formatPercent: 'Format as percent', print: 'Print', link: 'Insert a link' };
+const NAMES: Partial<Record<ActionId, string>> = { formatCurrency: 'Format as currency', formatPercent: 'Format as percent', print: 'Print', link: 'Insert a link', chart: 'Insert a chart' };
 
 function BorderSwatches({ app, close }: { app: App; close: () => void }) {
   const [line, setLine] = useState(borderLine);
@@ -232,6 +232,7 @@ export default function Toolbar({ app }: { app: App }) {
         {menuButton('Text rotation', <RotateCcwSquare aria-hidden="true" size={17} />, () => rotateItems(app))}
         <hr />
         {button('link', Link2)}
+        {button('chart', ChartNoAxesColumn)}
         <button
           type="button" className="ns-tool" tabIndex={-1} aria-label={labelOf('filter', session)} title={labelOf('filter', session)}
           aria-pressed={session.sheet.filter !== null} onClick={() => perform(app, 'filter')}

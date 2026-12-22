@@ -1,6 +1,6 @@
 # Nook Sheets
 
-A spreadsheet that works like Google Sheets, used to teach lab-data skills. It is being built in stages; so far there is the formula engine, the grid, and the menus, formatting and data tools, at `/sheets`. The name is set in `src/lib/sheets/appName.ts`.
+A spreadsheet that works like Google Sheets, used to teach lab-data skills. It is being built in stages; so far there is the formula engine, the grid, the menus, formatting and data tools, and charts, at `/sheets`. The name is set in `src/lib/sheets/appName.ts`.
 
 ## How it fits together
 
@@ -24,6 +24,10 @@ All logic is in `src/lib/sheets/` and has no DOM code. The interface is in `src/
 | `styles.ts`, `formatting.ts`, `merges.ts` | Cell styles, and the actions that change them. |
 | `conditions.ts`, `conditionalFormat.ts`, `validation.ts` | Conditions, used by conditional formatting, filters and input rules. |
 | `dataTools.ts`, `dataActions.ts` | Sorting, filters, duplicates, splitting, finding: the working out, and the actions on a session. |
+| `chartTypes.ts`, `chartActions.ts` | A chart as plain data on its sheet; adding and changing one. |
+| `chartData.ts` | Reads a chart's cells and says what cannot be plotted. |
+| `trendline.ts`, `chartScale.ts` | Trendline fits, with the same least squares as `LINEST`; axes and histogram groups. |
+| `chartScene.ts` | Lays a chart out as shapes and writes them as SVG. |
 | `csv.ts` | Reading and writing CSV and TSV. |
 | `fill.ts` | The fill handle and series detection. |
 | `clipboard.ts` | Tab-separated text, and the HTML that Google Sheets and Excel use. |
@@ -41,6 +45,12 @@ All logic is in `src/lib/sheets/` and has no DOM code. The interface is in `src/
 - Side panels are in `panels.tsx`, dialogs in `dialogs.tsx`, and small forms beside a cell in `forms.tsx`.
 - Colours are variables at the top of `sheets.css`, and every rule there starts with `.nook-sheets`.
 - `session.on(listener)` reports `select`, `edit`, `command`, `shortcut` and `menu` events, for lessons.
+
+### Charts
+
+A chart holds references as formulas (`=$B$1:$B$9`), so they follow inserted lines, moved cells and renamed sheets like any formula. `buildScene` turns a chart and its data into shapes, and `sceneSvg` turns those into the one picture used on screen (`ChartLayer.tsx`), in a PNG and in print. `ChartPanel.tsx` is the chart editor. The colours in `chartPicture.ts` were checked for colour-blind readers in their order, so check them again after a change.
+
+Exponential and power trendlines fit the logarithms, as `LOGEST` does, and their R² belongs to that fit.
 
 ### Saving
 
@@ -83,7 +93,7 @@ fn('HYPOT', 'x n One side | y n The other side', 'Length of the longest side of 
 
 ## Testing
 
-`npm run test:sheets` checks every function against documented results, LINEST against NIST reference data, random edits against a full recalculation, and random actions against undoing and redoing all of them. It also prints timings.
+`npm run test:sheets` checks every function against documented results, LINEST against NIST reference data, trendlines against LINEST and LOGEST, random edits against a full recalculation, and random actions against undoing and redoing all of them. It also prints timings.
 
 To try one formula:
 
@@ -118,6 +128,8 @@ Google's documentation does not settle these. The table shows what Nook Sheets d
 ## Known differences
 
 - A downloaded CSV holds values as they are shown, so set enough decimal places first.
+- A chart never has two y axes. A pie chart puts everything after the seven largest slices into “Other”.
+- Rows with a chart value that is not a number are left out, and the chart says so.
 - A filter belongs to the sheet. There are no filter views.
 - Dates and numbers are read in US style only.
 - Error messages are our own, written for students. The error codes are the same.

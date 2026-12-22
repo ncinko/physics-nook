@@ -15,7 +15,10 @@ import { explainError, isError } from '../../lib/sheets/values';
 import { MAX_SHEET_ROWS } from '../../lib/sheets/workbook';
 import { partOf } from './cellParts';
 import type { CellPart } from './cellParts';
+import ChartLayer from './ChartLayer';
+import type { ChartHandlers } from './ChartLayer';
 import LinkCard from './LinkCard';
+import { chartPane, chartPlace, chartRanges, findChart } from '../../lib/sheets/chartActions';
 import { onThemeChange } from '../shared/themeColors';
 import FormulaText from './FormulaText';
 import { fitLines, measureText } from './fitLines';
@@ -31,6 +34,10 @@ export interface GridHandle {
   reveal: () => void;
   /** Just below a cell, in the window. */
   below: (pos: CellPos) => { x: number; y: number };
+  /** Room for cells, in the sheet's own pixels. */
+  room: () => { width: number; height: number };
+  /** Scrolls the selected chart into view. */
+  revealChart: () => void;
 }
 
 interface GridProps {
@@ -44,6 +51,7 @@ interface GridProps {
   /** The button of a list or a filter. */
   onPart: (part: CellPart) => void;
   onEditLink: () => void;
+  charts: ChartHandlers;
 }
 
 interface Drag {
@@ -86,7 +94,7 @@ const describe = (session: Session, { row, col }: CellPos): string => {
   return `${cellName(row, col)}, ${session.shownAt(row, col) || 'empty'}${problem}${formula}${kind}${link}${note}`;
 };
 
-export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onContext, onPart, onEditLink }: GridProps) {
+export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onContext, onPart, onEditLink, charts }: GridProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -132,7 +140,21 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onC
       if (range.r1 >= shown.rows || range.c1 >= shown.cols) return [];
       return [{ color, range: { ...range, r2: Math.min(range.r2, shown.rows - 1), c2: Math.min(range.c2, shown.cols - 1) } }];
     });
+    const chart = editing ? null : findChart(session, session.chartId);
+    if (chart) outlines.push(...chartRanges(session, chart).map((range, color) => ({ range, color })));
     paintGrid(ctx, view, theme.current, { ...dragOverlay.current, outlines, clip: clip?.sheetId === shown.id ? clip.range : null }, ratio);
+
+    for (const pane of scrollerRef.current!.querySelectorAll<HTMLElement>('.ns-chart-pane')) {
+      const { row, col } = pane.dataset;
+      const left = col === 'under' ? view.frozenWidth : 0;
+      const top = row === 'under' ? view.frozenHeight : 0;
+      const frame = pane.firstElementChild as HTMLElement;
+      frame.style.left = `${(HEADER_WIDTH + left) * scale}px`;
+      frame.style.top = `${(HEADER_HEIGHT + top) * scale}px`;
+      frame.style.width = `${Math.max(0, view.width - HEADER_WIDTH - left) * scale}px`;
+      frame.style.height = `${Math.max(0, view.height - HEADER_HEIGHT - top) * scale}px`;
+      (frame.firstElementChild as HTMLElement).style.transform = `scale(${scale}) translate(${-left - (col === 'stays' ? 0 : view.scrollX)}px, ${-top - (row === 'stays' ? 0 : view.scrollY)}px)`;
+    }
 
     const editor = editorRef.current;
     if (editor) {
@@ -178,6 +200,22 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onC
       const scale = session.view.zoom;
       return { x: box.left + Math.max(HEADER_WIDTH, rect.x) * scale, y: box.top + Math.max(HEADER_HEIGHT, rect.y + rect.height) * scale };
     },
+    room: () => {
+      const { width, height } = geometry();
+      return { width: width - HEADER_WIDTH, height: height - HEADER_HEIGHT };
+    },
+    // After an opening side panel has taken its room.
+    revealChart: () => setTimeout(() => {
+      const chart = findChart(session, session.chartId);
+      const scroller = scrollerRef.current;
+      if (!chart || !scroller) return;
+      const view = geometry();
+      const { x, y } = chartPlace(session, chart);
+      const into = (start: number, size: number, from: number, room: number): number => Math.max(0, Math.min(Math.max(from, start + size + 12 - room), start - 12));
+      const { row, col } = chartPane(session, chart);
+      if (col !== 'stays') scroller.scrollLeft = into(x - view.frozenWidth, chart.width, view.scrollX, view.width - HEADER_WIDTH - view.frozenWidth) * session.view.zoom;
+      if (row !== 'stays') scroller.scrollTop = into(y - view.frozenHeight, chart.height, view.scrollY, view.height - HEADER_HEIGHT - view.frozenHeight) * session.view.zoom;
+    }, 30),
     // After React has given a longer sheet its new height.
     reveal: () => requestAnimationFrame(() => {
       const { selection: now } = session;
@@ -569,6 +607,7 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onC
               <button type="button" onClick={() => session.addRows(1000)}>Add 1,000 rows</button>
             </div>
           ) : null}
+          <ChartLayer session={session} {...charts} />
         </div>
       </div>
       {/* The menu key opens the menu where the keyboard is: at the active cell. */}

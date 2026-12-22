@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { colName, rangeName } from '../../lib/sheets/address';
 import { dataRange, dropDuplicates, rangesFromText, sortBy, splitSelection } from '../../lib/sheets/dataActions';
+import { chartPlace } from '../../lib/sheets/chartActions';
 import { hasHeadings } from '../../lib/sheets/dataTools';
 import type { SortKey } from '../../lib/sheets/dataTools';
 import { displayText } from '../../lib/sheets/display';
@@ -177,7 +178,15 @@ function PrintDialog({ app, onClose }: DialogProps) {
   const [landscape, setLandscape] = useState(false);
   const [gridlines, setGridlines] = useState(true);
   const [headings, setHeadings] = useState(false);
-  const { rows, cols } = session.engine.usedSize(session.activeSheetId);
+  const used = session.engine.usedSize(session.activeSheetId);
+  // Far enough to take in every chart.
+  const { shape, sheet } = session;
+  const ends = sheet.charts.map((chart) => {
+    const { x, y } = chartPlace(session, chart);
+    return { row: shape.rows.at(y + chart.height) + 1, col: shape.cols.at(x + chart.width) + 1 };
+  });
+  const rows = Math.max(used.rows, ...ends.map(({ row }) => row));
+  const cols = Math.max(used.cols, ...ends.map(({ col }) => col));
   return (
     <Dialog
       title="Print or save as PDF" onClose={onClose}

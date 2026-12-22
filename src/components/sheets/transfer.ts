@@ -7,6 +7,8 @@ import { parseCsv, toCsv } from '../../lib/sheets/csv';
 import { defaultAlign } from '../../lib/sheets/display';
 import { mergeAt } from '../../lib/sheets/merges';
 import type { Session } from '../../lib/sheets/session';
+import { chartPlace } from '../../lib/sheets/chartActions';
+import { chartSvg } from './chartPicture';
 import { patchStyle } from '../../lib/sheets/styles';
 import { MAX_SHEET_COLS, MAX_SHEET_ROWS, cellFromInput, createSheet, createWorkbook } from '../../lib/sheets/workbook';
 import type { Cell, Sheet, Workbook } from '../../lib/sheets/workbook';
@@ -92,7 +94,7 @@ export const importOverSheet = (session: Session, file: ImportFile, convert: boo
 
 // --- Out ------------------------------------------------------------------------------------
 
-const save = (name: string, blob: Blob): void => {
+export const saveBlob = (name: string, blob: Blob): void => {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -107,7 +109,7 @@ export const downloadCsv = (session: Session): void => {
   const { rows, cols } = engine.usedSize(sheet.id);
   const text = toCsv(Array.from({ length: rows }, (_, row) => Array.from({ length: cols }, (_, col) => session.shownAt(row, col))));
   // The mark at the start makes Excel read letters such as ° and µ correctly.
-  save(`${workbook.title} - ${sheet.name}.csv`, new Blob(['\uFEFF', text], { type: 'text/csv;charset=utf-8' }));
+  saveBlob(`${workbook.title} - ${sheet.name}.csv`, new Blob(['\uFEFF', text], { type: 'text/csv;charset=utf-8' }));
 };
 
 export interface PrintOptions {
@@ -141,17 +143,29 @@ const printPage = (session: Session, { range, landscape, gridlines, headings }: 
     });
     return `<tr style="height:${shape.rows.size(row)}px">${headings ? `<th>${row + 1}</th>` : ''}${cells.join('')}</tr>`;
   };
+  // Charts lie over the cells, as on screen.
+  const { x: left, y: above } = { x: shape.cols.offset(range.c1), y: shape.rows.offset(range.r1) };
+  const right = shape.cols.offset(range.c2) + shape.cols.size(range.c2);
+  const below = shape.rows.offset(range.r2) + shape.rows.size(range.r2);
+  const charts = sheet.charts.map((chart) => {
+    const { x, y } = chartPlace(session, chart);
+    if (x >= right || y >= below || x + chart.width <= left || y + chart.height <= above) return '';
+    return `<div style="left:${x - left + (headings ? 40 : 0)}px;top:${y - above + (headings ? 22 : 0)}px">${chartSvg(session, chart)}</div>`;
+  });
   const top = rows.filter((row) => row < sheet.frozenRows);
   const names = headings ? `<tr><th></th>${cols.map((col) => `<th>${colName(col)}</th>`).join('')}</tr>` : '';
   return `<!doctype html><meta charset="utf-8"><title>${escapeHtml(`${workbook.title} - ${sheet.name}`)}</title><style>
 @page { size: ${landscape ? 'landscape' : 'portrait'}; margin: 14mm; }
 body { margin: 0; font: 13px/1.3 Arial, "Liberation Sans", sans-serif; color: #000; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-table { zoom: ${scale}; width: ${width}px; table-layout: fixed; border-collapse: collapse; }
+main { position: relative; zoom: ${scale}; }
+main > div { position: absolute; break-inside: avoid; border: 1px solid #ccc; }
+svg { display: block; }
+table { width: ${width}px; table-layout: fixed; border-collapse: collapse; }
 td, th { box-sizing: border-box; overflow: hidden; padding: 1px 4px; vertical-align: bottom; white-space: pre; ${gridlines ? 'border: 1px solid #ccc;' : ''} }
 th { font-weight: 400; color: #555; background: #f3f3f3; text-align: center; }
 tr { break-inside: avoid; }
-</style><table><colgroup>${headings ? '<col style="width:40px">' : ''}${cols.map((col) => `<col style="width:${shape.cols.size(col)}px">`).join('')}</colgroup>
-<thead>${names}${top.map(line).join('')}</thead><tbody>${rows.filter((row) => row >= sheet.frozenRows).map(line).join('')}</tbody></table>`;
+</style><main><table><colgroup>${headings ? '<col style="width:40px">' : ''}${cols.map((col) => `<col style="width:${shape.cols.size(col)}px">`).join('')}</colgroup>
+<thead>${names}${top.map(line).join('')}</thead><tbody>${rows.filter((row) => row >= sheet.frozenRows).map(line).join('')}</tbody></table>${charts.join('')}</main>`;
 };
 
 export const printCells = (session: Session, options: PrintOptions): void => {

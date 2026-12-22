@@ -3,6 +3,7 @@
  * action with the same id as a shortcut in `shortcuts.ts` shows that shortcut.
  */
 import type { ReactNode } from 'react';
+import { addChart, findChart, pasteChart, removeChart } from '../../lib/sheets/chartActions';
 import { insertCheckboxes, quickFunction, quickSort, sortBy, toggleFilter, trimSelection } from '../../lib/sheets/dataActions';
 import { activeStyle, applyBorders, applyStyle, clearFormat, isMerged, mergeSelection, pickUpFormat, stepDecimals, stepSize, toggleStyle, unmerge } from '../../lib/sheets/formatting';
 import { cellKey, contains } from '../../lib/sheets/address';
@@ -12,7 +13,9 @@ import { SHORTCUTS, comboLabel, shortcutLabel } from '../../lib/sheets/shortcuts
 import type { ShortcutId } from '../../lib/sheets/shortcuts';
 import { NUMBER_FORMATS } from '../../lib/sheets/styles';
 import type { BorderTarget } from '../../lib/sheets/styles';
+import type { Chart } from '../../lib/sheets/chartTypes';
 import type { CellStyle } from '../../lib/sheets/workbook';
+import { downloadChart } from './chartPicture';
 import { copyFromMenu, pasteFromMenu } from './clipboardActions';
 import type { MenuItem, MenuRequest } from './ContextMenu';
 import type { Files } from './files';
@@ -20,7 +23,7 @@ import { downloadCsv } from './transfer';
 import { isMac } from './useSession';
 
 export type DialogName = 'shortcuts' | 'functions' | 'files' | 'import' | 'print' | 'sort' | 'duplicates' | 'numberFormat' | 'split' | 'saving';
-export type PanelName = 'conditional' | 'rules' | 'banding' | 'names';
+export type PanelName = 'conditional' | 'rules' | 'banding' | 'names' | 'chart';
 
 /** What an action can ask of the window around the grid. */
 export interface App {
@@ -36,6 +39,10 @@ export interface App {
   openFind(replace: boolean): void;
   /** The list or the filter of the active cell. */
   openChoices(): void;
+  /** Room for cells, to fit a new chart in. */
+  gridRoom(): { width: number; height: number };
+  /** Scrolls the selected chart into view. */
+  showChart(): void;
   openMenuBar(index: number): void;
   editTitle(): void;
   /** Ready for typing, also on a touch screen. */
@@ -97,6 +104,11 @@ const sortSheet = (ascending: boolean) => ({ session }: App): void => {
 
 const wholeCols = (session: Session): boolean => isFullCols(session.sheet, lastRange(session.selection)) && !isFullRows(session.sheet, lastRange(session.selection));
 
+const withChart = (session: Session, run: (chart: Chart) => void): void => {
+  const chart = findChart(session, session.chartId);
+  if (chart) run(chart);
+};
+
 export const ACTIONS = {
   newFile: { label: 'New', run: ({ files }) => void files.create() },
   open: { label: 'My sheets…', run: (app) => app.openDialog('files'), keepFocus: true },
@@ -144,6 +156,18 @@ export const ACTIONS = {
   insertLines: { label: 'Insert rows or columns', run: ({ session }) => session.insertLines(wholeCols(session) ? 'col' : 'row', 'before') },
   deleteLines: { label: 'Delete rows or columns', run: ({ session }) => session.deleteLines(wholeCols(session) ? 'col' : 'row') },
   addSheet: { label: 'Sheet', run: ({ session }) => session.addSheet() },
+  chart: {
+    label: 'Chart', keepFocus: true,
+    run: (app) => {
+      addChart(app.session, app.gridRoom());
+      app.openPanel('chart');
+      app.showChart();
+    },
+  },
+  editChart: { label: 'Edit chart', run: (app) => app.openPanel('chart'), keepFocus: true },
+  downloadChart: { label: 'Download as PNG', run: ({ session }) => withChart(session, (chart) => void downloadChart(session, chart)) },
+  duplicateChart: { label: 'Duplicate', run: ({ session }) => withChart(session, (chart) => pasteChart(session, chart, session.activeSheetId)) },
+  deleteChart: { label: 'Delete chart', run: ({ session }) => withChart(session, ({ id }) => removeChart(session, id)) },
   link: { label: 'Link', run: (app) => app.openLinkForm(), keepFocus: true },
   note: { label: 'Note', run: (app) => app.openNoteForm(), keepFocus: true },
   checkbox: { label: 'Checkbox', run: ({ session }) => insertCheckboxes(session) },

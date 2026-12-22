@@ -1,3 +1,4 @@
+import { runChartTests } from './chart.test.ts';
 import { runDataTests } from './data.test.ts';
 import { runEngineTests } from './engine.test.ts';
 import { runFunctionTests } from './functions.test.ts';
@@ -8,5 +9,6 @@ const cases = runFunctionTests();
 runTextTests();
 runSessionTests();
 runDataTests();
+runChartTests();
 const speeds = runEngineTests();
 console.log(`Sheets library tests passed (${cases} function cases). ${speeds}`);

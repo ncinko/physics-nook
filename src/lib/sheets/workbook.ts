@@ -4,6 +4,7 @@
  */
 import type { CellRange } from './address.ts';
 import { cellKey } from './address.ts';
+import type { Chart } from './chartTypes.ts';
 import type { Condition } from './conditions.ts';
 import { parseInput, parseNumberText } from './parseInput.ts';
 import type { ParsedInput } from './parseInput.ts';
@@ -107,6 +108,8 @@ export interface SheetFeatures {
   banding: readonly Banding[];
   filter: Filter | null;
   locks: readonly Lock[];
+  /** The last is in front. */
+  charts: readonly Chart[];
   gridlines: boolean;
 }
 
@@ -161,6 +164,7 @@ export const createSheet = (id: string, name: string, rows = DEFAULT_ROWS, cols 
   banding: [],
   filter: null,
   locks: [],
+  charts: [],
   gridlines: true,
 });
 
@@ -291,6 +295,8 @@ export const parseWorkbook = (text: string): Workbook => {
     names: file.names,
     sheets: file.sheets.map((sheet) => ({
       ...sheet,
+      // Workbooks saved before there were charts have none.
+      charts: sheet.charts ?? [],
       cells: new Map(sheet.cells.map(([key, { style, ...rest }]): [number, Cell] => [key, style === undefined ? rest : { ...rest, style: file.styles[style] }])),
       rowInfo: new Map(sheet.rowInfo),
       colInfo: new Map(sheet.colInfo),

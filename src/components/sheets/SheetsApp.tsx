@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import type { ClipboardEvent, KeyboardEvent } from 'react';
 import { CloudOff, HardDrive, House, LoaderCircle, X } from 'lucide-react';
 import { cellKey } from '../../lib/sheets/address';
+import { findChart, pasteChart, removeChart } from '../../lib/sheets/chartActions';
+import type { Chart } from '../../lib/sheets/chartTypes';
 import type { PasteMode, Session } from '../../lib/sheets/session';
 import { matchShortcut, worksAnywhere } from '../../lib/sheets/shortcuts';
 import { choicesOf } from '../../lib/sheets/validation';
@@ -22,7 +24,7 @@ import type { GridHandle } from './Grid';
 import { handleKey } from './keyboard';
 import MenuBar from './MenuBar';
 import type { MenuBarHandle } from './MenuBar';
-import { gridMenu } from './menus';
+import { chartMenu, gridMenu } from './menus';
 import SheetTabs from './SheetTabs';
 import SidePanel from './panels';
 import Toolbar from './Toolbar';
@@ -66,6 +68,7 @@ function Workbench({ session, files }: { session: Session; files: Files }) {
   const nameInput = useRef<HTMLInputElement | null>(null);
   const titleInput = useRef<HTMLInputElement | null>(null);
   const pasteMode = useRef<PasteMode>('all');
+  const copiedChart = useRef<{ chart: Chart; sheetId: string } | null>(null);
   const { edit, message, workbook } = session;
 
   /** Typing goes to the grid again. On a touch screen that would bring up the keyboard, so there it goes nowhere. */
@@ -120,6 +123,8 @@ function Workbench({ session, files }: { session: Session; files: Files }) {
         });
       } else session.say('This cell has no filter or list.');
     },
+    gridRoom: () => gridRef.current!.room(),
+    showChart: () => gridRef.current?.revealChart(),
     openMenuBar: (index) => menuBar.current?.open(index),
     editTitle: () => titleInput.current?.focus(),
     focusCell: () => cellInput.current?.focus({ preventScroll: true }),
@@ -143,12 +148,25 @@ function Workbench({ session, files }: { session: Session; files: Files }) {
   const onAnyKey = (event: KeyboardEvent): void => {
     if (event.defaultPrevented || dialog || (event.target as Element).closest('dialog')) return;
     const id = matchShortcut(event.nativeEvent, isMac());
-    if (!id || !isAction(id) || !(worksAnywhere(id) || id.startsWith('menu'))) return;
+    if (!id || !isAction(id)) return;
+    const isOnChart = (event.target as Element).classList.contains('ns-chart') && (id === 'undo' || id === 'redo');
+    if (!(worksAnywhere(id) || id.startsWith('menu') || isOnChart)) return;
     event.preventDefault();
     perform(app, id, 'shortcut');
   };
 
   const onCopy = (event: ClipboardEvent, cut: boolean): void => {
+    const chart = document.activeElement?.classList.contains('ns-chart') ? findChart(session, session.chartId) : null;
+    if (chart) {
+      event.preventDefault();
+      copiedChart.current = { chart, sheetId: session.activeSheetId };
+      event.clipboardData.setData('text/html', `<meta name="nook-chart" content="${chart.id}">`);
+      if (cut) {
+        removeChart(session, chart.id);
+        focusGrid();
+      }
+      return;
+    }
     if (session.edit || event.target !== cellInput.current) return;
     event.preventDefault();
     const data = session.copy(cut);
@@ -158,6 +176,14 @@ function Workbench({ session, files }: { session: Session; files: Files }) {
   };
 
   const onPaste = (event: ClipboardEvent): void => {
+    const copied = copiedChart.current;
+    const isOnChart = document.activeElement?.classList.contains('ns-chart') === true;
+    if (copied && !session.edit && (isOnChart || event.target === cellInput.current) && event.clipboardData.getData('text/html').includes(copied.chart.id)) {
+      event.preventDefault();
+      pasteChart(session, copied.chart, copied.sheetId);
+      gridRef.current?.revealChart();
+      return;
+    }
     if (session.edit || event.target !== cellInput.current) return;
     event.preventDefault();
     const mode = pasteMode.current;
@@ -224,6 +250,11 @@ function Workbench({ session, files }: { session: Session; files: Files }) {
           ref={gridRef} session={session} inputRef={cellInput} editorRef={cellBox} onKeyDown={onKeyDown}
           onContext={(x, y) => setMenu({ label: 'Cell actions', x, y, items: gridMenu(app) })}
           onPart={onPart} onEditLink={app.openLinkForm}
+          charts={{
+            onEdit: () => perform(app, 'editChart'),
+            onMenu: (x, y, anchor) => setMenu({ label: 'Chart actions', x, y, anchor, items: chartMenu(app) }),
+            onLeave: focusGrid,
+          }}
         />
         {find ? (
           <FindBox

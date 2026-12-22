@@ -1,13 +1,14 @@
 import React, { useEffect, useRef } from 'react';
+import { getCssColor, onThemeChange } from '../shared/themeColors';
 
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 const getGeometry = (width, height, displacement) => {
-  const trackY = height * 0.74;
+  const trackY = height * 0.5;
   const anchorX = 24;
   const wallX = 0;
   const equilibriumX = width * 0.58;
   const massWidth = clamp(width * 0.1, 72, 104);
-  const massHeight = clamp(height * 0.16, 54, 72);
+  const massHeight = clamp(height * 0.5, 48, 64);
   const maxDisplacement = Math.min(width * 0.14, 112);
   const massCenterX = equilibriumX + displacement;
   const massLeftX = massCenterX - massWidth / 2;
@@ -77,6 +78,16 @@ export default function SpringBannerField() {
       return undefined;
     }
 
+    const readColors = () => ({
+      ink: getCssColor('--text-primary', '#111827'),
+      spring: getCssColor('--accent-blue', '#3b82f6'),
+      mass: getCssColor('--surface-elevated', '#ffffff'),
+    });
+    let colors = readColors();
+    const stopWatchingTheme = onThemeChange(() => {
+      colors = readColors();
+    });
+
     const resize = () => {
       const rect = container.getBoundingClientRect();
       const width = Math.max(rect.width, 1);
@@ -104,55 +115,26 @@ export default function SpringBannerField() {
 
       context.clearRect(0, 0, width, height);
 
-      context.fillStyle = 'rgba(15, 23, 42, 0.3)';
-      context.fillRect(geometry.wallX, geometry.trackY - 48, 10, 96);
-      context.fillStyle = 'rgba(15, 23, 42, 0.09)';
-      context.fillRect(geometry.wallX + 10, geometry.trackY - 42, 7, 84);
-
-      context.strokeStyle = 'rgba(148, 163, 184, 0.18)';
-      context.lineWidth = 2.4;
-      context.lineCap = 'round';
-      context.beginPath();
-      context.moveTo(geometry.wallX + 10, geometry.trackY);
-      context.lineTo(width - 24, geometry.trackY);
-      context.stroke();
-
-      context.save();
-      context.strokeStyle = 'rgba(59, 130, 246, 0.34)';
-      context.lineWidth = 2.6;
+      context.lineCap = 'butt';
       context.lineJoin = 'round';
-      context.lineCap = 'round';
-      const springPath = new Path2D(`M ${createSpringPoints(geometry.anchorX, geometry.massLeftX, geometry.trackY)}`);
-      context.stroke(springPath);
-      context.restore();
+      context.fillStyle = colors.ink;
+      context.fillRect(geometry.wallX, geometry.trackY - 38, 8, 76);
+      context.strokeStyle = colors.spring;
+      context.lineWidth = 2.6;
+      context.stroke(new Path2D(`M ${createSpringPoints(geometry.wallX + 8, geometry.massLeftX, geometry.trackY)}`));
 
-      context.save();
-      context.shadowBlur = 10;
-      context.shadowColor = 'rgba(59, 130, 246, 0.04)';
-      context.fillStyle = 'rgba(255, 255, 255, 0.58)';
-      context.strokeStyle = 'rgba(30, 64, 175, 0.28)';
-      context.lineWidth = 1.8;
+      context.fillStyle = colors.mass;
+      context.strokeStyle = colors.ink;
+      context.lineWidth = 2;
       context.beginPath();
-      context.roundRect(geometry.massLeftX, geometry.massTopY, geometry.massWidth, geometry.massHeight, 18);
+      context.roundRect(geometry.massLeftX, geometry.massTopY, geometry.massWidth, geometry.massHeight, 6);
       context.fill();
       context.stroke();
-      context.restore();
 
-      context.fillStyle = 'rgba(59, 130, 246, 0.07)';
-      context.beginPath();
-      context.roundRect(
-        geometry.massLeftX + 14,
-        geometry.massTopY + 12,
-        geometry.massWidth - 28,
-        9,
-        6,
-      );
-      context.fill();
-
-      context.fillStyle = 'rgba(15, 23, 42, 0.3)';
-      context.font = '700 14px ui-sans-serif, system-ui, sans-serif';
+      context.fillStyle = colors.ink;
+      context.font = 'italic 16px "Atkinson Hyperlegible Next", system-ui, sans-serif';
       context.textAlign = 'center';
-      context.fillText('m', geometry.massCenterX, geometry.trackY + 7);
+      context.fillText('m', geometry.massCenterX, geometry.trackY + 5);
     };
 
     const step = (dt) => {
@@ -198,6 +180,7 @@ export default function SpringBannerField() {
 
     return () => {
       observer.disconnect();
+      stopWatchingTheme();
 
       if (animationRef.current !== null) {
         window.cancelAnimationFrame(animationRef.current);
@@ -326,9 +309,10 @@ export default function SpringBannerField() {
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
-      aria-label="Interactive spring background; drag the mass to set the displacement"
+      role="img"
+      aria-label="A mass on a spring that can be dragged"
     >
-      <canvas ref={canvasRef} className="h-full w-full opacity-[0.68]" aria-hidden="true" />
+      <canvas ref={canvasRef} className="h-full w-full opacity-60" aria-hidden="true" />
     </div>
   );
 }

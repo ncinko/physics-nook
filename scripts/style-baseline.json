@@ -61,34 +61,12 @@
   "src/components/modules/ModuleHero.astro": {
     "gradients": 1
   },
-  "src/components/oscillations/CoupledResonanceExplorer.jsx": {
-    "corners": 5,
-    "colours": 2,
-    "gradients": 2
-  },
-  "src/components/oscillations/OscillationCyclePanel.astro": {
-    "corners": 1
-  },
   "src/components/oscillations/PendulumFieldSection.tsx": {
     "corners": 1,
     "gradients": 1
   },
   "src/components/oscillations/PendulumPegGame.tsx": {
     "colours": 3
-  },
-  "src/components/oscillations/ResonanceResponseInline.jsx": {
-    "corners": 1,
-    "colours": 2
-  },
-  "src/components/oscillations/SinusoidEquationExplorer.jsx": {
-    "corners": 5,
-    "colours": 6,
-    "gradients": 2
-  },
-  "src/components/oscillations/SpringOscillator.jsx": {
-    "corners": 7,
-    "colours": 2,
-    "gradients": 4
   },
   "src/components/quantum/DoubleSlitInlineLab.jsx": {
     "corners": 2

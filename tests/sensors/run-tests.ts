@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   computeFit,
   fitProportional,
@@ -24,7 +25,7 @@ import {
 import { lineRuns, nextPlot, shownIds, toggled } from '../../src/lib/sensors/plots.ts';
 import { findRoll, walkProblem, windowProblem, withoutJumps } from '../../src/lib/sensors/motionRuns.ts';
 import { motion as motionLesson } from '../../src/lib/sheets/lessons/motion.ts';
-import { GuideRun, MOTION_GUIDE, NEW_GUIDE, NO_LAB, ROLL_ADVICE, WALK_ADVICE, WINDOW_ADVICE, isGuideLink, readGuide, writeGuide, type LabState } from '../../src/lib/sensors/guide.ts';
+import { GUIDE_NOTES, GuideRun, MOTION_GUIDE, NEW_GUIDE, NO_LAB, ROLL_ADVICE, WALK_ADVICE, WINDOW_ADVICE, isGuideLink, readGuide, writeGuide, type LabState } from '../../src/lib/sensors/guide.ts';
 import { RUN_SECONDS, sampleRun } from '../../src/lib/sensors/sampleRuns.ts';
 import { createMixedMerger } from '../../src/lib/sensors/mixedMerger.ts';
 import { createAnalogDecoder } from '../../src/lib/sensors/analogDecoder.ts';
@@ -466,9 +467,11 @@ near(simulatedSignal(BUMP_PERIOD_S + BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9)
 {
   const ids = SENSOR_LABS.map((lab) => lab.id);
   assert.equal(new Set(ids).size, ids.length, 'lab ids are unique');
+  const page = readFileSync(new URL('../../src/pages/measurement/sensor-lab.mdx', import.meta.url), 'utf8');
+  const notes = [...page.matchAll(/<LabNotes lab="([^"]+)">/g)].map(([, id]) => id);
+  assert.deepEqual(notes.sort(), [GUIDE_NOTES, ...ids].sort(), 'every lab has its equipment and steps on the page');
   const durations = ['manual', '2', '5', '10', '30'];
   SENSOR_LABS.forEach((lab) => {
-    assert.ok(lab.steps.length > 0 && lab.setup.length > 0, `${lab.id} has instructions`);
     assert.ok(lab.needs.includes(lab.recording.graph), `${lab.id} graphs a quantity it needs`);
     assert.ok(durations.includes(lab.recording.duration), `${lab.id} duration is one the menu offers`);
     assert.ok(Number.isFinite(lab.recording.trigger.level), `${lab.id} trigger level`);

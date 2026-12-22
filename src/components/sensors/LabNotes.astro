@@ -1,0 +1,18 @@
+---
+// Equipment and instructions for one lab. SensorLab shows them while that lab is open.
+interface Props {
+  lab: string;
+}
+
+const { lab } = Astro.props;
+---
+
+<section data-lab-notes={lab} class="scroll-mt-24" hidden>
+  <slot />
+</section>
+
+<style>
+  section :global(ol) {
+    list-style-type: decimal;
+  }
+</style>

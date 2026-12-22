@@ -1,10 +1,10 @@
 /**
  * Pre-built labs for the sensor lab. DOM-free.
  *
- * A lab is a recipe, not a new tool: it says what to plug in, how to set the
- * recording up, and what to do with the run afterwards, using only features the
- * lab already has. Loading one fills in the settings; the student still presses
- * Collect. To add a lab, add an entry to `SENSOR_LABS`: nothing else changes.
+ * A lab is a recipe, not a new tool: it says what to plug in and how to set the
+ * recording up, using only features the lab already has. Loading one fills in
+ * the settings; the student still presses Collect. To add a lab, add an entry to
+ * `SENSOR_LABS`, and its equipment and steps in a `LabNotes` on the page.
  */
 
 import type { FitKind } from './analysis.ts';
@@ -24,10 +24,6 @@ export interface SensorLabPreset {
    * A quantity listed twice needs two channels, e.g. two photogates.
    */
   needs: string[];
-  /** Plain-language description of the hardware, for the checklist. */
-  setup: string[];
-  /** What to do, in order. */
-  steps: string[];
   recording: {
     duration: LabDuration;
     trigger: { mode: TriggerMode; level: number };
@@ -44,17 +40,6 @@ export const SENSOR_LABS: readonly SensorLabPreset[] = [
     title: 'Marble drop',
     summary: 'Time a marble falling between two photogates.',
     needs: ['Beam', 'Beam'],
-    setup: [
-      'Mount two photogates one above the other, with the beams level.',
-      'Plug the upper gate into DIG 1 and the lower gate into DIG 2.',
-      'Measure the distance d between the two beams.',
-    ],
-    steps: [
-      'Press Collect. It waits for the upper beam to be cut.',
-      'Drop the marble so it passes through both gates.',
-      'Switch to Analyze, or hover over the graph and click the two places the beam is first cut to pin their times.',
-      'The average speed between the gates is d divided by the difference in those times.',
-    ],
     recording: { duration: '2', trigger: { mode: 'rising', level: 0.5 }, graph: 'Beam' },
     fit: 'none',
   },
@@ -63,13 +48,6 @@ export const SENSOR_LABS: readonly SensorLabPreset[] = [
     title: 'Impact force',
     summary: 'Catch a short force pulse and find its impulse.',
     needs: ['Force'],
-    setup: ['Connect a force sensor, or use the simulated sensors to try it.'],
-    steps: [
-      'Press Collect. It waits for the force to rise through 2 N, and keeps the half second before.',
-      'Cause the impact.',
-      'Switch to Analyze and select the pulse with the dashed handles.',
-      'The Area readout is the impulse, in N·s.',
-    ],
     recording: { duration: '5', trigger: { mode: 'rising', level: 2 }, graph: 'Force' },
     fit: 'none',
   },

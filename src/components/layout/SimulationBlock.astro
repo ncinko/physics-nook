@@ -214,6 +214,13 @@ const shellWidthClass = width === 'reading' ? 'mx-auto max-w-[64.8rem]' : '';
     background: var(--bg-primary);
   }
 
+  /* The section is moved sideways with `translate`, which would hold the fixed
+     shell inside it instead of the window. */
+  :global(section:has(> .simulation-shell.is-fallback-fullscreen)) {
+    position: static;
+    translate: none;
+  }
+
   :global(.simulation-shell:fullscreen)::backdrop {
     background: var(--bg-primary, #ffffff);
   }

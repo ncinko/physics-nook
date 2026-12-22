@@ -23,6 +23,8 @@ import type { TimeRange } from '../../lib/sensors/types';
 export interface LabControls {
   /** Back to one graph of position, with no lab recipe and no zoom. */
   reset: () => void;
+  /** The guide and a lab recipe are never open together. */
+  closeLab: () => void;
   setScene: (scene: SimulatedScene | null) => void;
   /** Settings for a run of this kind, so that the student does not have to open them. */
   prepareRecording: (motion: RecordedMotion) => void;
@@ -113,6 +115,7 @@ export const useLabGuide = ({ rootRef, isLoaded, positionId, state, controls }: 
 
   const start = () => {
     const { progress } = saved();
+    controls.closeLab();
     if (progress.index === 0) controls.reset();
     follow(progress.index >= MOTION_GUIDE.length ? { ...NEW_GUIDE, finished: true } : progress);
   };
@@ -132,20 +135,6 @@ export const useLabGuide = ({ rootRef, isLoaded, positionId, state, controls }: 
       window.history.replaceState(window.history.state, '', url);
     } else if (isOpen) follow(progress); // It was open when the page closed.
   }, [isLoaded, follow]);
-
-  useEffect(() => {
-    // A link to the guide on this page would load the page again and drop the connection.
-    const onClick = (event: MouseEvent) => {
-      const link = event.target instanceof Element ? event.target.closest('a') : null;
-      const isPlain = event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
-      if (!link || !isPlain || link.target || link.pathname !== window.location.pathname || !isGuideLink(link.search)) return;
-      event.preventDefault();
-      openRef.current();
-      document.getElementById(link.hash.slice(1))?.scrollIntoView();
-    };
-    document.addEventListener('click', onClick);
-    return () => document.removeEventListener('click', onClick);
-  }, []);
 
   const step = run?.step ?? null;
   const isReady = state.connection === 'ready';

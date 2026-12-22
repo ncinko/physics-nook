@@ -9,10 +9,23 @@ import SimulationBlock from '../../components/layout/SimulationBlock.astro';
 import ModuleHero from '../../components/modules/ModuleHero.astro';
 import InteractiveAnchor from '../../components/interactive/InteractiveAnchor.astro';
 import CartTrackDiagram from '../../components/sensors/CartTrackDiagram.astro';
+import LabNotes from '../../components/sensors/LabNotes.astro';
 import SensorLab from '../../components/sensors/SensorLab';
 import { measurementPath } from '../../data/modules';
 
 <ModuleHero module={measurementPath} currentPath="/measurement/sensor-lab" />
+
+<InteractiveAnchor id="sensor-lab" />
+
+<SimulationBlock
+  width="wide"
+  height="tall"
+  showHeader={false}
+>
+  <SensorLab client:only="react" />
+</SimulationBlock>
+
+<LabNotes lab="walk-and-roll">
 
 ## Guided lab: walk and roll
 
@@ -28,19 +41,49 @@ You need:
 
 <CartTrackDiagram />
 
-[Start the guided lab](/measurement/sensor-lab?guide=motion#sensor-lab). It also works without equipment, with simulated sensors.
+</LabNotes>
 
-<InteractiveAnchor id="sensor-lab" />
+<LabNotes lab="marble-drop">
 
-<SimulationBlock
-  width="wide"
-  height="tall"
-  showHeader={false}
->
-  <SensorLab client:only="react" />
-</SimulationBlock>
+## Marble drop
 
-<details>
+Time a marble falling between two photogates, and find its average speed.
+
+### Set up
+
+- Mount two Photogates one above the other, with the beams level.
+- Plug the upper gate into DIG 1 and the lower gate into DIG 2.
+- Measure the distance between the two beams.
+
+### Steps
+
+1. Press **Collect**. Recording starts when the marble cuts the upper beam.
+2. Drop the marble so that it passes through both gates.
+3. On the graph, click the two places where a beam is first cut. This pins their times.
+4. Divide the distance between the beams by the difference between the two times. This is the average speed.
+
+</LabNotes>
+
+<LabNotes lab="impact-force">
+
+## Impact force
+
+Record a short force and find its impulse.
+
+### Set up
+
+- Connect a force sensor, or use the simulated sensors.
+
+### Steps
+
+1. Press **Collect**. Recording starts when the force rises past 2 N. The half second before it is kept.
+2. Cause the impact.
+3. Press **Analyze**, and drag the dashed lines to cover only the pulse.
+4. Read the **Area**. This is the impulse, in N·s.
+
+</LabNotes>
+
+<details class="mt-8">
 <summary className="type-title cursor-pointer">Other sensors and settings</summary>
 
 ### Sensors

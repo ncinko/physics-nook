@@ -30,6 +30,7 @@
  * into beam edges — chosen by the session profile passed in.
  */
 
+import { keepFullscreen } from '../../../utils/keepFullscreen.ts';
 import {
   VERNIER_VENDOR_ID,
   describeVernierDevice,
@@ -571,7 +572,7 @@ export const createNgioUsbTransport = ({
       const granted = await usb.getDevices().catch(() => [] as UsbDevice[]);
       const remembered = granted.find((candidate) => candidate.vendorId === VERNIER_VENDOR_ID);
       const chosen =
-        remembered ?? (await usb.requestDevice({ filters: webUsbFilters() }).catch(() => null));
+        remembered ?? (await keepFullscreen(() => usb.requestDevice({ filters: webUsbFilters() }).catch(() => null)));
 
       if (!chosen) {
         setStatus({ kind: 'idle', message: 'No interface selected.', sensorName: null });

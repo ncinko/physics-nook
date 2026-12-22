@@ -9,7 +9,7 @@ const GO_ON_AFTER = 1100;
 const HINTS = ['Hint', 'Another hint'];
 
 /** The steps of the guided lab, beside the graphs or above them. */
-export default function GuidePanel({ guide }: { guide: LabGuide }) {
+export default function GuidePanel({ guide, onShowNotes }: { guide: LabGuide; /** Goes to the equipment list on the page. */ onShowNotes: () => void }) {
   const run = guide.run!;
   const { step, steps, progress, phase, result, hints, goesOn, missing, tried } = run;
   const { index, outcomes } = progress;
@@ -38,6 +38,11 @@ export default function GuidePanel({ guide }: { guide: LabGuide }) {
       <>
         <h3 className="type-title m-0">{step.title}</h3>
         {run.body.map((text) => <p key={text}><Words text={text} /></p>)}
+        {step.setup.equipment ? (
+          <button type="button" className="justify-self-start text-[var(--accent-blue)] underline underline-offset-2" onClick={onShowNotes}>
+            Equipment and diagram
+          </button>
+        ) : null}
         {step.question ? (
           <fieldset className="m-0 grid gap-2 border-0 p-0">
             <legend className="mb-2 p-0 font-semibold">{step.question.ask}</legend>

@@ -101,6 +101,8 @@ export interface GuideStep {
     graphs?: 1 | 2;
     /** Puts the analysis back after the page was reloaded. */
     analysis?: 'window' | 'fit';
+    /** Links to the equipment list and the diagram on the page. */
+    equipment?: boolean;
     /** The step is about the reading beside the graphs. */
     readings?: boolean;
   };
@@ -236,6 +238,9 @@ const linearFit = (state: LabState): GuideCheck => {
 
 // --- Steps --------------------------------------------------------------------------------
 
+/** The guide's equipment and diagram on the page, as `LabNotes` names them. */
+export const GUIDE_NOTES = 'walk-and-roll';
+
 export const MOTION_GUIDE: readonly GuideStep[] = [
   {
     id: 'connect',
@@ -254,7 +259,7 @@ export const MOTION_GUIDE: readonly GuideStep[] = [
       'Only one program can use the LabQuest at a time. Close every other program and browser tab that uses it.',
     ],
     after: 'The detector measures the distance to the nearest object in front of it. This distance is the **position**.',
-    setup: { scene: 'check' },
+    setup: { scene: 'check', equipment: true },
   },
   {
     id: 'reading',
@@ -346,7 +351,7 @@ export const MOTION_GUIDE: readonly GuideStep[] = [
     check: cartHeld,
     hints: ['Aim the detector along the track, not at the table.', 'Keep your hand behind the cart, out of the way of the detector.'],
     after: 'The detector sees the cart. Keep holding it.',
-    setup: { scene: 'hold', show: 'live', graphs: 2, readings: true },
+    setup: { scene: 'hold', show: 'live', graphs: 2, equipment: true, readings: true },
     needsDetector: true,
   },
   {

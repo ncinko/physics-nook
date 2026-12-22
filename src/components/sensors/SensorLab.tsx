@@ -7,7 +7,7 @@ import { Button } from '../shared/InlineControls';
 import { openInSheets, openMotionLesson, type OpenResult } from '../sheets/openInSheets';
 import GuidePanel from './GuidePanel';
 import { useLabGuide } from './useLabGuide';
-import type { LabState } from '../../lib/sensors/guide';
+import { GUIDE_NOTES, type LabState } from '../../lib/sensors/guide';
 import { RUN_SECONDS, sampleRun } from '../../lib/sensors/sampleRuns';
 import AnalysisStrip from './AnalysisStrip';
 import ConnectionControl from './ConnectionControl';
@@ -695,6 +695,7 @@ export default function SensorLab() {
     const lab = findLab(id);
     if (!lab) return;
     const setup = resolveLab(lab, liveChannels);
+    if (guide.run) guide.close();
     setLabId(id);
     labFitRef.current = setup.fit;
     setDuration(setup.duration);
@@ -799,8 +800,8 @@ export default function SensorLab() {
       sentRunId,
     },
     controls: {
+      closeLab,
       reset: () => {
-        closeLab();
         setPlots([{ key: 1, show: positionChannel ? [positionChannel.id] : null }]);
         setActiveKey(1);
         setXRange(null);
@@ -843,6 +844,23 @@ export default function SensorLab() {
   });
   const guideStep = guide.run?.step ?? null;
   guideStepRef.current = guideStep?.id ?? null;
+
+  // The page holds the equipment and steps of every lab, and shows those of the open one.
+  const notesId = guide.run ? GUIDE_NOTES : labId;
+  useEffect(() => {
+    document.querySelectorAll<HTMLElement>('[data-lab-notes]').forEach((notes) => {
+      notes.hidden = notes.dataset.labNotes !== notesId;
+    });
+  }, [notesId]);
+  const showNotes = async () => {
+    const block = rootRef.current?.closest('[data-simulation-block]');
+    if (document.fullscreenElement || block?.classList.contains('is-fallback-fullscreen')) {
+      block?.querySelector<HTMLElement>('[data-simulation-fullscreen-toggle]')?.click();
+      // The graphs take a moment to go back to their size on the page.
+      await new Promise((resolve) => window.setTimeout(resolve, 250));
+    }
+    document.querySelector(`[data-lab-notes="${notesId}"]`)?.scrollIntoView();
+  };
 
   /** The guide's last step goes on in the lesson; anywhere else the button makes a sheet. */
   const openInterval = async () => {
@@ -913,8 +931,8 @@ export default function SensorLab() {
           id: 'free-play',
           label: 'Free play',
           detail: recording ? 'Finish recording first.' : 'Close the lab and keep the settings.',
-          disabled: labId === null || recording,
-          onSelect: closeLab,
+          disabled: (labId === null && !guide.run) || recording,
+          onSelect: () => (guide.run ? guide.close() : closeLab()),
         },
       ],
     },
@@ -1105,7 +1123,7 @@ export default function SensorLab() {
       </div>
 
       <div className="sensor-lab-main">
-      {guide.run ? <GuidePanel guide={guide} /> : null}
+      {guide.run ? <GuidePanel guide={guide} onShowNotes={() => void showNotes()} /> : null}
       <div className="sensor-lab-work">
       {/* Announced always; on screen only when there is something to act on or wait for. */}
       <p
@@ -1123,6 +1141,30 @@ export default function SensorLab() {
           </button>
         ) : null}
       </p>
+
+      {activeLab && labSetup ? (
+        <section
+          aria-label={`Lab: ${activeLab.title}`}
+          className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-[var(--grid-line)] px-4 py-1.5"
+        >
+          <span className="font-semibold">{activeLab.title}</span>
+          <button
+            type="button"
+            className="text-sm text-[var(--accent-blue)] underline underline-offset-2"
+            onClick={() => void showNotes()}
+          >
+            Equipment and steps
+          </button>
+          {labSetup.missing.length > 0 ? (
+            <span role="status" className="type-supporting">
+              Needs {labSetup.missing.join(' and ')}.
+            </span>
+          ) : null}
+          <ToolButton aria-label="Close lab" title="Close lab" className="ml-auto" onClick={closeLab}>
+            <X aria-hidden="true" className="h-4 w-4" />
+          </ToolButton>
+        </section>
+      ) : null}
 
       {!connected && !linking ? (
         <div
@@ -1156,49 +1198,6 @@ export default function SensorLab() {
           </Button>
           {!supportsUsb ? <span className="type-supporting">A LabQuest needs Chrome or Edge.</span> : null}
         </div>
-      ) : null}
-
-      {activeLab && labSetup ? (
-        <details open aria-label={`Lab: ${activeLab.title}`} className="shrink-0 border-b border-[var(--grid-line)] px-4 py-2">
-          <summary className="cursor-pointer">
-            <span className="font-semibold">{activeLab.title}</span>
-            <ToolButton
-              aria-label="Close lab"
-              title="Close lab"
-              className="float-right"
-              onClick={(event) => {
-                event.preventDefault();
-                closeLab();
-              }}
-            >
-              <X aria-hidden="true" className="h-4 w-4" />
-            </ToolButton>
-          </summary>
-          {labSetup.missing.length > 0 ? (
-            <p role="status" className="type-supporting mb-0 mt-2">
-              Needs {labSetup.missing.join(' and ')}. Connect {labSetup.missing.length > 1 ? 'them' : 'it'} to
-              graph this lab.
-            </p>
-          ) : null}
-          <div className="mt-2 grid gap-x-6 gap-y-2 sm:grid-cols-2">
-            <div>
-              <p className="type-label m-0">Set up</p>
-              <ul className="m-0 mt-1 list-disc pl-5 text-sm">
-                {activeLab.setup.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            </div>
-            <div>
-              <p className="type-label m-0">Do</p>
-              <ol className="m-0 mt-1 list-decimal pl-5 text-sm">
-                {activeLab.steps.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ol>
-            </div>
-          </div>
-        </details>
       ) : null}
 
       <div

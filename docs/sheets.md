@@ -1,0 +1,92 @@
+# Nook Sheets
+
+A spreadsheet that works like Google Sheets, used to teach lab-data skills. It is being built in stages; so far there is the formula engine (no page yet).
+
+## How it fits together
+
+All logic is in `src/lib/sheets/` and has no DOM code.
+
+| File | What it does |
+| --- | --- |
+| `workbook.ts` | The workbook as plain data: what was typed, never what it works out to. Saving and loading. |
+| `commands.ts` | Every change, as a command. `applyCommand` returns the command that undoes it exactly. |
+| `parser.ts` | Formula text to tokens (for colouring) and to a syntax tree. |
+| `rewrite.ts` | Changing references for fill, copy, cut, insert, delete and renamed sheets. Only references change; the rest of the text stays as typed. |
+| `evaluate.ts` | Works out a syntax tree: operators, ranges, `ARRAYFORMULA` lifting. |
+| `engine.ts` | Keeps all results up to date after a command. |
+| `dependencyIndex.ts` | Finds which formulas read a cell, storing a range as a few blocks. |
+| `functions/` | The function table. |
+| `values.ts` | Value types, conversions and error explanations. |
+| `parseInput.ts`, `numberFormat.ts`, `dates.ts` | Reading typed text and showing numbers. |
+| `numeric.ts` | Rounding, sums, distributions and least squares (QR). |
+
+Rows and columns are zero-based in code. A cell key is `cellKey(row, col)`.
+
+```ts
+const engine = new Engine(workbook);
+const undo = engine.apply({ type: 'setCells', sheetId, cells: [{ row, col, cell: cellFromInput('=A1*2') }] });
+engine.value(sheetId, row, col);
+engine.apply(undo);
+```
+
+For redo, keep the original command and apply it again.
+
+### Recalculation
+
+An edit marks every formula that depends on it, then runs those in dependency order (Tarjan's algorithm). Formulas that depend on each other show `#REF!`. `OFFSET`, `INDIRECT` and ranges such as `A1:INDEX(…)` read cells that cannot be told from their text, so they run on every change and wait for any cell that is not ready.
+
+An array result fills the cells below and to the right. If something is in the way it shows `#REF!` and tries again when that area changes. A loop that exists only through filled cells switches the engine to full recalculation until the loop is gone.
+
+## Adding a function
+
+Add an entry to a file in `src/lib/sheets/functions/`:
+
+```ts
+fn('HYPOT', 'x n One side | y n The other side', 'Length of the longest side of a right triangle.', 'HYPOT(3, 4)',
+  (_ctx, x: number, y: number) => Math.hypot(x, y));
+```
+
+- The second argument describes the inputs: name, a letter for the kind, and the hint people see. `?` makes one optional and `*` puts it in the group that repeats. The letters are explained in `functions/registry.ts`.
+- Kinds `n t b s v` get a single value each and work inside `ARRAYFORMULA` without extra code.
+- Report a problem with `throw errors.num('…')` and a sentence a student can act on.
+- Add at least one case to `tests/sheets/function-cases.ts`. The tests fail for a function with no case.
+
+## Testing
+
+`npm run test:sheets` checks every function against documented results, LINEST against NIST reference data, and random edits against a full recalculation. It also prints timings.
+
+To try one formula:
+
+```sh
+node --experimental-strip-types tests/sheets/try.ts '=LINEST(B2:B6,A2:A6,TRUE,TRUE)'
+```
+
+## To check in real Google Sheets
+
+Google's documentation does not settle these. The table shows what Nook Sheets does now.
+
+| Try | Nook Sheets gives |
+| --- | --- |
+| `=2^3^2` | 64 (left to right) |
+| `=0^0` | 1 |
+| `=0.1+0.2=0.3` | FALSE |
+| `={1,2,3}*2` | 2 (first value only) |
+| `=SUM(A1:A3*B1:B3)`, typed in row 10 | `#VALUE!` without `ARRAYFORMULA` |
+| `=LINEST(B2:B9, A2:A9^{1,2})`, typed in row 12 | `#VALUE!` without `ARRAYFORMULA` |
+| `=LINEST(y, two x columns, TRUE, TRUE)` | `#N/A` in the unused cells at the right |
+| `=LINEST(y, x, FALSE, TRUE)` | intercept 0, with `#N/A` for its uncertainty |
+| `=LINEST` with verbose on just two points | uncertainties 0, F `#NUM!` |
+| `=IF(TRUE, 1, A1)` typed in A1 | circular dependency |
+| `=SORT(A1:A3, 1)` | `#N/A`, because `is_ascending` is missing |
+| `=SUM(A1:A2000)` on a sheet of 1,000 rows | adds the rows that exist |
+| `=A2000` on a sheet of 1,000 rows | `#REF!` |
+| `=1/10^10&""` | `1E-10` |
+| `=FREQUENCY({1;2;3}, {2})` | 2 and 1 (a value on a limit counts in the lower bin) |
+| `=SEARCH("a*c", "abc")` | `#VALUE!` (no wildcards) |
+| Two arrays that would fill the same cell | the one nearer the top left wins |
+
+## Known differences
+
+- Dates and numbers are read in US style only.
+- Error messages are our own, written for students. The error codes are the same.
+- Regular expressions use JavaScript's engine, which differs from Google's in rare patterns.

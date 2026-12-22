@@ -5,9 +5,9 @@ import type { Lesson } from '../../lib/sheets/lessons/types';
 
 const KEY = 'nook-sheets-lessons';
 
-/** The steps it was saved with. After a lesson is rewritten, its old place and sheet no longer fit. */
+/** The steps it was saved with, and the run. After a lesson is rewritten or gets another run, its old place and sheet no longer fit. */
 type Saved = Progress & { steps?: string };
-const stepsOf = (lesson: Lesson): string => lesson.steps.map(({ id }) => id).join(' ');
+const stepsOf = (lesson: Lesson): string => [...lesson.steps.map(({ id }) => id), ...(lesson.runId ? [lesson.runId] : [])].join(' ');
 
 const read = (): Record<string, Saved> => {
   try {
@@ -17,7 +17,10 @@ const read = (): Record<string, Saved> => {
   }
 };
 
-/** null when the lesson has other steps now. */
+/** Whether a lesson was ever completed, with any data. */
+export const wasFinished = (id: string): boolean => read()[id]?.finished ?? false;
+
+/** null when the lesson has other steps or another run now. */
 export const loadProgress = (lesson: Lesson): Progress | null => {
   const saved = read()[lesson.id];
   if (!saved) return NEW_PROGRESS;

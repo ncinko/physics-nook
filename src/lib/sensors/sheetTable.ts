@@ -14,7 +14,7 @@ const headingFor = (channel: SensorChannel, channels: readonly SensorChannel[]):
 };
 
 /** Enough decimal places to tell one sample time from the next. */
-const timeDecimals = (t: readonly number[]): number => {
+export const timeDecimals = (t: readonly number[]): number => {
   const step = t.length > 1 ? (t[t.length - 1] - t[0]) / (t.length - 1) : 0;
   return step > 0 ? Math.min(6, Math.max(2, Math.ceil(0.5 - Math.log10(step)))) : 2;
 };

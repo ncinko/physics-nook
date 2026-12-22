@@ -886,6 +886,7 @@
 
 .nook-sheets .ns-lesson-ask > div {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 

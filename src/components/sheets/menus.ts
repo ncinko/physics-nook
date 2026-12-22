@@ -10,7 +10,7 @@ import { item } from './actions';
 import type { ActionId, App } from './actions';
 import type { MenuItem } from './ContextMenu';
 import { LESSONS } from '../../lib/sheets/lessons';
-import { loadProgress } from './lessonProgress';
+import { wasFinished } from './lessonProgress';
 import { fitLines } from './fitLines';
 
 const LINE = { separator: true } as const;
@@ -185,10 +185,8 @@ export const MENU_BAR: BarMenu[] = [
 ];
 
 const lessonItems = (app: App): MenuItem[] =>
-  LESSONS.map((lesson) => {
-    const { id, title, summary, minutes } = lesson;
-    return own(app, 'lesson', title, () => void app.files?.openLesson(id), { title: summary, hint: loadProgress(lesson)?.finished ? 'Finished' : `${minutes} min`, checked: app.files?.lesson?.lesson.id === id });
-  });
+  LESSONS.map(({ id, title, summary, minutes }) =>
+    own(app, 'lesson', title, () => void app.files?.openLesson(id), { title: summary, hint: wasFinished(id) ? 'Finished' : `${minutes} min`, checked: app.files?.lesson?.lesson.id === id }));
 
 /** The menu of the selected chart. */
 export const chartMenu = (app: App): MenuItem[] => list(app, 'editChart', 'downloadChart', 'duplicateChart', null, 'deleteChart');

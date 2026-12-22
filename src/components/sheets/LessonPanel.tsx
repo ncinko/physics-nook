@@ -31,6 +31,8 @@ function StepLink({ link: { href, label, download } }: { link: NonNullable<Step[
 interface LessonPanelProps {
   run: LessonRun;
   onRestart: () => void;
+  /** Starts over with the lesson's own data; left out when it is not a student's run. */
+  onUseSample?: () => void;
   /** Hides the panel; left out where it always shows. */
   onHide?: () => void;
   /** The keyboard goes back to the cells. */
@@ -41,7 +43,7 @@ interface LessonPanelProps {
   onKeep?: () => void;
 }
 
-export default function LessonPanel({ run, onRestart, onHide, onDone, nextLesson, onOpenLesson, onKeep }: LessonPanelProps) {
+export default function LessonPanel({ run, onRestart, onUseSample, onHide, onDone, nextLesson, onOpenLesson, onKeep }: LessonPanelProps) {
   useLesson(run);
   const { lesson, step, progress, phase, hints, problem, result, goesOn } = run;
   const { index, outcomes } = progress;
@@ -138,6 +140,7 @@ export default function LessonPanel({ run, onRestart, onHide, onDone, nextLesson
             <p>Start over? Everything you did in this lesson’s sheet is cleared.</p>
             <div>
               <button type="button" className="ns-button ns-button-danger" autoFocus onClick={onRestart}>Start over</button>
+              {onUseSample ? <button type="button" className="ns-button" onClick={onUseSample}>Start over with sample data</button> : null}
               <button type="button" className="ns-button" onClick={() => setIsAsking(false)}>Cancel</button>
             </div>
           </div>

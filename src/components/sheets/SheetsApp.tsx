@@ -283,12 +283,12 @@ function Workbench({ session, files }: { session: Session; files: Files }) {
         ) : null}
         {lesson && showsLesson ? (
           <LessonPanel
-            run={lesson} onDone={focusGrid} onRestart={() => void files.restartLesson()}
+            run={lesson} onDone={focusGrid} onRestart={() => void files.restartLesson()} onUseSample={lesson.lesson.runId ? () => void files.useSample() : undefined}
             onHide={() => {
               setShowsLesson(false);
               focusGrid();
             }}
-            nextLesson={LESSONS[LESSONS.indexOf(lesson.lesson) + 1]} onOpenLesson={(id) => void files.openLesson(id)} onKeep={() => void files.copy()}
+            nextLesson={LESSONS[LESSONS.findIndex(({ id }) => id === lesson.lesson.id) + 1]} onOpenLesson={(id) => void files.openLesson(id)} onKeep={() => void files.copy()}
           />
         ) : null}
       </div>

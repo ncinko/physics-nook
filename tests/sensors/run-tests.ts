@@ -36,10 +36,16 @@ import {
   BUMP_PEAK_N,
   BUMP_PERIOD_S,
   BUMP_WIDTH_S,
+  CART,
+  SCENE_NOISE_M,
+  WALK,
+  createSimulatedSource,
+  scenePosition,
   simulatedSignal,
 } from '../../src/lib/sensors/simulatedSource.ts';
 import { boundsOf, clampWindow, withBound, zoomRange } from '../../src/lib/sensors/axis.ts';
 import { nearestPoint, placeLabels } from '../../src/lib/sensors/hover.ts';
+import { createRng } from '../../src/lib/shared/rng.ts';
 import type { SensorChannel } from '../../src/lib/sensors/types.ts';
 import { SENSOR_LABS, findLab, resolveLab } from '../../src/lib/sensors/labs.ts';
 import {
@@ -174,6 +180,63 @@ assert.equal(cell('a\tb', '\t'), 'a b');
 near(simulatedSignal(BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9);
 near(simulatedSignal(BUMP_WIDTH_S + 0.1).force, 0);
 near(simulatedSignal(BUMP_PERIOD_S + BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9);
+
+// --- simulated scenes --------------------------------------------------------
+{
+  const walk = (since: number | null) => scenePosition('walk', 50, since);
+  near(walk(null), WALK.near);
+  near(walk(1.9), WALK.near);
+  near(walk(6), WALK.far);
+  near(walk(10), WALK.near);
+  near(walk(30), WALK.near);
+  const cart = (since: number | null) => scenePosition('cart', 50, since);
+  near(cart(null), CART.start);
+  near(cart(CART.release), CART.start);
+  near(cart(CART.release + 1), CART.start + CART.acceleration / 2);
+  near(cart(5), CART.end);
+  near(scenePosition('hold', 50, 3), 0.2);
+  const checks = Array.from({ length: 80 }, (_, index) => scenePosition('check', index * 0.05, null));
+  assert.ok(Math.max(...checks) - Math.min(...checks) > 0.3, 'enough movement for the check');
+
+  // As recorded: still, forward, still, backward, with no jumps.
+  const rng = createRng(7);
+  const t = Array.from({ length: 201 }, (_, index) => index * 0.05);
+  const noisy = (position: number) => position + SCENE_NOISE_M * (2 * rng.next() - 1);
+  const speeds = velocity(t, t.map((time) => noisy(walk(time))));
+  const between = (from: number, to: number) => speeds.filter((_, index) => t[index] >= from && t[index] <= to);
+  assert.ok(between(0.3, 1.7).every((v) => Math.abs(v) < 0.03), 'still at first');
+  assert.ok(between(2.7, 4.3).every((v) => v > 0.4), 'away');
+  assert.ok(between(5.3, 6.7).every((v) => Math.abs(v) < 0.03), 'still again');
+  assert.ok(between(7.7, 9.3).every((v) => v < -0.4), 'back');
+  assert.ok(speeds.every((v) => Math.abs(v) < 0.7), 'no jumps');
+
+  // The rolling part gives the acceleration, in Sensor Lab and with the lesson's formulas.
+  const x = t.map((time) => noisy(cart(time)));
+  const roll = { min: CART.release + 0.25, max: CART.release + 1.4 };
+  const lab = computeFit('linear', t, velocity(t, x), roll)!;
+  near(lab.coefficients[1], CART.acceleration, 0.03);
+  assert.ok(lab.rSquared > 0.99);
+  const twoPoint = computeFit('linear', t, derivative(t, x), roll)!;
+  assert.ok(Math.abs(twoPoint.coefficients[1] / lab.coefficients[1] - 1) < 0.05);
+
+  // The motion starts with the run, and goes back to its start afterwards.
+  const source = createSimulatedSource();
+  let latest = Number.NaN;
+  source.subscribe((sample) => { latest = sample.channels['sim-position']; });
+  const wait = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms); });
+  await source.connect();
+  source.setScene!('cart');
+  await source.start(0.02);
+  await wait(60);
+  near(latest, CART.start, SCENE_NOISE_M);
+  await source.collect(0.02);
+  await wait(CART.release * 1000 + 600);
+  assert.ok(latest > CART.start + 0.05, 'the cart rolls after Collect');
+  await source.collect(null);
+  await wait(120);
+  near(latest, CART.start, SCENE_NOISE_M);
+  await source.disconnect();
+}
 
 // --- axis ranges ------------------------------------------------------------
 {

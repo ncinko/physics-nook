@@ -19,6 +19,13 @@ export interface SensorSourceStatus {
   message: string;
 }
 
+/**
+ * What the simulated position sensor sees in the guided lab. `check` moves back
+ * and forth and `hold` stays still. `walk` and `cart` wait at their start, and
+ * move once a run is collected.
+ */
+export type SimulatedScene = 'check' | 'hold' | 'walk' | 'cart';
+
 export interface SensorSource {
   readonly id: SensorSourceId;
   readonly label: string;
@@ -31,6 +38,8 @@ export interface SensorSource {
    * Resolves once the stream is running at the new rate.
    */
   collect: (periodSeconds: number | null) => Promise<void>;
+  /** Chooses the simulated motion; null goes back to the usual signal. Only the simulated source has it. */
+  setScene?: (scene: SimulatedScene | null) => void;
   /** A transcript of the connection, for working out why it failed. */
   report?: () => string;
   /** True when connecting took retries, so the transcript is worth having. */

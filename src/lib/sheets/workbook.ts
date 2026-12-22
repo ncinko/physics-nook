@@ -4,20 +4,57 @@
  */
 import type { CellRange } from './address.ts';
 import { cellKey } from './address.ts';
+import type { Condition } from './conditions.ts';
 import { parseInput, parseNumberText } from './parseInput.ts';
+import type { ParsedInput } from './parseInput.ts';
 import { formatNumber } from './numberFormat.ts';
 import { numberToText } from './values.ts';
+
+export type BorderStyle = 'thin' | 'medium' | 'thick' | 'dashed' | 'dotted' | 'double';
+export type Side = 'top' | 'right' | 'bottom' | 'left';
+
+export interface Border {
+  style: BorderStyle;
+  color: string;
+}
 
 export interface CellStyle {
   /** Number format pattern; absent means Automatic. */
   numberFormat?: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  color?: string;
+  fill?: string;
+  font?: string;
+  /** In points. */
+  size?: number;
+  align?: 'left' | 'center' | 'right';
+  valign?: 'top' | 'middle' | 'bottom';
+  wrap?: 'wrap' | 'clip';
+  /** Degrees, upwards positive. */
+  rotate?: number;
+  borders?: Partial<Record<Side, Border>>;
 }
+
+/** What a cell accepts. */
+export type InputRule = { strict: boolean; help?: string } & (
+  | { type: 'checkbox' }
+  | { type: 'list'; options: string[] }
+  /** The choices come from cells, written as a formula: "=$A$1:$A$5". */
+  | { type: 'range'; source: string }
+  | { type: 'condition'; condition: Condition }
+);
 
 export interface Cell {
   /** Formula text starting with "=". A cell has `f` or `v`, never both. */
   f?: string;
   v?: number | string | boolean;
   style?: CellStyle;
+  note?: string;
+  link?: string;
+  rule?: InputRule;
 }
 
 /** A row or column that differs from the default. */
@@ -25,9 +62,55 @@ export interface LineInfo {
   /** Height or width in pixels. */
   size?: number;
   hidden?: boolean;
+  /** Hidden by the filter. */
+  filtered?: boolean;
 }
 
-export interface Sheet {
+export type ScalePoint = { at: 'min' | 'max' | 'number' | 'percentile'; value?: number; color: string };
+
+export type ConditionalFormat = { id: string; ranges: CellRange[] } & (
+  | { type: 'single'; condition: Condition; style: Pick<CellStyle, 'bold' | 'italic' | 'underline' | 'strike' | 'color' | 'fill'> }
+  | { type: 'scale'; min: ScalePoint; mid?: ScalePoint; max: ScalePoint }
+);
+
+export interface Banding {
+  range: CellRange;
+  header: string | null;
+  first: string;
+  second: string;
+}
+
+export interface FilterColumn {
+  col: number;
+  /** Values that are hidden, as shown in the cells. */
+  hidden?: string[];
+  condition?: Condition;
+}
+
+export interface Filter {
+  /** The first row holds the headings. */
+  range: CellRange;
+  columns: FilterColumn[];
+}
+
+/** Cells that cannot be changed, for lessons. */
+export interface Lock {
+  range: CellRange;
+  message: string;
+}
+
+/** Everything on a sheet that belongs to a range and not to a single cell. Replaced as a whole, never changed in place. */
+export interface SheetFeatures {
+  merges: readonly CellRange[];
+  /** The first that applies wins. */
+  formats: readonly ConditionalFormat[];
+  banding: readonly Banding[];
+  filter: Filter | null;
+  locks: readonly Lock[];
+  gridlines: boolean;
+}
+
+export interface Sheet extends SheetFeatures {
   id: string;
   name: string;
   rows: number;
@@ -55,6 +138,7 @@ export interface Workbook {
   names: NamedRange[];
 }
 
+export const PLAIN_TEXT = '@';
 export const DEFAULT_ROWS = 1000;
 export const DEFAULT_COLS = 26;
 /** As far as the interface lets a sheet grow. */
@@ -72,6 +156,12 @@ export const createSheet = (id: string, name: string, rows = DEFAULT_ROWS, cols 
   frozenRows: 0,
   frozenCols: 0,
   color: null,
+  merges: [],
+  formats: [],
+  banding: [],
+  filter: null,
+  locks: [],
+  gridlines: true,
 });
 
 export const createWorkbook = (title = 'Untitled spreadsheet'): Workbook => ({
@@ -98,17 +188,26 @@ export const copySheet = (sheet: Sheet, changes: Partial<Sheet> = {}): Sheet => 
 export const hasContent = (cell: Cell | undefined): cell is Cell =>
   cell !== undefined && (cell.f !== undefined || cell.v !== undefined);
 
+/** What is left of a cell when its content is deleted. */
+export const withoutContent = (cell: Cell | undefined): Cell | null => {
+  if (!cell) return null;
+  const { f: _f, v: _v, link: _link, ...rest } = cell;
+  return Object.keys(rest).length ? rest : null;
+};
+
 /** The cell that results from typing `text` over `previous`; null leaves nothing behind. */
 export const cellFromInput = (text: string, previous?: Cell): Cell | null => {
-  const input = parseInput(text);
+  const kept = withoutContent(previous);
   const style = previous?.style;
-  if (!input) return style ? { style } : null;
-  const { format, ...content } = input;
+  // A cell formatted as plain text takes everything as it is typed.
+  const input = style?.numberFormat === PLAIN_TEXT && text !== '' ? { v: text } : parseInput(text);
+  if (!input) return kept;
+  const { format, ...content } = input as ParsedInput;
   // Typing 5 into a cell that shows percentages means 5%.
   if (typeof content.v === 'number' && !format && style?.numberFormat?.includes('%')) content.v = Number(`${content.v}e-2`) || content.v / 100;
   const numberFormat = style?.numberFormat ?? format;
   const newStyle = numberFormat === undefined ? style : { ...style, numberFormat };
-  return { ...content, ...(newStyle ? { style: newStyle } : {}) };
+  return { ...kept, ...content, ...(newStyle ? { style: newStyle } : {}) };
 };
 
 /** What the editor shows for a cell, which types back in to the same cell. */
@@ -124,7 +223,7 @@ export const editText = (cell: Cell | undefined): string => {
       const percent = numberToText(Number((v * 100).toPrecision(15)));
       return `${percent}%`;
     }
-    if (format) {
+    if (format && format !== PLAIN_TEXT) {
       // Show 5% and 3/14/2024 as typed, unless that would lose digits.
       const shown = formatNumber(v, format);
       const back = parseNumberText(shown);
@@ -133,6 +232,7 @@ export const editText = (cell: Cell | undefined): string => {
     const short = numberToText(v);
     return Number(short) === v ? short : String(v);
   }
+  if (cell.style?.numberFormat === PLAIN_TEXT) return v;
   const parsed = parseInput(v);
   return parsed?.v === v && !v.startsWith("'") ? v : `'${v}`;
 };
@@ -150,24 +250,38 @@ interface WorkbookFile {
   version: number;
   title: string;
   names: NamedRange[];
+  /** Each different style once; cells give its position. */
+  styles: CellStyle[];
   sheets: (Omit<Sheet, 'cells' | 'rowInfo' | 'colInfo'> & {
-    cells: [number, Cell][];
+    cells: [number, Omit<Cell, 'style'> & { style?: number }][];
     rowInfo: [number, LineInfo][];
     colInfo: [number, LineInfo][];
   })[];
 }
 
-export const serializeWorkbook = (workbook: Workbook): string =>
-  JSON.stringify({
-    version: FILE_VERSION,
-    ...workbook,
-    sheets: workbook.sheets.map((sheet) => ({
-      ...sheet,
-      cells: [...sheet.cells],
-      rowInfo: [...sheet.rowInfo],
-      colInfo: [...sheet.colInfo],
-    })),
-  } satisfies WorkbookFile);
+export const serializeWorkbook = (workbook: Workbook): string => {
+  const styles: CellStyle[] = [];
+  const known = new Map<CellStyle, number>();
+  const byText = new Map<string, number>();
+  const styleIndex = (style: CellStyle): number => {
+    let index = known.get(style);
+    if (index === undefined) {
+      const text = JSON.stringify(style);
+      index = byText.get(text);
+      if (index === undefined) byText.set(text, (index = styles.push(style) - 1));
+      known.set(style, index);
+    }
+    return index;
+  };
+  const sheets = workbook.sheets.map((sheet) => ({
+    ...sheet,
+    cells: [...sheet.cells].map(([key, { style, ...rest }]): [number, Omit<Cell, 'style'> & { style?: number }] =>
+      [key, style ? { ...rest, style: styleIndex(style) } : rest]),
+    rowInfo: [...sheet.rowInfo],
+    colInfo: [...sheet.colInfo],
+  }));
+  return JSON.stringify({ version: FILE_VERSION, title: workbook.title, names: workbook.names, styles, sheets } satisfies WorkbookFile);
+};
 
 export const parseWorkbook = (text: string): Workbook => {
   const file = JSON.parse(text) as WorkbookFile;
@@ -177,7 +291,7 @@ export const parseWorkbook = (text: string): Workbook => {
     names: file.names,
     sheets: file.sheets.map((sheet) => ({
       ...sheet,
-      cells: new Map(sheet.cells),
+      cells: new Map(sheet.cells.map(([key, { style, ...rest }]): [number, Cell] => [key, style === undefined ? rest : { ...rest, style: file.styles[style] }])),
       rowInfo: new Map(sheet.rowInfo),
       colInfo: new Map(sheet.colInfo),
     })),

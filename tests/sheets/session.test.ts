@@ -11,8 +11,9 @@ import { fromR1C1, refRange, toR1C1 } from '../../src/lib/sheets/rewrite.ts';
 import { Session } from '../../src/lib/sheets/session.ts';
 import { selectRange } from '../../src/lib/sheets/selection.ts';
 import { SHORTCUTS, matchShortcut, shortcutLabel } from '../../src/lib/sheets/shortcuts.ts';
-import { serializeWorkbook } from '../../src/lib/sheets/workbook.ts';
-import { at, workbookOf } from './helpers.ts';
+import { applyBorders, applyStyle, mergeSelection, setBanding, unmerge } from '../../src/lib/sheets/formatting.ts';
+import { insertCheckboxes, quickSort, setFilterColumn, setRule, toggleFilter, trimSelection } from '../../src/lib/sheets/dataActions.ts';
+import { at, tidy, workbookOf } from './helpers.ts';
 import type { Cells } from './helpers.ts';
 
 const range = (text: string): CellRange => {
@@ -266,7 +267,11 @@ const clipboard = (): void => {
   ]);
   const target = sessionOf();
   select(target, 'B2');
-  target.pasteCells(fromSheets);
+  target.pasteCells(fromSheets.cells, 'all', fromSheets.merges);
+  assert.deepEqual(target.sheet.merges, [{ r1: 1, c1: 1, r2: 1, c2: 2 }]);
+  target.undo();
+  assert.deepEqual(target.sheet.merges, []);
+  target.redo();
   assert.deepEqual(column(target, 'B2:D3'), ['Time (s)', '', 'x', '3.14', '6.28318', '0123']);
   assert.equal(text(target, 'C3'), '=B3*2');
   assert.equal(at(target.engine, 'B3'), 3.14159, 'the full value comes across');
@@ -385,7 +390,7 @@ const shortcuts = (): void => {
 
 /** Random actions, then every one undone and redone. */
 const randomActions = (): void => {
-  for (let seed = 1; seed <= 60; seed += 1) {
+  for (let seed = 1; seed <= 80; seed += 1) {
     let state = seed * 7919;
     const random = (n: number): number => {
       state = (state * 1103515245 + 12345) % 2147483648;
@@ -394,8 +399,7 @@ const randomActions = (): void => {
     const session = sessionOf({ A1: 1, A2: 2, A3: 3, B1: '=A1+1', B2: '=SUM(A1:A3)', C1: 'Trial 1', C2: '=B$1&"x"' });
     const spot = () => ({ row: random(8), col: random(6) });
     const block = (): void => session.select(selectRange((({ row, col }) => ({ r1: row, c1: col, r2: row + random(3), c2: col + random(3) }))(spot())));
-    const start = serializeWorkbook(session.workbook);
-    const states = [start];
+    const start = tidy(session.workbook);
     const actions: (() => void)[] = [
       () => { session.beginEdit(['5', '=A1*2', '=SUM($A$1:B2)', 'text', '', '12%'][random(6)]); session.commitEdit('right'); },
       () => session.fill(session.selection.ranges[0], { ...session.selection.ranges[0], r2: session.selection.ranges[0].r2 + 1 + random(3) }),
@@ -413,24 +417,31 @@ const randomActions = (): void => {
       () => session.duplicateSheet(session.activeSheetId),
       () => session.renameSheet(session.activeSheetId, `Run ${random(100)}`),
       () => { if (session.workbook.sheets.length > 1) session.deleteSheet(session.activeSheetId); },
+      () => applyStyle(session, [{ bold: true }, { fill: '#ff0000' }, { size: 18 }, { wrap: 'wrap' as const }][random(4)]),
+      () => applyBorders(session, (['all', 'outer', 'left', 'none'] as const)[random(4)], { style: 'thin', color: '#000000' }),
+      () => mergeSelection(session, (['all', 'horizontal', 'vertical'] as const)[random(3)]),
+      () => unmerge(session),
+      () => toggleFilter(session),
+      () => setFilterColumn(session, session.sheet.filter?.range.c1 ?? 0, random(2) ? { hidden: ['2', '3', ''] } : null),
+      () => quickSort(session, random(2) === 0),
+      () => setBanding(session, session.selection.ranges[0], random(3) ? { header: null, first: '#ffffff', second: '#eeeeee' } : null),
+      () => session.run('rule', {
+        type: 'setFeatures', sheetId: session.activeSheetId,
+        features: { formats: [{ id: 'f', ranges: session.selection.ranges, type: 'single', condition: { kind: 'custom', values: ['=A$1>B2'] }, style: { bold: true } }] },
+      }),
+      () => setRule(session, session.selection.ranges[0], random(2) ? { type: 'range', source: '=$A$1:$B$3', strict: false } : null),
+      () => insertCheckboxes(session),
+      () => trimSelection(session),
     ];
-    for (let i = 0; i < 25; i += 1) {
+    for (let i = 0; i < 30; i += 1) {
       block();
       actions[random(actions.length)]();
-      const now = serializeWorkbook(session.workbook);
-      if (now !== states[states.length - 1]) states.push(now);
     }
-    // Comparing as sets: undo may put cells back in another order.
-    const tidy = (json: string): unknown => {
-      const file = JSON.parse(json);
-      for (const sheet of file.workbook?.sheets ?? file.sheets) for (const key of ['cells', 'rowInfo', 'colInfo']) sheet[key].sort((a: [number], b: [number]) => a[0] - b[0]);
-      return file;
-    };
-    const end = states[states.length - 1];
+    const end = tidy(session.workbook);
     while (session.canUndo) session.undo();
-    assert.deepEqual(tidy(serializeWorkbook(session.workbook)), tidy(start), `seed ${seed}: undoing everything`);
+    assert.deepEqual(tidy(session.workbook), start, `seed ${seed}: undoing everything`);
     while (session.canRedo) session.redo();
-    assert.deepEqual(tidy(serializeWorkbook(session.workbook)), tidy(end), `seed ${seed}: redoing everything`);
+    assert.deepEqual(tidy(session.workbook), end, `seed ${seed}: redoing everything`);
     const { values } = snapshot(session);
     session.engine.rebuild();
     assert.deepEqual(snapshot(session).values, values, `seed ${seed}: values match a fresh calculation`);

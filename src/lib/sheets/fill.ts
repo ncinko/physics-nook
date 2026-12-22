@@ -125,7 +125,13 @@ export const fillCells = (sheet: Sheet, source: CellRange, target: CellRange, co
     : [target.c1, from - 1];
   const changes: CellChange[] = [];
   for (let line = vertical ? source.c1 : source.r1; line <= (vertical ? source.c2 : source.r2); line += 1) {
-    const cells = Array.from({ length }, (_, i) => sheet.cells.get(vertical ? cellKey(from + i, line) : cellKey(line, from + i)));
+    const cells = Array.from({ length }, (_, i): Cell | undefined => {
+      const cell = sheet.cells.get(vertical ? cellKey(from + i, line) : cellKey(line, from + i));
+      if (cell?.note === undefined) return cell;
+      // A note belongs to its own cell.
+      const { note: _note, ...rest } = cell;
+      return rest;
+    });
     const items = readLine(cells, copyOnly);
     for (let position = first; position <= last; position += 1) {
       const steps = Math.floor((position - from) / length);

@@ -71,6 +71,8 @@ export interface GridShape {
   rows: AxisLayout;
   cols: AxisLayout;
   isFilled: (row: number, col: number) => boolean;
+  /** Under a merge, other than its first cell. */
+  isCovered: (row: number, col: number) => boolean;
 }
 
 /** One step, passing over hidden rows and columns. */
@@ -121,7 +123,7 @@ export const cycleWithin = (selection: Selection, shape: GridShape, byRow: boole
       row = step > 0 ? range.r1 : range.r2;
       col = step > 0 ? range.c1 : range.c2;
     }
-    if (shape.rows.size(row) > 0 && shape.cols.size(col) > 0) break;
+    if (shape.rows.size(row) > 0 && shape.cols.size(col) > 0 && !shape.isCovered(row, col)) break;
   }
   return { row, col };
 };

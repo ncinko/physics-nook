@@ -1,6 +1,6 @@
 # Nook Sheets
 
-A spreadsheet that works like Google Sheets, used to teach lab-data skills. It is being built in stages; so far there is the formula engine and the grid, at `/sheets`. Work is not saved yet. The name is set in `src/lib/sheets/appName.ts`.
+A spreadsheet that works like Google Sheets, used to teach lab-data skills. It is being built in stages; so far there is the formula engine, the grid, and the menus, formatting and data tools, at `/sheets`. The name is set in `src/lib/sheets/appName.ts`.
 
 ## How it fits together
 
@@ -21,6 +21,10 @@ All logic is in `src/lib/sheets/` and has no DOM code. The interface is in `src/
 | `numeric.ts` | Rounding, sums, distributions and least squares (QR). |
 | `session.ts` | One open workbook: selection, the entry being typed, undo, copy and paste. The interface only calls its methods. |
 | `selection.ts`, `layout.ts` | Moving the selection; where rows and columns sit in pixels. |
+| `styles.ts`, `formatting.ts`, `merges.ts` | Cell styles, and the actions that change them. |
+| `conditions.ts`, `conditionalFormat.ts`, `validation.ts` | Conditions, used by conditional formatting, filters and input rules. |
+| `dataTools.ts`, `dataActions.ts` | Sorting, filters, duplicates, splitting, finding: the working out, and the actions on a session. |
+| `csv.ts` | Reading and writing CSV and TSV. |
 | `fill.ts` | The fill handle and series detection. |
 | `clipboard.ts` | Tab-separated text, and the HTML that Google Sheets and Excel use. |
 | `formulaAssist.ts` | Suggestions, argument hints, F4 and brackets, for text that is still being typed. |
@@ -33,8 +37,18 @@ All logic is in `src/lib/sheets/` and has no DOM code. The interface is in `src/
 - One text box stays focused over the active cell, unseen until something is typed. That is how the first key, other languages' keyboards and the browser's copy and paste events all work.
 - `FormulaText.tsx` is both that box and the formula bar. Both show `session.edit`, so they cannot differ.
 - `keyboard.ts` holds what every key does.
+- `actions.tsx` has one entry for each thing a menu, button or shortcut can do: its name, whether it is on or unavailable, and what it does. `menus.ts` and `Toolbar.tsx` only arrange them.
+- Side panels are in `panels.tsx`, dialogs in `dialogs.tsx`, and small forms beside a cell in `forms.tsx`.
 - Colours are variables at the top of `sheets.css`, and every rule there starts with `.nook-sheets`.
 - `session.on(listener)` reports `select`, `edit`, `command`, `shortcut` and `menu` events, for lessons.
+
+### Saving
+
+`files.ts` saves the open workbook in IndexedDB (`fileStore.ts`) shortly after each change. An empty new workbook is not saved. The address holds the workbook's id, as `/sheets?open=<id>`.
+
+Tabs showing the same workbook follow each other. If both change it at once, the later one is saved as a copy, so nothing is lost. The saved form has a version number: raise it in `workbook.ts` when the format changes, and convert older ones when loading.
+
+A range can be locked for a lesson with the `locks` feature of a sheet. Changes to locked cells are refused with the lock's message.
 
 Rows and columns are zero-based in code. A cell key is `cellKey(row, col)`.
 
@@ -103,6 +117,8 @@ Google's documentation does not settle these. The table shows what Nook Sheets d
 
 ## Known differences
 
+- A downloaded CSV holds values as they are shown, so set enough decimal places first.
+- A filter belongs to the sheet. There are no filter views.
 - Dates and numbers are read in US style only.
 - Error messages are our own, written for students. The error codes are the same.
 - Regular expressions use JavaScript's engine, which differs from Google's in rare patterns.

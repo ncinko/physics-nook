@@ -1,19 +1,24 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, MouseEvent, PointerEvent, Ref, RefObject } from 'react';
-import { cellName, contains } from '../../lib/sheets/address';
+import { cellKey, cellName, contains } from '../../lib/sheets/address';
 import type { CellPos, CellRange } from '../../lib/sheets/address';
 import { coloredRefs } from '../../lib/sheets/formulaAssist';
 import { COL_WIDTH, HEADER_HEIGHT, HEADER_WIDTH, ROW_HEIGHT } from '../../lib/sheets/layout';
 import { refRange } from '../../lib/sheets/rewrite';
 import { isFullCols, isFullRows, lastRange, selectCell } from '../../lib/sheets/selection';
 import type { Session } from '../../lib/sheets/session';
+import { toggleCheckboxes } from '../../lib/sheets/dataActions';
+import { paintFormat } from '../../lib/sheets/formatting';
+import { cssFont, lineHeight } from '../../lib/sheets/styles';
+import { inputProblem } from '../../lib/sheets/validation';
 import { explainError, isError } from '../../lib/sheets/values';
 import { MAX_SHEET_ROWS } from '../../lib/sheets/workbook';
+import { partOf } from './cellParts';
+import type { CellPart } from './cellParts';
+import LinkCard from './LinkCard';
 import { onThemeChange } from '../shared/themeColors';
-import type { MenuRequest } from './ContextMenu';
 import FormulaText from './FormulaText';
-import { fitLines } from './fitLines';
-import { gridMenu } from './gridMenus';
+import { fitLines, measureText } from './fitLines';
 import { GridGeometry } from './gridGeometry';
 import type { Hit } from './gridGeometry';
 import { paintGrid, readTheme } from './gridPainter';
@@ -24,6 +29,8 @@ export interface GridHandle {
   scrollHome: () => void;
   pageRows: () => number;
   reveal: () => void;
+  /** Just below a cell, in the window. */
+  below: (pos: CellPos) => { x: number; y: number };
 }
 
 interface GridProps {
@@ -32,7 +39,11 @@ interface GridProps {
   inputRef: RefObject<HTMLTextAreaElement | null>;
   editorRef: RefObject<HTMLDivElement | null>;
   onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
-  onMenu: (request: MenuRequest) => void;
+  /** A right click on the cells, or the menu key. */
+  onContext: (x: number, y: number) => void;
+  /** The button of a list or a filter. */
+  onPart: (part: CellPart) => void;
+  onEditLink: () => void;
 }
 
 interface Drag {
@@ -68,10 +79,14 @@ const describe = (session: Session, { row, col }: CellPos): string => {
   const text = session.textAt(row, col);
   const formula = text.startsWith('=') ? `, formula ${text}` : '';
   const problem = isError(value) ? `, ${explainError(value).cause}` : '';
-  return `${cellName(row, col)}, ${session.shownAt(row, col) || 'empty'}${problem}${formula}`;
+  const cell = session.sheet.cells.get(cellKey(row, col));
+  const kind = cell?.rule?.type === 'checkbox' ? ', checkbox' : cell?.rule?.type === 'list' || cell?.rule?.type === 'range' ? ', drop-down list' : '';
+  const note = cell?.note ? `, note: ${cell.note}` : '';
+  const link = cell?.link ? ', link' : '';
+  return `${cellName(row, col)}, ${session.shownAt(row, col) || 'empty'}${problem}${formula}${kind}${link}${note}`;
 };
 
-export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onMenu }: GridProps) {
+export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onContext, onPart, onEditLink }: GridProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -84,10 +99,12 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onM
   const [hover, setHover] = useState<{ row: number; col: number; x: number; y: number } | null>(null);
   const { sheet, selection, edit } = session;
   const { active } = selection;
+  const { zoom } = session.view;
 
   const geometry = useCallback((): GridGeometry => {
     const scroller = scrollerRef.current!;
-    return new GridGeometry(session, scroller.clientWidth, scroller.clientHeight, scroller.scrollLeft, scroller.scrollTop);
+    const scale = session.view.zoom;
+    return new GridGeometry(session, scroller.clientWidth / scale, scroller.clientHeight / scale, scroller.scrollLeft / scale, scroller.scrollTop / scale);
   }, [session]);
 
   const paint = useCallback((): void => {
@@ -95,14 +112,15 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onM
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx || !rootRef.current) return;
     const view = geometry();
-    const ratio = window.devicePixelRatio || 1;
+    const scale = session.view.zoom;
+    const ratio = (window.devicePixelRatio || 1) * scale;
     const width = Math.round(view.width * ratio);
     const height = Math.round(view.height * ratio);
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
-      canvas.style.width = `${view.width}px`;
-      canvas.style.height = `${view.height}px`;
+      canvas.style.width = `${view.width * scale}px`;
+      canvas.style.height = `${view.height * scale}px`;
     }
     theme.current ??= readTheme(rootRef.current);
     const { edit: editing, clip, sheet: shown, workbook } = session;
@@ -119,9 +137,15 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onM
     const editor = editorRef.current;
     if (editor) {
       const at = editing?.sheetId === shown.id ? editing : session.selection.active;
-      const rect = view.cellRect(at.row, at.col);
-      editor.style.left = `${rect.x - HEADER_WIDTH - 1}px`;
-      editor.style.top = `${rect.y - HEADER_HEIGHT - 1}px`;
+      const rect = view.rangeRect(session.cellRange(at));
+      const style = shown.cells.get(cellKey(at.row, at.col))?.style;
+      editor.style.transform = `scale(${scale})`;
+      editor.style.left = `${(rect.x - HEADER_WIDTH - 1) * scale}px`;
+      editor.style.top = `${(rect.y - HEADER_HEIGHT - 1) * scale}px`;
+      // Phones zoom the page in on small text, so there the style sheet decides.
+      const isTouch = window.matchMedia('(pointer: coarse)').matches;
+      editor.style.font = isTouch ? '' : cssFont(style);
+      editor.style.lineHeight = isTouch ? '' : `${lineHeight(style?.size)}px`;
       editor.style.minWidth = `${rect.width + 1}px`;
       editor.style.minHeight = `${rect.height + 1}px`;
       editor.style.maxWidth = `${Math.max(rect.width + 1, view.width - rect.x - 4)}px`;
@@ -140,13 +164,20 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onM
     const range = lastRange(session.selection);
     const { left, top } = view.scrollFor(pos);
     // A whole row has no particular column to show, nor a whole column a row.
-    if (!isFullRows(session.sheet, range) || session.edit) scroller.scrollLeft = left;
-    if (!isFullCols(session.sheet, range) || session.edit) scroller.scrollTop = top;
+    const scale = session.view.zoom;
+    if ((!isFullRows(session.sheet, range) || session.edit) && left !== view.scrollX) scroller.scrollLeft = left * scale;
+    if ((!isFullCols(session.sheet, range) || session.edit) && top !== view.scrollY) scroller.scrollTop = top * scale;
   }, [geometry, session]);
 
   useImperativeHandle(ref, () => ({
     scrollHome: () => scrollerRef.current?.scrollTo(0, 0),
-    pageRows: () => Math.max(1, Math.floor((scrollerRef.current!.clientHeight - HEADER_HEIGHT - geometry().frozenHeight) / ROW_HEIGHT) - 1),
+    pageRows: () => Math.max(1, Math.floor((geometry().height - HEADER_HEIGHT - geometry().frozenHeight) / ROW_HEIGHT) - 1),
+    below: (pos) => {
+      const box = scrollerRef.current!.getBoundingClientRect();
+      const rect = geometry().rangeRect(session.cellRange(pos));
+      const scale = session.view.zoom;
+      return { x: box.left + Math.max(HEADER_WIDTH, rect.x) * scale, y: box.top + Math.max(HEADER_HEIGHT, rect.y + rect.height) * scale };
+    },
     // After React has given a longer sheet its new height.
     reveal: () => requestAnimationFrame(() => {
       const { selection: now } = session;
@@ -158,6 +189,8 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onM
 
   // Every change draws the grid again, once per frame.
   useLayoutEffect(schedule);
+
+  useEffect(() => session.setMeasure(measureText), [session]);
 
   useLayoutEffect(() => {
     const scroller = scrollerRef.current!;
@@ -185,8 +218,11 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onM
 
   const pointIn = (event: { clientX: number; clientY: number }): { x: number; y: number } => {
     const box = scrollerRef.current!.getBoundingClientRect();
-    return { x: event.clientX - box.left, y: event.clientY - box.top };
+    return { x: (event.clientX - box.left) / session.view.zoom, y: (event.clientY - box.top) / session.view.zoom };
   };
+
+  /** Not on the scroll bars. */
+  const isInside = (x: number, y: number): boolean => x * zoom < scrollerRef.current!.clientWidth && y * zoom < scrollerRef.current!.clientHeight;
 
   const focusInput = (): void => inputRef.current?.focus({ preventScroll: true });
 
@@ -208,8 +244,8 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onM
       const dy = held.scroll === 'col' ? 0 : beyond(held.y, HEADER_HEIGHT + (view.scrollY > 0 ? view.frozenHeight : 0), view.height - 4);
       if (dx || dy) {
         const before = [scroller.scrollLeft, scroller.scrollTop];
-        if (dx) scroller.scrollLeft += speed(dx);
-        if (dy) scroller.scrollTop += speed(dy);
+        if (dx) scroller.scrollLeft += speed(dx * zoom);
+        if (dy) scroller.scrollTop += speed(dy * zoom);
         if (before[0] !== scroller.scrollLeft || before[1] !== scroller.scrollTop) held.move(held.x, held.y);
       }
     }
@@ -287,10 +323,9 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onM
   const onPointerDown = (event: PointerEvent<HTMLDivElement>): void => {
     pointerType.current = event.pointerType;
     setHover(null);
-    const scroller = event.currentTarget;
     const { x, y } = pointIn(event);
     // Leave the scroll bars and the "add rows" button alone.
-    if (x >= scroller.clientWidth || y >= scroller.clientHeight || event.button !== 0 || (event.target as Element).closest('.ns-add-rows')) return;
+    if (!isInside(x, y) || event.button !== 0 || (event.target as Element).closest('.ns-add-rows')) return;
     if (event.pointerType === 'touch') return;
     event.preventDefault();
     focusInput();
@@ -314,7 +349,17 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onM
       startDrag(event, 'both', (px, py) => session.pointAt(pos, geometry().posAt(px, py)));
       return;
     }
-    session.commitEdit();
+    if (!session.commitEdit()) return;
+    if (session.roller && !event.shiftKey) {
+      session.selectCell(pos);
+      startDrag(event, 'both', (px, py) => session.extendTo(geometry().posAt(px, py)), () => paintFormat(session));
+      return;
+    }
+    const part = pressedPart(view, x, y);
+    if (part && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+      pressPart(part);
+      return;
+    }
     const range = lastRange(session.selection);
     if (hit.fillHandle) {
       let target = range;
@@ -352,11 +397,37 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onM
     });
   };
 
-  const cursorFor = (hit: Hit): string => {
+  const pressedPart = (view: GridGeometry, x: number, y: number): CellPart | null => {
+    const part = partOf(view, view.rowAt(y), view.colAt(x));
+    return part && x >= part.rect.x - 1 && x <= part.rect.x + part.rect.width + 1 && y >= part.rect.y - 1 && y <= part.rect.y + part.rect.height + 1 ? part : null;
+  };
+
+  const pressPart = (part: CellPart): void => {
+    session.selectCell(part);
+    if (part.kind === 'checkbox') toggleCheckboxes(session);
+    else onPart(part);
+  };
+
+  const cursorFor = (hit: Hit, part: CellPart | null): string => {
+    if (session.roller && hit.zone === 'cell') return 'copy';
+    if (part && !session.isPointing) return 'pointer';
     if (hit.unhide) return 'pointer';
     if (hit.resize !== null) return hit.zone === 'rowHeader' ? 'row-resize' : 'col-resize';
     if (hit.zone === 'cell') return session.isPointing ? 'cell' : hit.fillHandle ? 'crosshair' : hit.edge && !session.edit ? 'grab' : 'cell';
     return 'default';
+  };
+
+  /** What to say about a cell under the pointer: an error, a note or a value that breaks its rule. */
+  const cardFor = (row: number, col: number): { title: string; lines: string[]; isProblem: boolean } | null => {
+    const value = session.engine.value(session.activeSheetId, row, col);
+    const cell = session.sheet.cells.get(cellKey(row, col));
+    if (isError(value)) {
+      const { title, cause, cameFrom, advice } = explainError(value, { sheetId: session.activeSheetId, row, col });
+      return { title, isProblem: true, lines: [cause, ...(cameFrom ? [`The error started in ${cameFrom}.`] : []), advice, ...(cell?.note ? [`Note: ${cell.note}`] : [])] };
+    }
+    const refused = cell?.rule && inputProblem(session.engine, session.activeSheetId, row, col, cell.rule, value, cell.style?.numberFormat);
+    if (refused) return { title: 'Check this value', isProblem: true, lines: [refused] };
+    return cell?.note === undefined ? null : { title: 'Note', isProblem: false, lines: [cell.note] };
   };
 
   const onPointerMove = (event: PointerEvent<HTMLDivElement>): void => {
@@ -371,17 +442,17 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onM
     }
     if (event.pointerType === 'touch') return;
     const scroller = event.currentTarget;
-    const inside = x < scroller.clientWidth && y < scroller.clientHeight;
+    const inside = isInside(x, y);
     const view = geometry();
     const hit = view.hit(x, y);
-    scroller.style.cursor = inside ? cursorFor(hit) : 'default';
-    const { row, col } = hit;
-    const isProblem = inside && hit.zone === 'cell' && !session.edit && isError(session.engine.value(session.activeSheetId, row, col));
-    if (!isProblem) setHover(null);
+    scroller.style.cursor = inside ? cursorFor(hit, hit.zone === 'cell' ? pressedPart(view, x, y) : null) : 'default';
+    const { r1: row, c1: col } = session.cellRange(hit);
+    if (!inside || hit.zone !== 'cell' || session.edit || !cardFor(row, col)) setHover(null);
     else if (hover?.row !== row || hover.col !== col) {
-      const rect = view.cellRect(row, col);
-      const right = rect.x + rect.width + 6;
-      setHover({ row, col, x: right + PROBLEM_WIDTH > view.width ? rect.x - PROBLEM_WIDTH - 6 : right, y: Math.max(0, Math.min(rect.y, view.height - 130)) });
+      const rect = view.rangeRect(session.cellRange(hit));
+      const right = (rect.x + rect.width) * zoom + 6;
+      const { clientWidth, clientHeight } = scroller;
+      setHover({ row, col, x: right + PROBLEM_WIDTH > clientWidth ? rect.x * zoom - PROBLEM_WIDTH - 6 : right, y: Math.max(0, Math.min(rect.y * zoom, clientHeight - 130)) });
     }
   };
 
@@ -396,8 +467,10 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onM
   const onDoubleClick = (event: MouseEvent<HTMLDivElement>): void => {
     if (pointerType.current === 'touch' || (event.target as Element).closest('.ns-add-rows')) return;
     const { x, y } = pointIn(event);
-    if (x >= event.currentTarget.clientWidth || y >= event.currentTarget.clientHeight) return;
-    const hit = geometry().hit(x, y);
+    if (!isInside(x, y)) return;
+    const view = geometry();
+    const hit = view.hit(x, y);
+    if (hit.zone === 'cell' && pressedPart(view, x, y)) return;
     if (hit.resize !== null) {
       const axis = hit.zone === 'rowHeader' ? 'row' : 'col';
       const [first, last] = session.selectedLines(axis);
@@ -411,20 +484,25 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onM
   const onClick = (event: MouseEvent<HTMLDivElement>): void => {
     if (pointerType.current !== 'touch' || (event.target as Element).closest('.ns-add-rows')) return;
     const { x, y } = pointIn(event);
-    const hit = geometry().hit(x, y);
+    const view = geometry();
+    const hit = view.hit(x, y);
     const pos = { row: hit.row, col: hit.col };
     if (hit.zone === 'cell' && session.isPointing) {
       session.pointAt(pos, pos);
       return;
     }
     const wasEditing = session.edit !== null;
-    session.commitEdit();
+    if (!session.commitEdit()) return;
+    const part = hit.zone === 'cell' ? pressedPart(view, x, y) : null;
     if (hit.unhide) session.showLines(hit.zone === 'rowHeader' ? 'row' : 'col', ...hit.unhide);
     else if (hit.zone === 'rowHeader') session.selectLines('row', hit.row, hit.row);
     else if (hit.zone === 'colHeader') session.selectLines('col', hit.col, hit.col);
+    else if (part && !session.roller) pressPart(part);
     else if (hit.zone === 'cell') {
-      const now = session.selection.active;
-      if (!wasEditing && now.row === pos.row && now.col === pos.col && session.selection.ranges.length === 1) {
+      if (session.roller) {
+        session.selectCell(pos);
+        paintFormat(session);
+      } else if (!wasEditing && contains(session.cellRange(session.selection.active), pos.row, pos.col) && !session.hasMany) {
         session.beginEdit(null);
         focusInput();
       } else session.selectCell(pos);
@@ -445,15 +523,15 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onM
     } else if (hit.zone === 'cell' && !session.selection.ranges.some((range) => contains(range, hit.row, hit.col))) {
       session.selectCell({ row: hit.row, col: hit.col });
     }
-    onMenu({ label: 'Cell actions', x: event.clientX, y: event.clientY, items: gridMenu(session) });
+    onContext(event.clientX, event.clientY);
   };
 
   // --- What is on the page ----------------------------------------------------------
 
   const { rows, cols } = session.shape;
   const isEditingHere = edit !== null && edit.source === 'cell' && edit.sheetId === sheet.id;
-  const problem = hover && session.engine.value(sheet.id, hover.row, hover.col);
-  const explained = problem && isError(problem) ? explainError(problem, { sheetId: sheet.id, row: hover.row, col: hover.col }) : null;
+  const card = hover && !edit ? cardFor(hover.row, hover.col) : null;
+  const activeCell = sheet.cells.get(cellKey(active.row, active.col));
   const formula = session.textAt(active.row, active.col);
 
   return (
@@ -474,7 +552,7 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onM
         // Pressing a cell must not take the focus, and the phone keyboard, away from what is being typed.
         onMouseDown={(event) => {
           const { x, y } = pointIn(event);
-          if (x < event.currentTarget.clientWidth && y < event.currentTarget.clientHeight) event.preventDefault();
+          if (isInside(x, y)) event.preventDefault();
         }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -485,9 +563,9 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onM
         onClick={onClick}
         onContextMenu={onContextMenu}
       >
-        <div style={{ width: HEADER_WIDTH + cols.total + COL_WIDTH / 2, height: HEADER_HEIGHT + rows.total + 44, position: 'relative' }}>
+        <div style={{ width: (HEADER_WIDTH + cols.total + COL_WIDTH / 2) * zoom, height: (HEADER_HEIGHT + rows.total) * zoom + 44, position: 'relative' }}>
           {sheet.rows < MAX_SHEET_ROWS ? (
-            <div className="ns-add-rows" style={{ top: HEADER_HEIGHT + rows.total }}>
+            <div className="ns-add-rows" style={{ top: (HEADER_HEIGHT + rows.total) * zoom }}>
               <button type="button" onClick={() => session.addRows(1000)}>Add 1,000 rows</button>
             </div>
           ) : null}
@@ -496,11 +574,12 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onM
       {/* The menu key opens the menu where the keyboard is: at the active cell. */}
       <div
         className="ns-editor-layer"
+        style={{ top: HEADER_HEIGHT * zoom, left: HEADER_WIDTH * zoom }}
         onContextMenu={(event) => {
           if (session.edit) return;
           event.preventDefault();
           const box = editorRef.current!.getBoundingClientRect();
-          onMenu({ label: 'Cell actions', x: box.left + 12, y: box.bottom, items: gridMenu(session) });
+          onContext(box.left + 12, box.bottom);
         }}
       >
         <FormulaText
@@ -513,14 +592,13 @@ export default function Grid({ session, ref, inputRef, editorRef, onKeyDown, onM
           onKeyDown={onKeyDown}
         />
       </div>
-      {explained && hover ? (
-        <div role="tooltip" className="ns-problem" style={{ left: hover.x, top: hover.y, width: PROBLEM_WIDTH }}>
-          <strong>{explained.title}</strong>
-          <p>{explained.cause}</p>
-          {explained.cameFrom ? <p>The error started in {explained.cameFrom}.</p> : null}
-          <p>{explained.advice}</p>
+      {card && hover ? (
+        <div role="tooltip" className={`ns-problem${card.isProblem ? '' : ' ns-note'}`} style={{ left: hover.x, top: hover.y, width: PROBLEM_WIDTH }}>
+          <strong>{card.title}</strong>
+          {card.lines.map((line) => <p key={line}>{line}</p>)}
         </div>
       ) : null}
+      {activeCell?.link && !edit && !session.hasMany ? <LinkCard session={session} link={activeCell.link} place={geometry} onEdit={onEditLink} /> : null}
       <div className="ns-hidden">
         <div role="grid" aria-label={sheet.name} aria-rowcount={sheet.rows} aria-colcount={sheet.cols}>
           <div role="row" aria-rowindex={active.row + 1}>

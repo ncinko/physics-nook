@@ -24,6 +24,15 @@ export const workbookOf = (cells: Cells): Workbook => {
   return workbook;
 };
 
+/** A workbook for comparing: undo may put cells back in another order, which means nothing. */
+export const tidy = (workbook: Workbook): unknown => ({
+  ...workbook,
+  sheets: workbook.sheets.map((sheet) => ({
+    ...sheet,
+    ...Object.fromEntries((['cells', 'rowInfo', 'colInfo'] as const).map((key) => [key, [...sheet[key]].sort((a, b) => a[0] - b[0])])),
+  })),
+});
+
 export const engineOf = (cells: Cells): Engine => new Engine(workbookOf(cells), FIXED);
 
 export const plain = (value: Scalar): number | string | boolean | null => (isError(value) ? value.code : value);

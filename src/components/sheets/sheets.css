@@ -17,6 +17,10 @@
   --ns-accent: #1a7f45;
   --ns-selection: rgba(26, 127, 69, 0.1);
   --ns-error: #c5221f;
+  --ns-note: #b06000;
+  --ns-link: #1155cc;
+  --ns-found: rgba(255, 214, 0, 0.35);
+  --ns-on-accent: #ffffff;
   --ns-ref-0: #c2560a;
   --ns-ref-1: #7627bb;
   --ns-ref-2: #1967d2;
@@ -55,6 +59,10 @@
   --ns-accent: #6cc58b;
   --ns-selection: rgba(108, 197, 139, 0.16);
   --ns-error: #ff8b80;
+  --ns-note: #ffc36b;
+  --ns-link: #8ab8ff;
+  --ns-found: rgba(255, 214, 0, 0.3);
+  --ns-on-accent: #10261a;
   --ns-ref-0: #ffad70;
   --ns-ref-1: #cf9ff5;
   --ns-ref-2: #8ab8ff;
@@ -65,19 +73,116 @@
   color-scheme: dark;
 }
 
-.nook-sheets :is(input, textarea, button) {
+.nook-sheets :is(input, textarea, button, select) {
   font: inherit;
   color: inherit;
 }
 
-.nook-sheets :is(button, a, input):focus-visible {
+.nook-sheets :is(button, a, input, select, textarea):focus-visible {
   outline: 2px solid var(--ns-accent);
   outline-offset: -2px;
 }
 
-.nook-sheets :is(p, h2, h3, dl, dd, ul) {
+.nook-sheets :is(p, h2, h3, dl, dd, ul, fieldset, legend) {
   margin: 0;
   padding: 0;
+}
+
+.nook-sheets fieldset {
+  min-width: 0;
+  border: 0;
+}
+
+.nook-sheets ul {
+  list-style: none;
+}
+
+.nook-sheets textarea.ns-field {
+  resize: vertical;
+}
+
+/* Fields, buttons and rows in panels, dialogs and small forms */
+.nook-sheets .ns-field {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--ns-panel-line);
+  border-radius: 4px;
+  background: var(--ns-cell);
+}
+
+.nook-sheets .ns-field[aria-invalid='true'] {
+  border-color: var(--ns-error);
+}
+
+.nook-sheets .ns-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 3px 12px;
+  border: 1px solid var(--ns-panel-line);
+  border-radius: 4px;
+  background: var(--ns-panel);
+}
+
+.nook-sheets .ns-button:hover:not(:disabled) {
+  background: var(--ns-hover);
+}
+
+.nook-sheets .ns-button:disabled {
+  opacity: 0.45;
+}
+
+.nook-sheets .ns-button-main,
+.nook-sheets .ns-button-main:hover:not(:disabled) {
+  border-color: var(--ns-accent);
+  background: var(--ns-accent);
+  color: var(--ns-on-accent);
+}
+
+.nook-sheets .ns-button-danger {
+  border-color: var(--ns-error);
+  color: var(--ns-error);
+}
+
+.nook-sheets .ns-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.nook-sheets .ns-hint {
+  color: var(--ns-muted);
+}
+
+.nook-sheets .ns-form-problem {
+  color: var(--ns-error);
+}
+
+.nook-sheets .ns-form-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.nook-sheets input[type='color'] {
+  flex: none;
+  width: 34px;
+  height: 26px;
+  padding: 2px;
+  border: 1px solid var(--ns-panel-line);
+  border-radius: 4px;
+  background: var(--ns-cell);
+}
+
+.nook-sheets :is(input[type='checkbox'], input[type='radio']) {
+  accent-color: var(--ns-accent);
+  vertical-align: -2px;
 }
 
 .nook-sheets kbd {
@@ -112,12 +217,13 @@
   opacity: 0.35;
 }
 
-/* Top of the window */
+/* Top of the window: the name and the menus */
 .nook-sheets .ns-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
+  gap: 0 4px;
+  padding: 4px 8px 0;
 }
 
 .nook-sheets .ns-title {
@@ -134,9 +240,127 @@
   border-color: var(--ns-panel-line);
 }
 
-.nook-sheets .ns-tools {
+.nook-sheets .ns-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  color: var(--ns-muted);
+  white-space: nowrap;
+}
+
+.nook-sheets .ns-saved:hover {
+  background: var(--ns-hover);
+}
+
+.nook-sheets .ns-saved-failed {
+  color: var(--ns-error);
+  font-weight: 700;
+}
+
+.nook-sheets .ns-menu-bar {
   display: flex;
-  margin-left: 8px;
+  flex-basis: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.nook-sheets .ns-menu-bar button {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 4px;
+}
+
+.nook-sheets .ns-menu-bar button:hover,
+.nook-sheets .ns-menu-bar button[aria-expanded='true'] {
+  background: var(--ns-hover);
+}
+
+.nook-sheets .ns-toolbar {
+  display: flex;
+  align-items: flex-start;
+  padding: 3px 8px;
+}
+
+.nook-sheets .ns-toolbar > [role='toolbar'] {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.nook-sheets .ns-toolbar-open > [role='toolbar'] {
+  height: auto;
+}
+
+.nook-sheets .ns-toolbar hr {
+  height: 20px;
+  margin: 5px 3px;
+  border: 0;
+  border-left: 1px solid var(--ns-panel-line);
+}
+
+.nook-sheets .ns-tool {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 28px;
+  height: 30px;
+  padding: 0 5px;
+  border-radius: 4px;
+}
+
+.nook-sheets .ns-tool:hover:not(:disabled) {
+  background: var(--ns-hover);
+}
+
+.nook-sheets .ns-tool:disabled {
+  opacity: 0.35;
+}
+
+.nook-sheets .ns-tool[aria-pressed='true'] {
+  background: var(--ns-header-active);
+}
+
+.nook-sheets .ns-tool-on {
+  color: var(--ns-accent);
+}
+
+.nook-sheets .ns-tool-font {
+  width: 78px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nook-sheets .ns-tool-size {
+  width: 34px;
+  height: 24px;
+  border: 1px solid var(--ns-panel-line);
+  border-radius: 4px;
+  background: var(--ns-cell);
+  text-align: center;
+}
+
+.nook-sheets .ns-tool-color {
+  position: relative;
+  display: inline-flex;
+}
+
+.nook-sheets .ns-tool-color i {
+  position: absolute;
+  inset: auto 0 -4px;
+  height: 3px;
+  border-radius: 1px;
 }
 
 .nook-sheets .ns-formula-bar {
@@ -240,10 +464,18 @@
 .nook-sheets .ns-ref-5 { color: var(--ns-ref-5); }
 .nook-sheets .ns-ref-6 { color: var(--ns-ref-6); }
 
-/* The grid */
+/* The grid, and the panel beside it */
+.nook-sheets .ns-main {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
 .nook-sheets .ns-grid {
   position: relative;
   flex: 1;
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
 }
@@ -297,6 +529,7 @@
 .nook-sheets .ns-editor {
   --ns-text-padding: 1px 3px;
   position: absolute;
+  transform-origin: 0 0;
   box-sizing: border-box;
   align-content: end;
   border: 2px solid var(--ns-accent);
@@ -331,6 +564,254 @@
 
 .nook-sheets .ns-problem p {
   margin-top: 4px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.nook-sheets .ns-note {
+  border-left-color: var(--ns-note);
+}
+
+.nook-sheets .ns-link-card {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  max-width: min(340px, calc(100% - 8px));
+  padding: 2px 4px 2px 12px;
+  border: 1px solid var(--ns-panel-line);
+  border-radius: 6px;
+  background: var(--ns-panel);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+}
+
+.nook-sheets .ns-link-card a {
+  overflow: hidden;
+  margin-right: 6px;
+  color: var(--ns-link);
+  text-decoration: underline;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Find and replace */
+.nook-sheets .ns-find {
+  position: absolute;
+  top: 8px;
+  right: 24px;
+  z-index: 4;
+  display: grid;
+  gap: 8px;
+  width: 380px;
+  max-width: calc(100% - 16px);
+  padding: 8px;
+  border: 1px solid var(--ns-panel-line);
+  border-radius: 6px;
+  background: var(--ns-panel);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+}
+
+.nook-sheets .ns-find .ns-row {
+  gap: 4px;
+}
+
+.nook-sheets .ns-find [role='status'] {
+  color: var(--ns-muted);
+}
+
+.nook-sheets .ns-find-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.nook-sheets .ns-line-button {
+  padding: 3px 6px;
+  border-radius: 4px;
+  text-align: left;
+}
+
+.nook-sheets .ns-line-button:hover {
+  background: var(--ns-hover);
+}
+
+/* Panels at the right */
+.nook-sheets .ns-panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 300px;
+  border-left: 1px solid var(--ns-panel-line);
+  background: var(--ns-panel);
+}
+
+.nook-sheets .ns-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 6px 6px 14px;
+  border-bottom: 1px solid var(--ns-line);
+}
+
+.nook-sheets .ns-panel h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.nook-sheets .ns-panel-body {
+  padding: 12px 14px;
+  overflow-y: auto;
+}
+
+.nook-sheets .ns-panel-body,
+.nook-sheets .ns-panel form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.nook-sheets .ns-panel legend,
+.nook-sheets .ns-dialog legend {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.nook-sheets .ns-panel fieldset label,
+.nook-sheets .ns-dialog fieldset label {
+  display: block;
+  padding: 2px 0;
+}
+
+.nook-sheets .ns-condition {
+  display: grid;
+  gap: 6px;
+}
+
+.nook-sheets .ns-range-field {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.nook-sheets .ns-range-field label {
+  flex: 1;
+}
+
+.nook-sheets .ns-switch {
+  display: flex;
+  border-bottom: 1px solid var(--ns-line);
+}
+
+.nook-sheets .ns-switch button {
+  flex: 1;
+  padding: 6px;
+  border-bottom: 2px solid transparent;
+}
+
+.nook-sheets .ns-switch button[aria-pressed='true'] {
+  border-color: var(--ns-accent);
+  font-weight: 600;
+}
+
+.nook-sheets .ns-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.nook-sheets .ns-presets button {
+  min-width: 48px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--ns-panel-line);
+  border-radius: 4px;
+}
+
+.nook-sheets .ns-sample {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--ns-panel-line);
+  border-radius: 4px;
+}
+
+.nook-sheets .ns-row > .ns-sample {
+  margin-left: auto;
+}
+
+.nook-sheets .ns-color-field {
+  margin-top: 8px;
+}
+
+.nook-sheets .ns-color-field > .ns-button i {
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--ns-panel-line);
+  border-radius: 3px;
+}
+
+.nook-sheets .ns-scale-field {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.nook-sheets .ns-scale-field label {
+  flex: 1;
+}
+
+.nook-sheets .ns-scale-field > input[type='number'] {
+  width: 76px;
+}
+
+.nook-sheets .ns-scale-field > input[type='color'] {
+  height: 30px;
+}
+
+.nook-sheets .ns-rules li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--ns-line);
+}
+
+.nook-sheets .ns-rules li > :not(.ns-icon, .ns-sample) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.nook-sheets .ns-rules .ns-sample {
+  margin-right: 4px;
+}
+
+.nook-sheets .ns-rules strong {
+  display: block;
+  font-weight: 600;
+}
+
+.nook-sheets .ns-bands {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.nook-sheets .ns-bands button {
+  overflow: hidden;
+  border: 1px solid var(--ns-panel-line);
+  border-radius: 4px;
+}
+
+.nook-sheets .ns-bands i {
+  display: block;
+  height: 9px;
 }
 
 /* Help while typing a formula */
@@ -420,11 +901,11 @@
   color: var(--ns-error);
 }
 
-/* Right-click menus */
+/* Menus */
 .nook-sheets .ns-menu {
   position: fixed;
   z-index: 10;
-  min-width: 200px;
+  min-width: 180px;
   max-width: calc(100vw - 8px);
   max-height: calc(100dvh - 8px);
   padding: 4px 0;
@@ -438,8 +919,14 @@
   border-top: 1px solid var(--ns-line);
 }
 
+.nook-sheets .ns-menu .ns-menu-heading {
+  padding: 4px 14px;
+  color: var(--ns-muted);
+}
+
 .nook-sheets .ns-menu [role^='menuitem']:not(.ns-swatches *) {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 24px;
   width: 100%;
@@ -460,6 +947,151 @@
   display: inline-block;
   width: 18px;
   font-style: normal;
+}
+
+.nook-sheets .ns-menu [aria-expanded='true'] {
+  background: var(--ns-hover);
+}
+
+.nook-sheets .ns-form-menu {
+  padding: 12px;
+}
+
+.nook-sheets .ns-form-menu form {
+  display: grid;
+  gap: 10px;
+  width: min(280px, calc(100vw - 40px));
+}
+
+.nook-sheets .ns-filter-all {
+  display: flex;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.nook-sheets .ns-filter-all button {
+  color: var(--ns-link);
+}
+
+.nook-sheets .ns-filter-all span {
+  margin-left: auto;
+  color: var(--ns-muted);
+}
+
+.nook-sheets .ns-filter-values {
+  max-height: 200px;
+  overflow-y: auto;
+  border: 1px solid var(--ns-panel-line);
+  border-radius: 4px;
+}
+
+.nook-sheets .ns-filter-values label {
+  display: flex;
+  gap: 8px;
+  padding: 3px 8px;
+}
+
+.nook-sheets .ns-filter-values label:hover {
+  background: var(--ns-hover);
+}
+
+.nook-sheets .ns-filter-values span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nook-sheets .ns-filter-values small {
+  font-size: 12px;
+  color: var(--ns-muted);
+}
+
+/* Colours */
+.nook-sheets .ns-colors {
+  display: grid;
+  gap: 8px;
+  padding: 6px 12px;
+}
+
+.nook-sheets .ns-colors .ns-choices {
+  display: grid;
+  grid-template-columns: repeat(10, 18px);
+  gap: 4px;
+}
+
+.nook-sheets .ns-colors .ns-choices button {
+  height: 18px;
+  border: 1px solid var(--ns-panel-line);
+  border-radius: 50%;
+}
+
+.nook-sheets .ns-colors .ns-choices button:focus-visible,
+.nook-sheets .ns-colors .ns-choices button[aria-pressed='true'] {
+  outline: 2px solid var(--ns-text);
+  outline-offset: 1px;
+}
+
+.nook-sheets .ns-color-none {
+  padding: 4px 8px;
+  border: 1px solid var(--ns-panel-line);
+  border-radius: 4px;
+}
+
+.nook-sheets .ns-color-none:hover {
+  background: var(--ns-hover);
+}
+
+.nook-sheets .ns-color-other,
+.nook-sheets .ns-borders label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.nook-sheets .ns-borders {
+  display: grid;
+  gap: 8px;
+}
+
+.nook-sheets .ns-borders .ns-choices {
+  display: grid;
+  grid-template-columns: repeat(5, 34px);
+  gap: 2px;
+}
+
+.nook-sheets .ns-borders .ns-choices button {
+  display: grid;
+  height: 32px;
+  place-items: center;
+  border-radius: 4px;
+}
+
+.nook-sheets .ns-borders .ns-choices button:hover {
+  background: var(--ns-hover);
+}
+
+.nook-sheets .ns-borders select {
+  padding: 3px 6px;
+  border: 1px solid var(--ns-panel-line);
+  border-radius: 4px;
+  background: var(--ns-cell);
+}
+
+.nook-sheets .ns-borders svg {
+  fill: none;
+  stroke: currentColor;
+}
+
+.nook-sheets .ns-border-guide {
+  opacity: 0.45;
+  stroke-dasharray: 1 2;
+}
+
+.nook-sheets .ns-border-line {
+  stroke-width: 2;
 }
 
 .nook-sheets .ns-swatches {
@@ -587,7 +1219,7 @@
 }
 
 .nook-sheets .ns-dialog {
-  width: min(860px, calc(100vw - 24px));
+  width: min(460px, calc(100vw - 24px));
   max-height: calc(100dvh - 24px);
   margin: auto;
   padding: 0;
@@ -597,12 +1229,110 @@
   color: var(--ns-text);
 }
 
+.nook-sheets .ns-dialog-wide {
+  width: min(860px, calc(100vw - 24px));
+}
+
 .nook-sheets .ns-dialog::backdrop {
   background: rgba(0, 0, 0, 0.4);
 }
 
-.nook-sheets .ns-dialog > div {
-  padding: 16px 20px;
+.nook-sheets .ns-dialog > form {
+  padding: 14px 20px 18px;
+}
+
+.nook-sheets .ns-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.nook-sheets .ns-dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.nook-sheets .ns-checklist {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.nook-sheets .ns-drop {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px dashed var(--ns-muted);
+  border-radius: 6px;
+}
+
+.nook-sheets .ns-preview {
+  overflow-x: auto;
+}
+
+.nook-sheets .ns-preview td {
+  max-width: 140px;
+  overflow: hidden;
+  padding: 2px 8px;
+  border: 1px solid var(--ns-line);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nook-sheets .ns-functions,
+.nook-sheets .ns-files {
+  height: min(420px, 55dvh);
+  overflow-y: auto;
+  border: 1px solid var(--ns-line);
+  border-radius: 4px;
+}
+
+.nook-sheets .ns-functions button,
+.nook-sheets .ns-patterns button,
+.nook-sheets .ns-file {
+  width: 100%;
+  padding: 6px 10px;
+  text-align: left;
+}
+
+.nook-sheets :is(.ns-functions button, .ns-patterns button, .ns-files li):hover {
+  background: var(--ns-hover);
+}
+
+.nook-sheets .ns-functions span,
+.nook-sheets .ns-file span {
+  display: block;
+  color: var(--ns-muted);
+}
+
+.nook-sheets :is(.ns-functions, .ns-file) strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.nook-sheets .ns-files li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 8px;
+  border-bottom: 1px solid var(--ns-line);
+}
+
+.nook-sheets .ns-files li > span {
+  flex: 1;
+  padding: 10px;
+}
+
+.nook-sheets .ns-patterns button {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 6px;
+}
+
+.nook-sheets .ns-patterns span {
+  color: var(--ns-muted);
 }
 
 .nook-sheets .ns-dialog header {
@@ -644,13 +1374,72 @@
 }
 
 @media (max-width: 640px) {
+  .nook-sheets .ns-title {
+    flex: 1;
+  }
+
   .nook-sheets .ns-name-box {
     width: 76px;
+  }
+
+  /* The panel covers the lower part of the grid, so the cells it is about stay in view. */
+  .nook-sheets .ns-panel {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 5;
+    width: auto;
+    max-height: 70%;
+    border-top: 1px solid var(--ns-panel-line);
+    border-left: 0;
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.2);
+  }
+
+  .nook-sheets .ns-find {
+    right: 8px;
+  }
+
+  .nook-sheets .ns-saved span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .nook-sheets .ns-saved-failed span {
+    position: static;
+    clip-path: none;
   }
 }
 
 /* Touch screens: bigger targets, and text large enough that the page does not zoom in. */
 @media (pointer: coarse) {
+  .nook-sheets .ns-tool {
+    min-width: 36px;
+    height: 38px;
+  }
+
+  .nook-sheets .ns-toolbar > [role='toolbar'] {
+    height: 38px;
+  }
+
+  .nook-sheets .ns-toolbar-open > [role='toolbar'] {
+    height: auto;
+  }
+
+  .nook-sheets .ns-menu-bar button {
+    padding: 8px 10px;
+  }
+
+  .nook-sheets :is(.ns-field, .ns-tool-size, .ns-title) {
+    font-size: 16px;
+  }
+
+  .nook-sheets .ns-colors .ns-choices {
+    grid-template-columns: repeat(10, 26px);
+  }
+
+  .nook-sheets .ns-colors .ns-choices button {
+    height: 26px;
+  }
+
   .nook-sheets .ns-icon {
     width: 38px;
     height: 38px;

@@ -433,7 +433,7 @@ export const interactiveEntries: InteractiveEntry[] = [
   {
     id: 'sheets',
     title: SHEETS_NAME,
-    description: 'Enter readings, write formulas, and fill down a table in a spreadsheet made for lab data.',
+    description: 'Enter readings, write formulas, and format, sort and filter your data in a spreadsheet that runs in your browser.',
     href: '/sheets',
     module: 'Measurement',
     kind: 'standalone',

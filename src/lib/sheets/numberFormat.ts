@@ -30,7 +30,7 @@ const readSection = (section: string): Part[] => {
     else if ((match = /^general/i.exec(rest))) parts.push({ type: 'general' });
     else if ((match = /^\[(h+|m+|s+)\]/i.exec(rest))) parts.push({ type: 'elapsed', code: match[1].toLowerCase() });
     else if ((match = /^\[\$([^\]-]*)[^\]]*\]/.exec(rest))) parts.push({ type: 'literal', text: match[1] });
-    else if ((match = /^\[[^\]]*\]/.exec(rest))) { /* Colours are handled by the grid. */ }
+    else if ((match = /^\[[^\]]*\]/.exec(rest))) { /* Colours: see formatColor. */ }
     else if ((match = /^e([+-])(0+)/i.exec(rest))) parts.push({ type: 'exponent', plus: match[1] === '+', digits: match[2].length });
     else if ((match = /^(am\/pm|a\/p)/i.exec(rest))) parts.push({ type: 'date', code: match[1].toLowerCase() });
     else if ((match = /^(y+|m+|d+|h+)/i.exec(rest))) parts.push({ type: 'date', code: match[1].toLowerCase() });
@@ -47,6 +47,18 @@ const readSection = (section: string): Part[] => {
     at += match[0].length;
   }
   return parts;
+};
+
+const COLORS: Record<string, string> = {
+  black: '#000000', blue: '#0000ff', cyan: '#00ffff', green: '#00ff00', magenta: '#ff00ff', red: '#ff0000', white: '#ffffff', yellow: '#ffff00',
+};
+
+/** The colour a pattern gives a number, as in "0.00;[Red]-0.00". */
+export const formatColor = (value: number, pattern: string): string | undefined => {
+  if (!pattern.includes('[')) return undefined;
+  const sections = splitSections(pattern);
+  const section = value < 0 && sections.length > 1 ? sections[1] : value === 0 && sections.length > 2 ? sections[2] : sections[0];
+  return COLORS[/\[([a-z]+)\]/i.exec(section)?.[1].toLowerCase() ?? ''];
 };
 
 const splitSections = (pattern: string): string[] => {

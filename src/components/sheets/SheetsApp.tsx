@@ -1,35 +1,72 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ClipboardEvent, KeyboardEvent } from 'react';
-import { House, Keyboard, Redo2, Undo2, X } from 'lucide-react';
-import type { PasteMode } from '../../lib/sheets/session';
-import { Session } from '../../lib/sheets/session';
-import { shortcutLabel } from '../../lib/sheets/shortcuts';
+import { CloudOff, HardDrive, House, LoaderCircle, X } from 'lucide-react';
+import { cellKey } from '../../lib/sheets/address';
+import type { PasteMode, Session } from '../../lib/sheets/session';
+import { matchShortcut, worksAnywhere } from '../../lib/sheets/shortcuts';
+import { choicesOf } from '../../lib/sheets/validation';
+import { hasChoices, isAction, perform } from './actions';
+import type { App, DialogName, PanelName } from './actions';
+import type { CellPart } from './cellParts';
 import { pasteData } from './clipboardActions';
 import ContextMenu from './ContextMenu';
 import type { MenuRequest } from './ContextMenu';
+import AppDialog from './dialogs';
+import { Files } from './files';
+import FindBox from './FindBox';
+import { FilterForm, LinkForm, NoteForm } from './forms';
 import FormulaBar from './FormulaBar';
 import FormulaHelp from './FormulaHelp';
 import Grid from './Grid';
 import type { GridHandle } from './Grid';
 import { handleKey } from './keyboard';
+import MenuBar from './MenuBar';
+import type { MenuBarHandle } from './MenuBar';
+import { gridMenu } from './menus';
 import SheetTabs from './SheetTabs';
-import ShortcutList from './ShortcutList';
+import SidePanel from './panels';
+import Toolbar from './Toolbar';
 import { isMac, useSession } from './useSession';
 import './sheets.css';
 
 export default function SheetsApp() {
-  const [session] = useState(() => new Session());
+  const [files] = useState(() => new Files());
+  useSyncExternalStore(files.subscribe, () => files.version);
+  useEffect(() => files.start(), [files]);
+  const { session } = files;
+  // Another workbook is another session, and starts with no open panels or dialogs.
+  const count = useRef({ session, n: 0 });
+  if (count.current.session !== session) count.current = { session, n: count.current.n + 1 };
+  return session ? <Workbench key={count.current.n} session={session} files={files} /> : <div className="nook-sheets" aria-busy="true" />;
+}
+
+function SaveState({ files, onOpen }: { files: Files; onOpen: () => void }) {
+  const { status } = files;
+  if (status === 'new') return null;
+  const [Icon, text] = { saving: [LoaderCircle, 'Saving…'], saved: [HardDrive, 'Saved on this device'], failed: [CloudOff, 'Not saved'] }[status] as [typeof HardDrive, string];
+  return (
+    <button type="button" className={`ns-saved${status === 'failed' ? ' ns-saved-failed' : ''}`} title="Where your work is saved" onClick={onOpen}>
+      <Icon aria-hidden="true" size={15} />
+      <span>{text}</span>
+    </button>
+  );
+}
+
+function Workbench({ session, files }: { session: Session; files: Files }) {
   useSession(session);
   const [menu, setMenu] = useState<MenuRequest | null>(null);
-  const [showShortcuts, setShowShortcuts] = useState(false);
+  const [dialog, setDialog] = useState<DialogName | null>(null);
+  const [panel, setPanel] = useState<PanelName | null>(null);
+  const [find, setFind] = useState<'find' | 'replace' | null>(null);
   const gridRef = useRef<GridHandle | null>(null);
+  const menuBar = useRef<MenuBarHandle | null>(null);
   const cellInput = useRef<HTMLTextAreaElement | null>(null);
   const cellBox = useRef<HTMLDivElement | null>(null);
   const barInput = useRef<HTMLTextAreaElement | null>(null);
   const nameInput = useRef<HTMLInputElement | null>(null);
+  const titleInput = useRef<HTMLInputElement | null>(null);
   const pasteMode = useRef<PasteMode>('all');
   const { edit, message, workbook } = session;
-  const mac = isMac();
 
   /** Typing goes to the grid again. On a touch screen that would bring up the keyboard, so there it goes nowhere. */
   const focusGrid = useCallback((): void => {
@@ -45,16 +82,52 @@ export default function SheetsApp() {
     if (!isEditing && (document.activeElement === barInput.current || document.activeElement === cellInput.current)) focusGrid();
   }, [isEditing, focusGrid]);
 
-  useEffect(() => {
-    const warn = (event: BeforeUnloadEvent): void => {
-      if (session.canUndo) event.preventDefault();
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [session]);
+  const openForm: App['openForm'] = (label, content) => {
+    const { x, y } = gridRef.current!.below(session.selection.active);
+    setMenu({ label, x, y: y + 2, isForm: true, items: [{ key: label, custom: content }] });
+  };
+
+  const app: App = {
+    session,
+    files,
+    openMenu: setMenu,
+    openForm,
+    openLinkForm: () => openForm('Link', (close) => <LinkForm session={session} close={close} />),
+    openNoteForm: () => openForm('Note', (close) => <NoteForm session={session} close={close} />),
+    openDialog: setDialog,
+    openPanel: setPanel,
+    openFind: (replace) => setFind(replace ? 'replace' : 'find'),
+    openChoices: () => {
+      const { row, col } = session.selection.active;
+      const kind = hasChoices(session);
+      if (kind === 'filter') openForm('Filter', (close) => <FilterForm session={session} col={col} close={close} />);
+      else if (kind === 'list') {
+        const rule = session.sheet.cells.get(cellKey(row, col))!.rule!;
+        const now = session.shownAt(row, col);
+        const { x, y } = gridRef.current!.below({ row, col });
+        const choices = choicesOf(session.engine, session.activeSheetId, rule);
+        setMenu({
+          label: 'Choices', x, y,
+          items: choices.length
+            ? choices.map((choice) => ({
+              label: choice, checked: choice === now,
+              onSelect: () => {
+                session.beginEdit(choice);
+                session.commitEdit();
+              },
+            }))
+            : [{ heading: 'This list is empty' }],
+        });
+      } else session.say('This cell has no filter or list.');
+    },
+    openMenuBar: (index) => menuBar.current?.open(index),
+    editTitle: () => titleInput.current?.focus(),
+    focusCell: () => cellInput.current?.focus({ preventScroll: true }),
+  };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void =>
     handleKey(session, event, {
+      app,
       pageRows: () => gridRef.current?.pageRows() ?? 20,
       reveal: () => gridRef.current?.reveal(),
       scrollHome: () => gridRef.current?.scrollHome(),
@@ -65,6 +138,15 @@ export default function SheetsApp() {
         setTimeout(() => { pasteMode.current = 'all'; }, 500);
       },
     });
+
+  /** Keys that work wherever the focus is, such as Ctrl+P. */
+  const onAnyKey = (event: KeyboardEvent): void => {
+    if (event.defaultPrevented || dialog || (event.target as Element).closest('dialog')) return;
+    const id = matchShortcut(event.nativeEvent, isMac());
+    if (!id || !isAction(id) || !(worksAnywhere(id) || id.startsWith('menu'))) return;
+    event.preventDefault();
+    perform(app, id, 'shortcut');
+  };
 
   const onCopy = (event: ClipboardEvent, cut: boolean): void => {
     if (session.edit || event.target !== cellInput.current) return;
@@ -84,18 +166,17 @@ export default function SheetsApp() {
     gridRef.current?.reveal();
   };
 
-  const history = (step: 'undo' | 'redo'): void => {
-    session[step]();
-    focusGrid();
-    gridRef.current?.reveal();
+  const onPart = (part: CellPart): void => {
+    if (part.kind !== 'checkbox') app.openChoices();
   };
 
   return (
-    <div className="nook-sheets" onCopy={(event) => onCopy(event, false)} onCut={(event) => onCopy(event, true)} onPaste={onPaste}>
+    <div className="nook-sheets" onKeyDown={onAnyKey} onCopy={(event) => onCopy(event, false)} onCut={(event) => onCopy(event, true)} onPaste={onPaste}>
       <header className="ns-top">
         <a href="/" className="ns-icon" aria-label="Physics Nook home" title="Physics Nook home"><House aria-hidden="true" size={18} /></a>
         <input
           key={workbook.title}
+          ref={titleInput}
           className="ns-title"
           defaultValue={workbook.title}
           aria-label="Spreadsheet name"
@@ -116,29 +197,53 @@ export default function SheetsApp() {
             focusGrid();
           }}
         />
-        <div className="ns-tools" role="toolbar" aria-label="Actions">
-          <button type="button" className="ns-icon" disabled={!session.canUndo} aria-label="Undo" title={`Undo (${shortcutLabel('undo', mac)})`} onClick={() => history('undo')}>
-            <Undo2 aria-hidden="true" size={18} />
-          </button>
-          <button type="button" className="ns-icon" disabled={!session.canRedo} aria-label="Redo" title={`Redo (${shortcutLabel('redo', mac)})`} onClick={() => history('redo')}>
-            <Redo2 aria-hidden="true" size={18} />
-          </button>
-          <button type="button" className="ns-icon" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" onClick={() => setShowShortcuts(true)}>
-            <Keyboard aria-hidden="true" size={18} />
-          </button>
-        </div>
+        <SaveState files={files} onOpen={() => setDialog('saving')} />
+        <MenuBar
+          ref={menuBar} app={app} openName={menu?.label ?? null}
+          onClose={() => {
+            setMenu(null);
+            focusGrid();
+          }}
+        />
       </header>
-      <FormulaBar
-        session={session}
-        nameRef={nameInput}
-        inputRef={barInput}
-        onKeyDown={onKeyDown}
-        onLeave={() => {
-          focusGrid();
-          gridRef.current?.reveal();
-        }}
-      />
-      <Grid ref={gridRef} session={session} inputRef={cellInput} editorRef={cellBox} onKeyDown={onKeyDown} onMenu={setMenu} />
+      <Toolbar app={app} />
+      {session.view.formulaBar ? (
+        <FormulaBar
+          session={session}
+          nameRef={nameInput}
+          inputRef={barInput}
+          onKeyDown={onKeyDown}
+          onLeave={() => {
+            focusGrid();
+            gridRef.current?.reveal();
+          }}
+        />
+      ) : null}
+      <div className="ns-main">
+        <Grid
+          ref={gridRef} session={session} inputRef={cellInput} editorRef={cellBox} onKeyDown={onKeyDown}
+          onContext={(x, y) => setMenu({ label: 'Cell actions', x, y, items: gridMenu(app) })}
+          onPart={onPart} onEditLink={app.openLinkForm}
+        />
+        {find ? (
+          <FindBox
+            session={session} withReplace={find === 'replace'} onReplace={() => setFind('replace')} onMove={() => gridRef.current?.reveal()}
+            onClose={() => {
+              setFind(null);
+              focusGrid();
+            }}
+          />
+        ) : null}
+        {panel ? (
+          <SidePanel
+            key={panel} name={panel} app={app}
+            onClose={() => {
+              setPanel(null);
+              focusGrid();
+            }}
+          />
+        ) : null}
+      </div>
       <SheetTabs session={session} onMenu={setMenu} onDone={focusGrid} />
       <FormulaHelp session={session} anchor={() => (edit?.sheetId === session.activeSheetId ? cellBox.current : null)} />
       {message ? (
@@ -151,6 +256,7 @@ export default function SheetsApp() {
       ) : null}
       {menu ? (
         <ContextMenu
+          key={`${menu.label}-${menu.x}-${menu.y}`}
           {...menu}
           onClose={(refocus) => {
             setMenu(null);
@@ -158,7 +264,15 @@ export default function SheetsApp() {
           }}
         />
       ) : null}
-      {showShortcuts ? <ShortcutList onClose={() => { setShowShortcuts(false); focusGrid(); }} /> : null}
+      {dialog ? (
+        <AppDialog
+          name={dialog} app={app}
+          onClose={() => {
+            setDialog(null);
+            focusGrid();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

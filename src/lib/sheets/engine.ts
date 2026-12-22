@@ -219,7 +219,7 @@ export class Engine {
     const edits = new Map<string, Set<number>>();
     const visit = (part: Command): boolean => {
       if (part.type === 'batch') return part.commands.every(visit);
-      if (part.type === 'setTitle' || part.type === 'reorderSheet' || part.type === 'setFrozen' || part.type === 'setSheetColor') return true;
+      if (part.type === 'setTitle' || part.type === 'reorderSheet' || part.type === 'setFrozen' || part.type === 'setSheetColor' || part.type === 'setFeatures') return true;
       // Only SUBTOTAL looks at hidden rows; a new size changes no value.
       if (part.type === 'setLines') return !this.usesHiddenRows || part.axis === 'col';
       if (part.type !== 'setCells') return false;
@@ -732,7 +732,10 @@ export class Engine {
         return { kind: 'ref', sheetId: named.sheetId, ...named.range };
       },
       formulaAt: (sheetId, row, col) => findSheet(this.workbook, sheetId).cells.get(cellKey(row, col))?.f ?? null,
-      isRowHidden: (sheetId, row, byFilterOnly) => !byFilterOnly && findSheet(this.workbook, sheetId).rowInfo.get(row)?.hidden === true,
+      isRowHidden: (sheetId, row, byFilterOnly) => {
+        const info = findSheet(this.workbook, sheetId).rowInfo.get(row);
+        return info !== undefined && (info.filtered === true || (!byFilterOnly && info.hidden === true));
+      },
       now: this.options.now ?? (() => nowSerial()),
       random: this.options.random ?? Math.random,
     };

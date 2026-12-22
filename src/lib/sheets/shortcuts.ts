@@ -2,7 +2,7 @@
  * Every keyboard shortcut, in one table. "Mod" is Ctrl, or ⌘ on a Mac. Keys a
  * browser keeps for itself (Ctrl+T, Ctrl+N, Ctrl+W) cannot be used by a page.
  */
-export type ShortcutGroup = 'Move around' | 'Select' | 'Edit' | 'Rows and columns' | 'Sheets';
+export type ShortcutGroup = 'Move around' | 'Select' | 'Edit' | 'Format' | 'Borders' | 'Data' | 'Rows and columns' | 'Sheets' | 'File and help' | 'Menus';
 
 export interface Shortcut {
   id: string;
@@ -12,6 +12,8 @@ export interface Shortcut {
   keys: string[];
   /** Only when a Mac uses something else. */
   mac?: string[];
+  /** Works while a cell is being typed in too: the entry is finished first. */
+  anywhere?: true;
 }
 
 export const SHORTCUTS = [
@@ -54,6 +56,37 @@ export const SHORTCUTS = [
   { id: 'insertDate', group: 'Edit', label: "Insert today's date", keys: ['Mod+Semicolon'] },
   { id: 'insertTime', group: 'Edit', label: 'Insert the time now', keys: ['Mod+Shift+Semicolon'] },
 
+  { id: 'find', group: 'Edit', label: 'Find', keys: ['Mod+KeyF'], anywhere: true },
+  { id: 'findReplace', group: 'Edit', label: 'Find and replace', keys: ['Mod+KeyH'], mac: ['Mod+Shift+KeyH'], anywhere: true },
+  { id: 'link', group: 'Edit', label: 'Insert or edit a link', keys: ['Mod+KeyK'], anywhere: true },
+  { id: 'note', group: 'Edit', label: 'Insert or edit a note', keys: ['Shift+F2'] },
+  { id: 'sum', group: 'Edit', label: 'Add up the numbers', keys: ['Alt+Equal'], mac: ['Mod+Shift+KeyT'] },
+  { id: 'showFormulas', group: 'Edit', label: 'Show formulas', keys: ['Ctrl+Backquote'] },
+
+  { id: 'bold', group: 'Format', label: 'Bold', keys: ['Mod+KeyB'] },
+  { id: 'italic', group: 'Format', label: 'Italic', keys: ['Mod+KeyI'] },
+  { id: 'underline', group: 'Format', label: 'Underline', keys: ['Mod+KeyU'] },
+  { id: 'strike', group: 'Format', label: 'Strikethrough', keys: ['Alt+Shift+Digit5'], mac: ['Mod+Shift+KeyX'] },
+  { id: 'alignLeft', group: 'Format', label: 'Align left', keys: ['Mod+Shift+KeyL'] },
+  { id: 'alignCenter', group: 'Format', label: 'Align centre', keys: ['Mod+Shift+KeyE'] },
+  { id: 'alignRight', group: 'Format', label: 'Align right', keys: ['Mod+Shift+KeyR'] },
+  { id: 'formatNumber', group: 'Format', label: 'Show as a number with 2 decimals', keys: ['Ctrl+Shift+Digit1'] },
+  { id: 'formatTime', group: 'Format', label: 'Show as a time', keys: ['Ctrl+Shift+Digit2'] },
+  { id: 'formatDate', group: 'Format', label: 'Show as a date', keys: ['Ctrl+Shift+Digit3'] },
+  { id: 'formatCurrency', group: 'Format', label: 'Show as currency', keys: ['Ctrl+Shift+Digit4'] },
+  { id: 'formatPercent', group: 'Format', label: 'Show as a percentage', keys: ['Ctrl+Shift+Digit5'] },
+  { id: 'formatScientific', group: 'Format', label: 'Show in scientific notation', keys: ['Ctrl+Shift+Digit6'] },
+  { id: 'clearFormat', group: 'Format', label: 'Clear formatting', keys: ['Mod+Backslash'] },
+
+  { id: 'borderTop', group: 'Borders', label: 'Top border', keys: ['Alt+Shift+Digit1'] },
+  { id: 'borderRight', group: 'Borders', label: 'Right border', keys: ['Alt+Shift+Digit2'] },
+  { id: 'borderBottom', group: 'Borders', label: 'Bottom border', keys: ['Alt+Shift+Digit3'] },
+  { id: 'borderLeft', group: 'Borders', label: 'Left border', keys: ['Alt+Shift+Digit4'] },
+  { id: 'borderNone', group: 'Borders', label: 'Remove borders', keys: ['Alt+Shift+Digit6'] },
+  { id: 'borderOuter', group: 'Borders', label: 'Border around the selection', keys: ['Alt+Shift+Digit7'] },
+
+  { id: 'openChoices', group: 'Data', label: 'Open the filter or list of this cell', keys: ['Mod+Alt+KeyR'] },
+
   { id: 'insertLines', group: 'Rows and columns', label: 'Insert rows or columns', keys: ['Mod+Alt+Equal', 'Mod+Alt+Shift+Equal'] },
   { id: 'deleteLines', group: 'Rows and columns', label: 'Delete rows or columns', keys: ['Mod+Alt+Minus'] },
   { id: 'hideRows', group: 'Rows and columns', label: 'Hide rows', keys: ['Mod+Alt+Digit9'] },
@@ -64,6 +97,19 @@ export const SHORTCUTS = [
   { id: 'addSheet', group: 'Sheets', label: 'Add a sheet', keys: ['Shift+F11'] },
   { id: 'nextSheet', group: 'Sheets', label: 'Next sheet', keys: ['Alt+ArrowDown', 'Mod+Shift+PageDown'], mac: ['Mod+Shift+PageDown'] },
   { id: 'previousSheet', group: 'Sheets', label: 'Previous sheet', keys: ['Alt+ArrowUp', 'Mod+Shift+PageUp'], mac: ['Mod+Shift+PageUp'] },
+
+  { id: 'open', group: 'File and help', label: 'My sheets', keys: ['Mod+KeyO'], anywhere: true },
+  { id: 'save', group: 'File and help', label: 'Save now (every change is saved anyway)', keys: ['Mod+KeyS'], anywhere: true },
+  { id: 'print', group: 'File and help', label: 'Print, or save as PDF', keys: ['Mod+KeyP'], anywhere: true },
+  { id: 'shortcuts', group: 'File and help', label: 'This list of shortcuts', keys: ['Mod+Slash'], anywhere: true },
+
+  { id: 'menuFile', group: 'Menus', label: 'File menu', keys: ['Alt+KeyF', 'Alt+Shift+KeyF'], mac: ['Ctrl+Alt+KeyF'] },
+  { id: 'menuEdit', group: 'Menus', label: 'Edit menu', keys: ['Alt+KeyE', 'Alt+Shift+KeyE'], mac: ['Ctrl+Alt+KeyE'] },
+  { id: 'menuView', group: 'Menus', label: 'View menu', keys: ['Alt+KeyV', 'Alt+Shift+KeyV'], mac: ['Ctrl+Alt+KeyV'] },
+  { id: 'menuInsert', group: 'Menus', label: 'Insert menu', keys: ['Alt+KeyI', 'Alt+Shift+KeyI'], mac: ['Ctrl+Alt+KeyI'] },
+  { id: 'menuFormat', group: 'Menus', label: 'Format menu', keys: ['Alt+KeyO', 'Alt+Shift+KeyO'], mac: ['Ctrl+Alt+KeyO'] },
+  { id: 'menuData', group: 'Menus', label: 'Data menu', keys: ['Alt+KeyD', 'Alt+Shift+KeyD'], mac: ['Ctrl+Alt+KeyD'] },
+  { id: 'menuHelp', group: 'Menus', label: 'Help menu', keys: ['Alt+KeyH', 'Alt+Shift+KeyH'], mac: ['Ctrl+Alt+KeyH'] },
 ] as const satisfies readonly Shortcut[];
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];
@@ -95,7 +141,7 @@ export const matchShortcut = (press: KeyPress, mac: boolean): ShortcutId | null 
   SHORTCUTS.find((shortcut) => keysOf(shortcut, mac).some((combo) => matches(combo, press, mac)))?.id ?? null;
 
 const NAMES: Record<string, string> = {
-  ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Semicolon: ';', Equal: '=', Minus: '-', PageUp: 'Page Up', PageDown: 'Page Down',
+  ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Semicolon: ';', Equal: '=', Minus: '-', PageUp: 'Page Up', PageDown: 'Page Down', Slash: '/', Backslash: '\\', Backquote: '`',
 };
 
 /** "Ctrl+Shift+V", or "⌘⇧V" on a Mac. */
@@ -104,6 +150,12 @@ export const comboLabel = (combo: string, mac: boolean): string => {
   if (!mac) return parts.map((part) => (part === 'Mod' ? 'Ctrl' : part)).join('+');
   const symbols: Record<string, string> = { Mod: '⌘', Ctrl: '⌃', Alt: '⌥', Shift: '⇧' };
   return parts.map((part) => symbols[part] ?? part).join('');
+};
+
+/** Whether a shortcut also works while typing in a cell. */
+export const worksAnywhere = (id: ShortcutId): boolean => {
+  const shortcut: Shortcut = SHORTCUTS.find((candidate) => candidate.id === id)!;
+  return shortcut.anywhere === true;
 };
 
 export const shortcutLabel = (id: ShortcutId, mac: boolean): string =>

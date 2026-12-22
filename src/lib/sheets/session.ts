@@ -2,7 +2,7 @@
  * One open workbook: what is selected, what is being typed, undo and redo. It
  * has no DOM code. The interface calls these methods and redraws when told to.
  */
-import { cellKey, cellName, colName, contains } from './address.ts';
+import { cellKey, cellName, colName, contains, intersects } from './address.ts';
 import type { CellPos, CellRange } from './address.ts';
 import { clipHtml, copyCells, placePasted, valueCell } from './clipboard.ts';
 import type { Clip, PastedCell } from './clipboard.ts';
@@ -14,7 +14,12 @@ import { Engine } from './engine.ts';
 import { autoFillEnd, fillCells } from './fill.ts';
 import { applySuggestion, canInsertRef, closeBrackets, cycleAbsolute, isFormula, suggestAt } from './formulaAssist.ts';
 import type { Suggestions } from './formulaAssist.ts';
-import { colLayout, rowLayout, textHeight } from './layout.ts';
+import { colLayout, roughMeasure, rowLayout } from './layout.ts';
+import type { Measure } from './layout.ts';
+import { expandRange, isCovered, mergeAt, mergeStart } from './merges.ts';
+import { ConditionalStyles } from './conditionalFormat.ts';
+import { patchStyle } from './styles.ts';
+import { inputProblem } from './validation.ts';
 import { FormulaSyntaxError, parseFormula } from './parser.ts';
 import { normalizeFormula, refRange, refText, shiftFormula } from './rewrite.ts';
 import type { Axis } from './rewrite.ts';
@@ -23,8 +28,8 @@ import {
 } from './selection.ts';
 import type { Direction, GridShape, Selection } from './selection.ts';
 import { isError } from './values.ts';
-import { MAX_SHEET_COLS, MAX_SHEET_ROWS, cellFromInput, copySheet, createSheet, createWorkbook, editText, findSheet, hasContent } from './workbook.ts';
-import type { Cell, LineInfo, Sheet, Workbook } from './workbook.ts';
+import { MAX_SHEET_COLS, MAX_SHEET_ROWS, cellFromInput, copySheet, createSheet, createWorkbook, editText, findSheet, hasContent, withoutContent, PLAIN_TEXT } from './workbook.ts';
+import type { Cell, CellStyle, LineInfo, Sheet, Workbook } from './workbook.ts';
 
 /** What lessons can listen to. */
 export type SessionEvent =
@@ -86,9 +91,21 @@ export class Session {
   message: string | null = null;
   /** Goes up whenever anything visible changes. */
   version = 0;
+  /** Goes up whenever the workbook changes, undo and redo included. */
+  changes = 0;
+  /** How the workbook is being looked at; not part of it. */
+  view: { zoom: number; formulas: boolean; formulaBar: boolean; found: ReadonlySet<number> | null } = { zoom: 1, formulas: false, formulaBar: true, found: null };
+  /** Styles picked up by the paint roller, by row and column. `keep` paints more than once. */
+  roller: { styles: (CellStyle | undefined)[][]; keep: boolean } | null = null;
+  /** Set by a lesson while it changes locked cells itself. */
+  ignoreLocks = false;
+  private measure: Measure = roughMeasure;
+  private conditional: ConditionalStyles | null = null;
   private readonly selections = new Map<string, Selection>();
   private undoStack: HistoryEntry[] = [];
   private redoStack: HistoryEntry[] = [];
+  /** Collects the steps of a `transact`. */
+  private recording: HistoryEntry[] | null = null;
   private readonly watchers = new Set<() => void>();
   private readonly listeners = new Set<(event: SessionEvent) => void>();
   private shapes = new Map<string, GridShape>();
@@ -128,6 +145,23 @@ export class Session {
     this.changed();
   }
 
+  setView(changes: Partial<Session['view']>): void {
+    this.view = { ...this.view, ...changes };
+    this.changed();
+  }
+
+  setRoller(roller: Session['roller']): void {
+    this.roller = roller;
+    this.changed();
+  }
+
+  /** Lets row heights follow the fonts that are really used. */
+  setMeasure(measure: Measure): void {
+    this.measure = measure;
+    this.shapes.clear();
+    this.changed();
+  }
+
   // --- Reading -------------------------------------------------------------------
 
   get workbook(): Workbook {
@@ -154,14 +188,37 @@ export class Session {
     const { sheet } = this;
     let shape = this.shapes.get(sheet.id);
     if (!shape) {
+      const cols = colLayout(sheet);
       shape = {
-        rows: rowLayout(sheet),
-        cols: colLayout(sheet),
+        rows: rowLayout(this.engine, sheet, cols, this.measure),
+        cols,
+        isCovered: (row, col) => isCovered(sheet.merges, row, col),
         isFilled: (row, col) => this.engine.value(sheet.id, row, col) !== null,
       };
       this.shapes.set(sheet.id, shape);
     }
     return shape;
+  }
+
+  /** A cell, or the whole merge it belongs to. */
+  cellRange({ row, col }: CellPos): CellRange {
+    return mergeAt(this.sheet.merges, row, col) ?? { r1: row, c1: col, r2: row, c2: col };
+  }
+
+  /** Whether more than one cell is selected; a merge counts as one. */
+  get hasMany(): boolean {
+    const { ranges, active } = this.selection;
+    const one = this.cellRange(active);
+    const [range] = ranges;
+    return ranges.length > 1 || range.r1 !== one.r1 || range.c1 !== one.c1 || range.r2 !== one.r2 || range.c2 !== one.c2;
+  }
+
+  /** What conditional formats and alternating colours add to a cell on the active sheet. */
+  conditionalStyle(row: number, col: number): Partial<CellStyle> | null {
+    const { sheet } = this;
+    if (!sheet.formats.length && !sheet.banding.length) return null;
+    this.conditional ??= new ConditionalStyles(this.engine, sheet.id);
+    return this.conditional.at(row, col);
   }
 
   /** What the editor and the formula bar show for a cell that is not being edited. */
@@ -175,8 +232,7 @@ export class Session {
 
   stats(): SelectionStats | null {
     const { ranges } = this.selection;
-    const total = ranges.reduce((sum, r) => sum + (r.r2 - r.r1 + 1) * (r.c2 - r.c1 + 1), 0);
-    if (total < 2) return null;
+    if (!this.hasMany) return null;
     let count = 0;
     let numbers = 0;
     let sum = 0;
@@ -184,6 +240,8 @@ export class Session {
     let max = -Infinity;
     ranges.forEach((range, i) => {
       this.engine.eachValue(this.activeSheetId, range, (value, row, col) => {
+        // A total leaves out the rows a filter hides.
+        if (this.sheet.rowInfo.get(row)?.filtered) return;
         if (ranges.slice(0, i).some((earlier) => contains(earlier, row, col))) return;
         count += 1;
         if (typeof value !== 'number') return;
@@ -224,6 +282,7 @@ export class Session {
     const before = { sheetId: this.activeSheetId, selection: this.selection };
     let undo: Command;
     try {
+      this.checkLocks(command);
       undo = this.engine.apply(command);
     } catch (error) {
       if (!(error instanceof CommandError)) throw error;
@@ -231,16 +290,95 @@ export class Session {
       this.changed();
       return false;
     }
-    this.shapes.clear();
+    this.changes += 1;
+    this.forget();
     this.message = null;
     this.goTo(sheetId, after);
-    this.undoStack.push({ name, command, undo, before, after: { sheetId: this.activeSheetId, selection: this.selection } });
-    if (this.undoStack.length > MAX_HISTORY) this.undoStack.shift();
-    this.redoStack = [];
+    this.record({ name, command, undo, before, after: { sheetId: this.activeSheetId, selection: this.selection } });
     this.clearStaleClip(command);
     this.changed();
     this.emit({ type: 'command', name, command });
     return true;
+  }
+
+  private record(entry: HistoryEntry): void {
+    const stack = this.recording ?? this.undoStack;
+    stack.push(entry);
+    if (stack.length > MAX_HISTORY && !this.recording) stack.shift();
+    this.redoStack = [];
+  }
+
+  private forget(): void {
+    this.shapes.clear();
+    this.conditional = null;
+  }
+
+  /** Several commands, each seeing the result of the one before, that undo as one. */
+  transact(name: string, steps: () => void): void {
+    if (this.recording) {
+      steps();
+      return;
+    }
+    const before = { sheetId: this.activeSheetId, selection: this.selection };
+    const entries: HistoryEntry[] = (this.recording = []);
+    try {
+      steps();
+    } finally {
+      this.recording = null;
+    }
+    if (!entries.length) return;
+    this.record({
+      name,
+      command: { type: 'batch', commands: entries.map((entry) => entry.command) },
+      undo: { type: 'batch', commands: entries.map((entry) => entry.undo).reverse() },
+      before,
+      after: { sheetId: this.activeSheetId, selection: this.selection },
+    });
+  }
+
+  private checkLocks(command: Command): void {
+    if (this.ignoreLocks) return;
+    if (command.type === 'batch') {
+      for (const part of command.commands) {
+        this.checkLocks(part);
+        // What follows an inserted line is about that line, and the locks have not moved yet.
+        if (part.type === 'insertRows' && part.at < findSheet(this.workbook, part.sheetId).rows) return;
+        if (part.type === 'insertCols' && part.at < findSheet(this.workbook, part.sheetId).cols) return;
+      }
+      return;
+    }
+    if (!('sheetId' in command)) return;
+    const refuse = (sheetId: string, touches: (range: CellRange) => boolean): void => {
+      const lock = this.workbook.sheets.find((sheet) => sheet.id === sheetId)?.locks.find(({ range }) => touches(range));
+      if (lock) throw new CommandError(lock.message);
+    };
+    switch (command.type) {
+      case 'setCells':
+        refuse(command.sheetId, (range) => command.cells.some(({ row, col }) => contains(range, row, col)));
+        break;
+      case 'moveCells': {
+        const { range, row, col } = command;
+        refuse(command.sheetId, (locked) => intersects(locked, range));
+        refuse(command.toSheetId, (locked) => intersects(locked, { r1: row, c1: col, r2: row + range.r2 - range.r1, c2: col + range.c2 - range.c1 }));
+        break;
+      }
+      case 'insertRows':
+        refuse(command.sheetId, (range) => range.r1 < command.at && range.r2 >= command.at);
+        break;
+      case 'insertCols':
+        refuse(command.sheetId, (range) => range.c1 < command.at && range.c2 >= command.at);
+        break;
+      case 'deleteRows':
+        refuse(command.sheetId, (range) => range.r1 < command.at + command.count && range.r2 >= command.at);
+        break;
+      case 'deleteCols':
+        refuse(command.sheetId, (range) => range.c1 < command.at + command.count && range.c2 >= command.at);
+        break;
+      case 'deleteSheet':
+        refuse(command.sheetId, () => true);
+        break;
+      default:
+    }
   }
 
   undo(): void {
@@ -257,7 +395,8 @@ export class Session {
     if (!entry) return;
     this.engine.apply(direction === 'undo' ? entry.undo : entry.command);
     to.push(entry);
-    this.shapes.clear();
+    this.changes += 1;
+    this.forget();
     this.clip = null;
     this.message = null;
     const place = direction === 'undo' ? entry.before : entry.after;
@@ -275,6 +414,7 @@ export class Session {
       else this.selections.set(id, clampSelection(saved, findSheet(this.workbook, id)));
     }
     this.activeSheetId = ids.has(sheetId) ? sheetId : this.workbook.sheets[0].id;
+    this.conditional = null;
   }
 
   /** Cells marked for copying stop being marked once rows move or something is typed over a cut. */
@@ -290,10 +430,14 @@ export class Session {
   }
 
   private setSelection(selection: Selection): void {
-    this.selections.set(this.activeSheetId, selection);
+    const { merges } = this.sheet;
+    const whole = merges.length
+      ? { ...selection, active: mergeStart(merges, selection.active), ranges: selection.ranges.map((range) => expandRange(merges, range)) }
+      : selection;
+    this.selections.set(this.activeSheetId, whole);
     this.message = null;
     this.changed();
-    this.emit({ type: 'select', sheetId: this.activeSheetId, selection });
+    this.emit({ type: 'select', sheetId: this.activeSheetId, selection: whole });
   }
 
   selectCell(pos: CellPos): void {
@@ -330,7 +474,7 @@ export class Session {
     } else this.select(selectRange({ r1: 0, c1: 0, r2: sheet.rows - 1, c2: sheet.cols - 1 }, selection.active));
   }
 
-  private dataBlock(from: CellPos): CellRange {
+  dataBlock(from: CellPos): CellRange {
     const { isFilled } = this.shape;
     const { rows, cols } = this.sheet;
     const range = { r1: from.row, c1: from.col, r2: from.row, c2: from.col };
@@ -351,10 +495,18 @@ export class Session {
   }
 
   move(direction: Direction, { extend = false, jump = false } = {}): void {
-    const from = extend ? this.selection.focus : this.selection.active;
+    const from = this.edgeOf(extend ? this.selection.focus : this.selection.active, direction);
     const to = (jump ? jumpFrom : stepFrom)(this.shape, from, direction);
     if (extend) this.extendTo(to);
     else this.selectCell(to);
+  }
+
+  /** Where a step out of a cell starts: the far side of a merge. */
+  private edgeOf(pos: CellPos, direction: Direction): CellPos {
+    const { r1, c1, r2, c2 } = this.cellRange(pos);
+    if (direction === 'down') return { row: r2, col: pos.col };
+    if (direction === 'up') return { row: r1, col: pos.col };
+    return { row: pos.row, col: direction === 'right' ? c2 : c1 };
   }
 
   /** Moves by a number of rows, for Page Up and Page Down. */
@@ -387,9 +539,7 @@ export class Session {
   /** Tab and Enter. In a selected block they go round it; otherwise Enter returns under the start of a run of Tabs. */
   advance(direction: Direction): void {
     const { selection, shape } = this;
-    const range = lastRange(selection);
-    const many = selection.ranges.length > 1 || range.r1 !== range.r2 || range.c1 !== range.c2;
-    if (many) {
+    if (this.hasMany) {
       const active = cycleWithin(selection, shape, direction === 'up' || direction === 'down', direction === 'down' || direction === 'right' ? 1 : -1);
       this.setSelection({ ...selection, active });
       return;
@@ -397,7 +547,7 @@ export class Session {
     const { active } = selection;
     const tabStart = direction === 'left' || direction === 'right' ? (this.tabStart ?? active.col) : null;
     const from = direction === 'down' && this.tabStart !== null ? { row: active.row, col: this.tabStart } : active;
-    this.setSelection(selectCell(stepFrom(shape, from, direction)));
+    this.setSelection(selectCell(stepFrom(shape, this.edgeOf(from, direction), direction)));
     this.tabStart = tabStart;
   }
 
@@ -497,7 +647,8 @@ export class Session {
   pointAt(anchor: CellPos, focus: CellPos): void {
     const { edit, sheet } = this;
     if (!edit || !this.isPointing) return;
-    const range = span(anchor, focus);
+    const isCell = anchor.row === focus.row && anchor.col === focus.col;
+    const range = isCell ? span(mergeStart(sheet.merges, anchor), mergeStart(sheet.merges, anchor)) : span(anchor, focus);
     const corner = (row: number | null, col: number | null) => ({ row, col, absRow: false, absCol: false });
     const one = range.r1 === range.r2 && range.c1 === range.c2;
     const [a, b] = isFullCols(sheet, range) ? [corner(null, range.c1), corner(null, range.c2)]
@@ -539,7 +690,8 @@ export class Session {
   /** The cell made by typing `text`, with closing brackets and an automatic format added. */
   private typedCell(text: string, home: Sheet, row: number, col: number): Cell | null {
     const previous = home.cells.get(cellKey(row, col));
-    const cell = cellFromInput(isFormula(text) ? normalizeFormula(closeBrackets(text)) : text, previous);
+    const isText = previous?.style?.numberFormat === PLAIN_TEXT;
+    const cell = cellFromInput(isFormula(text) && !isText ? normalizeFormula(closeBrackets(text)) : text, previous);
     return cell ? this.withFormat(cell, home) : null;
   }
 
@@ -559,17 +711,25 @@ export class Session {
     if (edit.text !== edit.original) {
       const cell = this.typedCell(edit.text, home, edit.row, edit.col);
       const change: Command = { type: 'setCells', sheetId: home.id, cells: [{ row: edit.row, col: edit.col, cell }] };
-      // A row grows to show an entry with several lines, unless someone chose its height.
-      const textLines = typeof cell?.v === 'string' ? cell.v.split('\n').length : 1;
-      const size = textHeight(textLines);
-      const grows = textLines > 1 && (home.rowInfo.get(edit.row)?.size ?? 0) < size;
-      this.run('typing', grows
-        ? { type: 'batch', commands: [change, { type: 'setLines', sheetId: home.id, axis: 'row', lines: [{ index: edit.row, info: { ...home.rowInfo.get(edit.row), size } }] }] }
-        : change);
+      const problem = cell && this.refusal(home, edit.row, edit.col, cell);
+      if (problem) {
+        this.message = problem;
+        this.changed();
+        return false;
+      }
+      this.run('typing', change);
       this.emit({ type: 'edit', sheetId: home.id, row: edit.row, col: edit.col, text: edit.text });
     } else this.changed();
     if (then) this.advance(then);
     return true;
+  }
+
+  /** Why an input rule turns an entry away, or null. */
+  private refusal(home: Sheet, row: number, col: number, cell: Cell): string | null {
+    if (!cell.rule?.strict || !hasContent(cell)) return null;
+    const result = cell.f === undefined ? cell.v! : this.engine.evaluateFormula(cell.f, home.id, row, col);
+    const value = typeof result === 'object' && result !== null && !isError(result) ? result.data[0] : result;
+    return inputProblem(this.engine, home.id, row, col, cell.rule, value, cell.style?.numberFormat);
   }
 
   /** Ctrl+Enter: the same entry in every selected cell, with its references adjusted. */
@@ -610,15 +770,18 @@ export class Session {
     return [...seen.values()];
   }
 
-  /** Delete: empties the cells and keeps their formats. */
+  /** Delete: empties the cells and keeps their formats. A ticked checkbox is cleared first, then removed. */
   clearSelection(): void {
     const { sheet, selection } = this;
     const cells: CellChange[] = [];
     for (const [key, cell] of sheet.cells) {
       const row = Math.floor(key / cellKey(1, 0));
       const col = key - cellKey(row, 0);
-      if (!hasContent(cell) || !selection.ranges.some((range) => contains(range, row, col))) continue;
-      cells.push({ row, col, cell: cell.style ? { style: cell.style } : null });
+      if ((cell.f === undefined && cell.v === undefined && !cell.link) || !selection.ranges.some((range) => contains(range, row, col))) continue;
+      if (cell.rule?.type === 'checkbox') {
+        const { rule: _, ...rest } = cell;
+        cells.push({ row, col, cell: cell.v === true ? { ...cell, v: false } : withoutContent(rest) });
+      } else cells.push({ row, col, cell: withoutContent(cell) });
     }
     if (cells.length) this.run('clear', { type: 'setCells', sheetId: sheet.id, cells });
   }
@@ -627,9 +790,12 @@ export class Session {
   insertNow(kind: 'date' | 'time'): void {
     const now = nowSerial();
     const { active } = this.selection;
-    const cell: Cell = kind === 'date'
-      ? { v: Math.floor(now), style: { numberFormat: 'm/d/yyyy' } }
-      : { v: now % 1, style: { numberFormat: 'h:mm:ss am/pm' } };
+    const kept = withoutContent(this.sheet.cells.get(cellKey(active.row, active.col)));
+    const cell: Cell = {
+      ...kept,
+      v: kind === 'date' ? Math.floor(now) : now % 1,
+      style: patchStyle(kept?.style, { numberFormat: kind === 'date' ? 'm/d/yyyy' : 'h:mm:ss am/pm' }),
+    };
     this.run(`insert ${kind}`, { type: 'setCells', sheetId: this.activeSheetId, cells: [{ ...active, cell }] });
   }
 
@@ -685,11 +851,16 @@ export class Session {
       c2: isFullRows(this.sheet, range) ? Math.max(range.c1, used.cols - 1) : range.c2,
     };
     this.clipCount += 1;
-    this.clip = copyCells(this.engine, this.activeSheetId, trimmed, cut, `${Date.now().toString(36)}-${this.clipCount}`);
+    const clip = copyCells(this.engine, this.activeSheetId, trimmed, cut, `${Date.now().toString(36)}-${this.clipCount}`);
+    if (!clip.rows.length) {
+      this.say('The filter hides every selected row, so there is nothing to copy.');
+      return null;
+    }
+    this.clip = clip;
     this.message = null;
     this.changed();
     this.emit({ type: 'command', name: cut ? 'cut' : 'copy', command: { type: 'batch', commands: [] } });
-    return { text: this.clip.text, html: clipHtml(this.clip) };
+    return { text: clip.text, html: clipHtml(clip) };
   }
 
   clearClip(): void {
@@ -719,24 +890,25 @@ export class Session {
     }
     this.placeBlock(clip.cells.length, clip.cells[0].length, mode, (r, c, row, col, old) => {
       const cell = clip.cells[r][c];
-      const dRow = row - clip.range.r1 - r;
+      const dRow = row - clip.rows[r];
       const dCol = col - clip.range.c1 - c;
       if (mode === 'format') return this.restyle(old, cell);
       if (mode === 'values') return this.revalue(old, valueCell(clip.values[r][c]));
       return cell?.f === undefined ? cell : { ...cell, f: shiftFormula(cell.f, dRow, dCol) };
-    });
+    }, clip.merges.map((m) => ({ r1: m.r1 - clip.range.r1, c1: m.c1 - clip.range.c1, r2: m.r2 - clip.range.r1, c2: m.c2 - clip.range.c1 })));
   }
 
   /** Pastes cells from another program. */
-  pasteCells(cells: PastedCell[][], mode: PasteMode = 'all'): void {
+  pasteCells(cells: PastedCell[][], mode: PasteMode = 'all', merges: readonly CellRange[] = []): void {
     if (!cells.length || !cells[0].length) return;
     const width = Math.max(...cells.map((row) => row.length));
     this.placeBlock(cells.length, width, mode, (r, c, row, col, old) => {
       const pasted = cells[r][c] ?? { cell: null };
       const cell = placePasted(pasted, row, col);
       if (mode === 'format') return this.restyle(old, cell);
-      return mode === 'values' ? this.revalue(old, cell) : cell;
-    });
+      // Plain text from outside takes on the look of the cell it lands in.
+      return mode === 'values' ? this.revalue(old, cell) : cell && !cell.style ? { ...cell, ...(old?.style ? { style: old.style } : {}) } : cell;
+    }, merges);
   }
 
   private restyle(old: Cell | undefined, source: Cell | null): Cell | null {
@@ -746,8 +918,8 @@ export class Session {
   }
 
   private revalue(old: Cell | undefined, source: Cell | null): Cell | null {
-    const { style: _, ...content } = source ?? {};
-    const next = { ...content, ...(old?.style ? { style: old.style } : {}) };
+    const { f, v } = source ?? {};
+    const next = { ...withoutContent(old), ...(f === undefined ? {} : { f }), ...(v === undefined ? {} : { v }) };
     return Object.keys(next).length ? next : null;
   }
 
@@ -773,6 +945,7 @@ export class Session {
   private placeBlock(
     rows: number, cols: number, mode: PasteMode,
     make: (r: number, c: number, row: number, col: number, old: Cell | undefined) => Cell | null,
+    sourceMerges: readonly CellRange[] = [],
   ): void {
     const { sheet } = this;
     const turned = mode === 'transpose';
@@ -781,6 +954,7 @@ export class Session {
     const commands: Command[] = [];
     let after: Selection | undefined;
     const cells: CellChange[] = [];
+    let merges = sheet.merges;
     let needRows = 0;
     let needCols = 0;
     for (const range of this.selection.ranges) {
@@ -799,13 +973,27 @@ export class Session {
           cells.push({ row, col, cell: make(r, c, row, col, sheet.cells.get(cellKey(row, col))) });
         }
       }
+      if (mode !== 'values') {
+        const covers = { r1: range.r1, c1: range.c1, r2: range.r1 + totalRows - 1, c2: range.c1 + totalCols - 1 };
+        const left = merges.filter((merge) => !intersects(merge, covers));
+        for (let i = 0; i < tiles[0] && sourceMerges.length; i += 1) {
+          for (let j = 0; j < tiles[1]; j += 1) {
+            for (const m of sourceMerges) {
+              const [r1, c1, r2, c2] = turned ? [m.c1, m.r1, m.c2, m.r2] : [m.r1, m.c1, m.r2, m.c2];
+              const [top, start] = [range.r1 + i * height, range.c1 + j * width];
+              left.push({ r1: top + r1, c1: start + c1, r2: top + r2, c2: start + c2 });
+            }
+          }
+        }
+        if (left.length !== merges.length || sourceMerges.length) merges = left;
+      }
       needRows = Math.max(needRows, range.r1 + totalRows);
       needCols = Math.max(needCols, range.c1 + totalCols);
       after = selectRange({ r1: range.r1, c1: range.c1, r2: range.r1 + totalRows - 1, c2: range.c1 + totalCols - 1 });
     }
     const grow = this.growCommands(needRows, needCols);
     if (!grow) return;
-    commands.push(...grow, { type: 'setCells', sheetId: sheet.id, cells });
+    commands.push(...grow, { type: 'setCells', sheetId: sheet.id, cells }, ...(merges === sheet.merges ? [] : [{ type: 'setFeatures', sheetId: sheet.id, features: { merges } } as const]));
     this.run(mode === 'all' ? 'paste' : `paste ${mode}`, commands.length > 1 ? { type: 'batch', commands } : commands[0], after);
   }
 
@@ -867,7 +1055,7 @@ export class Session {
     const all = axis === 'row' ? sheet.rowInfo : sheet.colInfo;
     const lines = indexes.map((index) => {
       const info = change(all.get(index) ?? {});
-      return { index, info: info.size === undefined && !info.hidden ? null : info };
+      return { index, info: info.size === undefined && !info.hidden && !info.filtered ? null : info };
     });
     if (lines.length) this.run(name, { type: 'setLines', sheetId: sheet.id, axis, lines });
   }
@@ -879,6 +1067,11 @@ export class Session {
       i += 1;
       return { ...info, size: Math.round(Math.max(axis === 'row' ? 10 : 20, Math.min(2000, next))) };
     });
+  }
+
+  /** Rows go back to fitting their text. */
+  autoHeight(indexes: number[]): void {
+    this.setLines('fit rows', 'row', indexes, ({ size: _, ...info }) => info);
   }
 
   hideLines(axis: Axis): void {
@@ -909,10 +1102,16 @@ export class Session {
     this.setLines(axis === 'row' ? 'show rows' : 'show columns', axis, hidden, ({ hidden: _, ...info }) => info);
   }
 
-  hasHidden(axis: Axis): boolean {
-    const [first, last] = this.selectedLines(axis);
+  /** Whether any of these lines, or of the selected ones and their neighbours, were hidden by hand. */
+  hasHidden(axis: Axis, from = this.selectedLines(axis)[0] - 1, to = this.selectedLines(axis)[1] + 1): boolean {
     const all = axis === 'row' ? this.sheet.rowInfo : this.sheet.colInfo;
-    return [...all].some(([index, info]) => info.hidden && index >= first - 1 && index <= last + 1);
+    const isHidden = (index: number): boolean => {
+      const info = all.get(index);
+      return info?.hidden === true && !info.filtered;
+    };
+    if (to - from > all.size) return [...all.keys()].some((index) => index >= from && index <= to && isHidden(index));
+    for (let index = from; index <= to; index += 1) if (isHidden(index)) return true;
+    return false;
   }
 
   freeze(axis: Axis, count: number): void {
@@ -966,7 +1165,7 @@ export class Session {
     if (next) this.showSheet(next.id);
   }
 
-  private newSheetId(): string {
+  newSheetId(): string {
     const used = new Set(this.workbook.sheets.map((sheet) => sheet.id));
     let n = this.workbook.sheets.length + 1;
     while (used.has(`s${n}`)) n += 1;
@@ -1028,7 +1227,7 @@ export class Session {
     );
     if (named) return named.name;
     const { sheet } = this;
-    if (range.r1 === range.r2 && range.c1 === range.c2) return cellName(range.r1, range.c1);
+    if (!this.hasMany) return cellName(range.r1, range.c1);
     if (isFullCols(sheet, range) && !isFullRows(sheet, range)) return `${colName(range.c1)}:${colName(range.c2)}`;
     if (isFullRows(sheet, range) && !isFullCols(sheet, range)) return `${range.r1 + 1}:${range.r2 + 1}`;
     return `${cellName(range.r1, range.c1)}:${cellName(range.r2, range.c2)}`;
@@ -1064,6 +1263,10 @@ export class Session {
   private showRange(sheetId: string, range: CellRange): void {
     this.showSheet(sheetId);
     this.select(selectRange(range));
+  }
+
+  deleteName(name: string): void {
+    this.run('delete name', { type: 'setNames', names: this.workbook.names.filter((named) => named.name !== name) });
   }
 
   defineName(name: string): boolean {

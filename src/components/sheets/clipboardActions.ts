@@ -2,6 +2,7 @@
 import { copyText } from '../../utils/clipboard';
 import { parseTsv, pastedFromHtml, pastedFromText } from '../../lib/sheets/clipboard';
 import type { HtmlCell } from '../../lib/sheets/clipboard';
+import { styleReader } from './htmlStyle';
 import type { PasteMode, Session } from '../../lib/sheets/session';
 
 const isBlock = (node: Element): boolean => /^(P|DIV|LI)$/.test(node.nodeName);
@@ -23,8 +24,10 @@ const cellText = (cell: Element): string => {
 
 export const readHtmlTable = (html: string): { clipId: string | null; rows: HtmlCell[][] } | null => {
   // Parsing alone runs no scripts and loads no pictures.
-  const table = new DOMParser().parseFromString(html, 'text/html').querySelector('table');
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const table = doc.querySelector('table');
   if (!table) return null;
+  const readStyle = styleReader(doc);
   const span = (cell: Element, name: string): number => Math.max(1, Math.min(1000, Number(cell.getAttribute(name)) || 1));
   const rows = [...table.rows].map((row) =>
     [...row.cells].map((cell): HtmlCell => ({
@@ -34,6 +37,7 @@ export const readHtmlTable = (html: string): { clipId: string | null; rows: Html
       value: cell.getAttribute('data-sheets-value') ?? undefined,
       formula: cell.getAttribute('data-sheets-formula') ?? undefined,
       format: cell.getAttribute('data-sheets-numberformat') ?? undefined,
+      style: readStyle(cell),
       excelNumber: cell.getAttribute('x:num') ?? undefined,
     })),
   );
@@ -44,8 +48,10 @@ export const pasteData = (session: Session, html: string, text: string, mode: Pa
   const { clip } = session;
   const table = html ? readHtmlTable(html) : null;
   if (clip && (table?.clipId ? table.clipId === clip.id : text.replace(/\r\n/g, '\n') === clip.text)) session.pasteClip(mode);
-  else if (table) session.pasteCells(pastedFromHtml(table.rows), mode);
-  else if (text) session.pasteCells(pastedFromText(parseTsv(text)), mode);
+  else if (table) {
+    const { cells, merges } = pastedFromHtml(table.rows);
+    session.pasteCells(cells, mode, merges);
+  } else if (text) session.pasteCells(pastedFromText(parseTsv(text)), mode);
 };
 
 /** Copy or cut chosen from a menu, where there is no copy event to fill in. */

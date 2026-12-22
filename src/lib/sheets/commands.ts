@@ -13,7 +13,7 @@ import {
 } from './rewrite.ts';
 import type { Axis } from './rewrite.ts';
 import { copySheet, findSheet } from './workbook.ts';
-import type { Cell, LineInfo, NamedRange, Sheet, Workbook } from './workbook.ts';
+import type { Cell, LineInfo, NamedRange, Sheet, SheetFeatures, Workbook } from './workbook.ts';
 
 export interface CellChange {
   row: number;
@@ -29,6 +29,7 @@ export type Command =
   | { type: 'setLines'; sheetId: string; axis: Axis; lines: { index: number; info: LineInfo | null }[] }
   | { type: 'setFrozen'; sheetId: string; axis: Axis; count: number }
   | { type: 'setSheetColor'; sheetId: string; color: string | null }
+  | { type: 'setFeatures'; sheetId: string; features: Partial<SheetFeatures> }
   | { type: 'addSheet'; sheet: Sheet; index: number }
   | { type: 'deleteSheet'; sheetId: string }
   | { type: 'renameSheet'; sheetId: string; name: string }
@@ -49,18 +50,90 @@ const sheetNameError = (workbook: Workbook, name: string, except?: string): stri
     : null;
 };
 
+const setFeatures = (sheet: Sheet, features: Partial<SheetFeatures>): Command[] => {
+  const old: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(features)) {
+    const key = name as keyof SheetFeatures;
+    if (sheet[key] !== value) old[key] = sheet[key];
+  }
+  if (!Object.keys(old).length) return [];
+  Object.assign(sheet, features);
+  return [{ type: 'setFeatures', sheetId: sheet.id, features: old as Partial<SheetFeatures> }];
+};
+
+/**
+ * Moves everything tied to a range. `change` gives the new range, null when it
+ * is gone, or the same object when it stays.
+ */
+const mapFeatures = (sheet: Sheet, change: (range: CellRange) => CellRange | null): Command[] => {
+  const each = <T extends { range: CellRange }>(items: readonly T[]): readonly T[] => {
+    const next = items.flatMap((item) => {
+      const range = change(item.range);
+      return range === item.range ? [item] : range ? [{ ...item, range }] : [];
+    });
+    return next.length === items.length && next.every((item, i) => item === items[i]) ? items : next;
+  };
+  const merges = each(sheet.merges.map((range) => ({ range }))).map(({ range }) => range).filter((r) => r.r1 !== r.r2 || r.c1 !== r.c2);
+  const formats = sheet.formats.flatMap((format) => {
+    const ranges = format.ranges.map(change);
+    if (ranges.every((range, i) => range === format.ranges[i])) return [format];
+    const left = ranges.filter((range) => range !== null);
+    return left.length ? [{ ...format, ranges: left }] : [];
+  });
+  const same = <T>(a: readonly T[], b: readonly T[]): readonly T[] => (a.length === b.length && a.every((item, i) => item === b[i]) ? b : a);
+  let { filter } = sheet;
+  if (filter) {
+    const range = change(filter.range);
+    if (range !== filter.range) {
+      const { r1 } = filter.range;
+      filter = range && {
+        range,
+        columns: filter.columns.flatMap((column) => {
+          const moved = change({ r1, c1: column.col, r2: r1, c2: column.col });
+          return moved ? [{ ...column, col: moved.c1 }] : [];
+        }),
+      };
+    }
+  }
+  return setFeatures(sheet, {
+    merges: same(merges, sheet.merges), formats: same(formats, sheet.formats), banding: each(sheet.banding), locks: each(sheet.locks), filter,
+  });
+};
+
+/** Formulas kept outside cells: in conditional formats. */
+const rewriteFormats = (sheet: Sheet, rewrite: (formula: string, sheet: Sheet) => string): Command[] => {
+  let changed = false;
+  const formats = sheet.formats.map((format) => {
+    if (format.type !== 'single') return format;
+    const values = format.condition.values.map((value) => (value.startsWith('=') ? rewrite(value, sheet) : value));
+    if (values.every((value, i) => value === format.condition.values[i])) return format;
+    changed = true;
+    return { ...format, condition: { ...format.condition, values } };
+  });
+  return changed ? setFeatures(sheet, { formats }) : [];
+};
+
 /** Rewrites every formula, returning the commands that put the old ones back. */
 const rewriteFormulas = (workbook: Workbook, rewrite: (formula: string, sheet: Sheet) => string): Command[] =>
   workbook.sheets.flatMap((sheet): Command[] => {
     const old: CellChange[] = [];
     for (const [key, cell] of sheet.cells) {
-      if (cell.f === undefined) continue;
-      const f = rewrite(cell.f, sheet);
-      if (f === cell.f) continue;
+      const source = cell.rule?.type === 'range' ? cell.rule.source : undefined;
+      if (cell.f === undefined && source === undefined) continue;
+      const f = cell.f === undefined ? undefined : rewrite(cell.f, sheet);
+      const newSource = source === undefined ? undefined : rewrite(source, sheet);
+      if (f === cell.f && source === newSource) continue;
       old.push({ row: keyRow(key), col: keyCol(key), cell });
-      sheet.cells.set(key, { ...cell, f });
+      sheet.cells.set(key, {
+        ...cell,
+        ...(f === undefined ? {} : { f }),
+        ...(cell.rule?.type === 'range' ? { rule: { ...cell.rule, source: newSource! } } : {}),
+      });
     }
-    return old.length ? [{ type: 'setCells', sheetId: sheet.id, cells: old }] : [];
+    return [
+      ...(old.length ? [{ type: 'setCells', sheetId: sheet.id, cells: old } as const] : []),
+      ...rewriteFormats(sheet, rewrite),
+    ];
   });
 
 const setNames = (workbook: Workbook, names: NamedRange[]): Command[] => {
@@ -133,6 +206,11 @@ const changeLines = (workbook: Workbook, sheet: Sheet, axis: Axis, at: number, c
     if (span && span[0] === named.range[lo] && span[1] === named.range[hi]) return named;
     return { ...named, range: span ? { ...named.range, [lo]: span[0], [hi]: span[1] } : null };
   }));
+  const features = mapFeatures(sheet, (range) => {
+    const [lo, hi] = axis === 'row' ? (['r1', 'r2'] as const) : (['c1', 'c2'] as const);
+    const span = adjustSpan(range[lo], range[hi], at, count);
+    return span && span[0] === range[lo] && span[1] === range[hi] ? range : span && { ...range, [lo]: span[0], [hi]: span[1] };
+  });
   const frozenKey = axis === 'row' ? 'frozenRows' : 'frozenCols';
   const frozen = sheet[frozenKey];
   if (at < frozen) sheet[frozenKey] = Math.max(at, frozen + count);
@@ -142,6 +220,8 @@ const changeLines = (workbook: Workbook, sheet: Sheet, axis: Axis, at: number, c
       { type: 'shift', sheetId: sheet.id, axis, at, count: -count },
       ...removed,
       ...(sheet[frozenKey] === frozen ? [] : [{ type: 'setFrozen', sheetId: sheet.id, axis, count: frozen } as const]),
+      // Before `restore`, which may hold a still older set of formats.
+      ...features,
       ...restore,
       ...names,
     ],
@@ -176,6 +256,16 @@ const moveCells = (workbook: Workbook, command: Extract<Command, { type: 'moveCe
   rewriteFormulas(workbook, (formula, home) => moveRefs(formula, home.name, home.name, move));
   for (const [key, cell] of moving) toCells.set(key, cell);
 
+  // Merged cells, formats and so on that lie wholly inside the moved cells go with them.
+  const inside = (r: CellRange): boolean => r.r1 >= range.r1 && r.r2 <= range.r2 && r.c1 >= range.c1 && r.c2 <= range.c2;
+  const shifted = (r: CellRange): CellRange => ({ r1: r.r1 + dRow, c1: r.c1 + dCol, r2: r.r2 + dRow, c2: r.c2 + dCol });
+  const features = from === to
+    ? mapFeatures(from, (r) => (inside(r) ? shifted(r) : r))
+    : [
+      ...setFeatures(to, { merges: [...to.merges, ...from.merges.filter(inside).map(shifted)] }),
+      ...setFeatures(from, { merges: from.merges.filter((r) => !inside(r)) }),
+    ];
+
   // Compare with the maps from before the move to find what to put back.
   const difference = (old: Map<number, Cell>, sheet: Sheet): Command => {
     const cells: CellChange[] = [];
@@ -186,19 +276,22 @@ const moveCells = (workbook: Workbook, command: Extract<Command, { type: 'moveCe
     return { type: 'setCells', sheetId: sheet.id, cells };
   };
   const undo = [difference(before.from, from), ...(from === to ? [] : [difference(before.to, to)])];
-  return { type: 'batch', commands: undo };
+  return { type: 'batch', commands: [...undo, ...features] };
 };
 
 /** `moveCells` also edits formulas on other sheets; this records those. */
 const withOtherSheets = (workbook: Workbook, skip: readonly string[], change: () => Command): Command => {
   const others = workbook.sheets.filter((sheet) => !skip.includes(sheet.id)).map((sheet) => [sheet, new Map(sheet.cells)] as const);
+  const formats = workbook.sheets.map((sheet) => [sheet, sheet.formats] as const);
   const undo = change();
   const commands = others.flatMap(([sheet, old]): Command[] => {
     const cells: CellChange[] = [];
     for (const [key, cell] of old) if (sheet.cells.get(key) !== cell) cells.push({ row: keyRow(key), col: keyCol(key), cell });
     return cells.length ? [{ type: 'setCells', sheetId: sheet.id, cells }] : [];
   });
-  return { type: 'batch', commands: [undo, ...commands] };
+  // Set last, so the formats return to exactly what they were.
+  const oldFormats = formats.flatMap(([sheet, old]): Command[] => (sheet.formats === old ? [] : [{ type: 'setFeatures', sheetId: sheet.id, features: { formats: old } }]));
+  return { type: 'batch', commands: [undo, ...commands, ...oldFormats] };
 };
 
 export const applyCommand = (workbook: Workbook, command: Command): Command => {
@@ -252,6 +345,10 @@ export const applyCommand = (workbook: Workbook, command: Command): Command => {
       const { color } = sheet;
       sheet.color = command.color;
       return { ...command, color };
+    }
+    case 'setFeatures': {
+      const sheet = findSheet(workbook, command.sheetId);
+      return setFeatures(sheet, command.features)[0] ?? { ...command, features: {} };
     }
     case 'moveCells':
       return withOtherSheets(workbook, [command.sheetId, command.toSheetId], () => moveCells(workbook, command));

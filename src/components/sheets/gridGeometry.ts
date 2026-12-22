@@ -29,6 +29,7 @@ export interface Hit {
 const RESIZE_REACH = 4;
 const UNHIDE_REACH = 14;
 
+/** Works in the grid's own pixels, before zooming. */
 export class GridGeometry {
   readonly session: Session;
   readonly width: number;
@@ -111,13 +112,13 @@ export class GridGeometry {
     const hiddenAfter = (from: number): [number, number] | null => {
       let to = from;
       while (to + 1 < layout.count && layout.size(to + 1) === 0) to += 1;
-      return to > from ? [from + 1, to] : null;
+      return this.session.hasHidden(axis, from + 1, to) ? [from + 1, to] : null;
     };
     const next = hiddenAfter(line);
     if (next && position > end - UNHIDE_REACH && position <= end - RESIZE_REACH) return { resize: null, unhide: next };
     let before = line - 1;
     while (before >= 0 && layout.size(before) === 0) before -= 1;
-    if (before < line - 1 && position < start + UNHIDE_REACH && position >= start + RESIZE_REACH) return { resize: null, unhide: [before + 1, line - 1] };
+    if (this.session.hasHidden(axis, before + 1, line - 1) && position < start + UNHIDE_REACH && position >= start + RESIZE_REACH) return { resize: null, unhide: [before + 1, line - 1] };
     if (position >= end - RESIZE_REACH) return { resize: line, unhide: null };
     if (position < start + RESIZE_REACH && before >= 0) return { resize: before, unhide: null };
     return { resize: null, unhide: null };

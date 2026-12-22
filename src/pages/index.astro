@@ -50,11 +50,10 @@ const otherModules = exploreModuleGroups.filter((group) => !cardIds.has(group.id
 
       <div class="pointer-events-none relative z-10 mx-auto flex w-full max-w-6xl flex-col justify-end px-4 pb-8 pt-6 sm:pb-[clamp(2rem,15vh,9rem)] sm:pt-16 md:px-6 lg:pt-24">
         <div class="pointer-events-none relative z-20">
-          <div class="absolute -inset-6 -z-10 rounded-[2rem] bg-[radial-gradient(circle_at_top_right,rgba(59,130,246,0.24),transparent_40%),radial-gradient(circle_at_bottom_left,rgba(14,165,233,0.2),transparent_36%)] blur-2xl"></div>
           <div class="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
             {homeCards.map((card) => (
               <div
-                class="pointer-events-auto group rounded-[2rem] border border-current bg-[color:color-mix(in_srgb,var(--surface-elevated)_96%,transparent)] p-4 shadow-[0_28px_85px_rgba(15,23,42,0.14)] backdrop-blur sm:p-6"
+                class="pointer-events-auto group rounded-[2rem] border border-current bg-[var(--surface-elevated)] p-4 sm:p-6"
                 style={`--card-accent: ${card.accent};`}
               >
                 <a href={card.href} class="block">

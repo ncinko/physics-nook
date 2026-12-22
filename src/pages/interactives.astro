@@ -4,7 +4,6 @@ import { publicInteractiveEntries as interactiveEntries } from '../data/publicIn
 import {
   interactiveKindLabels,
   interactiveModuleOrder,
-  type InteractiveEntry,
   type InteractiveKind,
 } from '../data/interactives';
 
@@ -25,15 +24,6 @@ const filterOptions: Array<{ id: 'all' | InteractiveKind; label: string; count: 
   { id: 'standalone', label: 'Standalone', count: standaloneCount },
 ];
 
-const kindClasses: Record<InteractiveKind, string> = {
-  inline:
-    'border-[color:color-mix(in_srgb,var(--accent-blue)_36%,var(--grid-line))] bg-[color-mix(in_srgb,var(--accent-blue)_10%,transparent)] text-[var(--accent-blue)]',
-  standalone:
-    'border-[color:color-mix(in_srgb,var(--accent-red)_34%,var(--grid-line))] bg-[color-mix(in_srgb,var(--accent-red)_8%,transparent)] text-[var(--accent-red)]',
-};
-
-const countByKind = (entries: InteractiveEntry[], kind: InteractiveKind) =>
-  entries.filter((entry) => entry.kind === kind).length;
 ---
 
 <BaseLayout
@@ -45,7 +35,7 @@ const countByKind = (entries: InteractiveEntry[], kind: InteractiveKind) =>
     <section class="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:py-12">
       <div class="mb-8 flex flex-col gap-5 border-b border-[var(--grid-line)] pb-6 lg:flex-row lg:items-end lg:justify-between">
         <div class="max-w-3xl">
-          <h1 class="type-h1 mt-3 mb-0 text-[color:var(--text-primary)]">
+          <h1 class="type-h1 m-0 text-[color:var(--text-primary)]">
             Interactives
           </h1>
           <p class="mt-4 mb-0 max-w-2xl text-sm leading-7 text-[color:var(--text-muted)] sm:text-base">
@@ -54,14 +44,14 @@ const countByKind = (entries: InteractiveEntry[], kind: InteractiveKind) =>
         </div>
 
         <div
-          class="inline-flex w-full rounded-[var(--radius-control)] border border-[var(--grid-line)] bg-[var(--surface-elevated)] p-1 shadow-sm sm:w-auto"
+          class="inline-flex w-full rounded-[var(--radius-control)] border border-[var(--grid-line)] bg-[var(--surface-elevated)] p-1 sm:w-auto"
           aria-label="Filter interactives"
           role="group"
         >
           {filterOptions.map((option) => (
             <button
               type="button"
-              class="interactive-filter flex-1 rounded-[calc(var(--radius-control)-0.25rem)] px-3 py-2 text-sm font-semibold text-[color:var(--text-muted)] transition-colors sm:flex-none"
+              class="interactive-filter flex-1 whitespace-nowrap rounded-[calc(var(--radius-control)-0.25rem)] px-2 py-2 sm:px-3 text-sm font-semibold text-[color:var(--text-muted)] transition-colors sm:flex-none"
               data-kind-filter={option.id}
               aria-pressed={option.id === 'all' ? 'true' : 'false'}
             >
@@ -75,57 +65,30 @@ const countByKind = (entries: InteractiveEntry[], kind: InteractiveKind) =>
       <div class="space-y-8">
         {entriesByModule.map(({ module, entries }) => (
           <section class="interactive-module" data-module-section>
-            <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <h2 class="type-h3 m-0 text-[color:var(--text-primary)]">
-                  {module}
-                </h2>
-                <p class="mt-1 mb-0 text-sm text-[color:var(--text-muted)]">
-                  {entries.length} total | {countByKind(entries, 'inline')} inline | {countByKind(entries, 'standalone')} standalone
-                </p>
-              </div>
-            </div>
-
-            <div class="overflow-hidden rounded-[var(--radius-panel)] border border-[var(--grid-line)] bg-[var(--surface-elevated)] shadow-sm">
+            <h2 class="type-h3 mt-0 mb-3 text-[color:var(--text-primary)]">{module}</h2>
+            <div class="border-y border-[var(--grid-line)]">
               <div class="divide-y divide-[var(--grid-line)]">
                 {entries.map((entry) => (
                   <a
                     href={entry.href}
-                    class="interactive-entry group grid gap-3 px-4 py-4 transition-colors hover:bg-[color-mix(in_srgb,var(--accent-blue)_6%,transparent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)] focus-visible:ring-inset md:grid-cols-[minmax(12rem,0.45fr)_minmax(0,1fr)_auto] md:items-center"
+                    class="interactive-entry group grid gap-x-6 gap-y-1 px-1 py-3 transition-colors hover:bg-[color-mix(in_srgb,var(--accent-blue)_6%,transparent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)] focus-visible:ring-inset md:grid-cols-[15rem_minmax(0,1fr)_6rem] md:items-baseline"
                     data-interactive-entry
                     data-kind={entry.kind}
                     target={entry.external ? '_blank' : undefined}
                     rel={entry.external ? 'noreferrer' : undefined}
                   >
-                    <div class="min-w-0">
-                      <div class="flex flex-wrap items-center gap-2">
-                        <h3 class="m-0 text-base font-semibold text-[color:var(--text-primary)] group-hover:text-[var(--accent-blue)]">
-                          {entry.title}
-                        </h3>
-                        {entry.experimental && (
-                          <span class="rounded-[var(--radius-control)] border border-[var(--grid-line)] type-label px-2 py-0.5">
-                            Experimental
-                          </span>
-                        )}
-                      </div>
-                      <div class="mt-2 flex flex-wrap gap-1.5">
-                        {entry.tags.map((tag) => (
-                          <span class="rounded-[var(--radius-control)] bg-[color-mix(in_srgb,var(--sim-bg)_86%,transparent)] px-2 py-1 text-xs text-[color:var(--text-muted)]">
-                            {tag}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
+                    <h3 class="m-0 text-base font-semibold text-[color:var(--text-primary)] group-hover:text-[var(--accent-blue)]">
+                      {entry.title}
+                    </h3>
 
                     <p class="m-0 text-sm leading-6 text-[color:var(--text-muted)]">
                       {entry.description}
+                      {entry.experimental && ' Still experimental.'}
                     </p>
 
-                    <div class="flex items-center gap-2 md:justify-end">
-                      <span class={`rounded-[var(--radius-control)] border px-2.5 py-1 text-xs font-semibold ${kindClasses[entry.kind]}`}>
-                        {interactiveKindLabels[entry.kind]}
-                      </span>
-                    </div>
+                    <span class="text-sm text-[color:var(--text-muted)] md:text-right">
+                      {interactiveKindLabels[entry.kind]}
+                    </span>
                   </a>
                 ))}
               </div>
@@ -135,7 +98,7 @@ const countByKind = (entries: InteractiveEntry[], kind: InteractiveKind) =>
       </div>
 
       <p
-        class="interactive-empty mt-8 hidden rounded-[var(--radius-panel)] border border-[var(--grid-line)] bg-[var(--sim-bg)] px-4 py-3 text-sm text-[color:var(--text-muted)]"
+        class="interactive-empty mt-8 hidden text-sm text-[color:var(--text-muted)]"
         data-empty-state
       >
         No interactives match this filter.
@@ -184,6 +147,5 @@ const countByKind = (entries: InteractiveEntry[], kind: InteractiveKind) =>
   .interactive-filter[aria-pressed='true'] {
     background: var(--accent-blue);
     color: white;
-    box-shadow: 0 1px 4px color-mix(in srgb, var(--accent-blue) 26%, transparent);
   }
 </style>

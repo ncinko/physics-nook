@@ -116,14 +116,25 @@ const DISCONNECT_STOP_TIMEOUT_MS = 250;
 
 /**
  * A LabQuest whose last session ended without a stop (the computer slept, the
- * tab was closed) goes on streaming and ignores INIT; seen on a LabQuest Mini.
- * So a retry reopens the device and sends a stop first, and leaving the page
- * sends one so the next visit does not start that way. Two retries were not
- * always enough: a connection has succeeded on the fourth INIT after three went
- * unanswered. These are how many times to retry before asking for the cable to be replugged, how long closing may
- * take, and how long to let a stop settle before the next INIT.
+ * tab was closed) goes on streaming and may not answer INIT; seen on a LabQuest
+ * Mini. Leaving the page now sends a stop. When one is stuck anyway, the two
+ * ways of retrying alternate, and the diagnostics record which one woke it:
+ *
+ * - `reset`: reset and claim again without closing, leaving the earlier read
+ *   pending. This is what a second transport does, and the hardware probe has
+ *   woken an interface that a page had given up on.
+ * - `reopen`: close (abandoning any hung transfer), open, and send a stop
+ *   before the INIT.
+ *
+ * The later attempts wait longer, in case it is only slow. After the last one
+ * the user is asked to replug the cable.
  */
-const MAX_WAKE_ATTEMPTS = 4;
+const WAKE_STEPS = [
+  { method: 'reset', waitMs: 1500 },
+  { method: 'reopen', waitMs: 1500 },
+  { method: 'reset', waitMs: 4000 },
+  { method: 'reopen', waitMs: 4000 },
+] as const;
 const CLOSE_TIMEOUT_MS = 1000;
 const STOP_SETTLE_MS = 100;
 
@@ -215,6 +226,8 @@ export const createNgioUsbTransport = ({
   /** Bumped on every close, so a read loop or reopen left over from before stops. */
   let generation = 0;
   let wakeAttempts = 0;
+  /** How long the current INIT has before the next attempt. */
+  let initWaitMs = RESPONSE_TIMEOUT_MS;
   /**
    * Counted so the diagnostics can distinguish the three ways a probe fails:
    * writes rejected, writes accepted but device mute, or device answering in a
@@ -254,13 +267,15 @@ export const createNgioUsbTransport = ({
     const patience =
       session?.phase === 'streaming'
         ? Math.max(RESPONSE_TIMEOUT_MS, session.periodSeconds * 3000)
-        : RESPONSE_TIMEOUT_MS;
+        : session?.phase === 'init'
+          ? initWaitMs
+          : RESPONSE_TIMEOUT_MS;
     watchdog = setTimeout(() => {
       if (!session) return;
       const waking = session.phase === 'init';
-      if (waking && wakeAttempts < MAX_WAKE_ATTEMPTS) {
+      if (waking && wakeAttempts < WAKE_STEPS.length) {
         wakeAttempts += 1;
-        void reopen(session.periodSeconds);
+        void wake(session.periodSeconds);
         return;
       }
       const result = step(session, { type: 'timeout' });
@@ -324,6 +339,10 @@ export const createNgioUsbTransport = ({
       return;
     }
 
+    if (previousPhase === 'init' && session.phase !== 'init' && wakeAttempts > 0) {
+      notes.push(`Woke on attempt ${wakeAttempts} (${WAKE_STEPS[wakeAttempts - 1].method}).`);
+    }
+
     if (session.phase === 'streaming') {
       // The handshake's last reply leaves a watchdog armed; an aperiodic
       // stream must not inherit it.
@@ -367,7 +386,19 @@ export const createNgioUsbTransport = ({
     while (reading && device && mine === generation) {
       try {
         const result = await device.transferIn(inEndpoint, BULK_RECEIVE_BUFSIZE);
-        if (!reading || mine !== generation) break;
+        if (!reading) break;
+        if (mine !== generation) {
+          // A read left pending across a reset. What it brought still counts.
+          const late = result.data;
+          if (late && late.byteLength > 0) {
+            notes.push(`An earlier read returned ${late.byteLength} bytes.`);
+            const bytes = new Uint8Array(late.buffer, late.byteOffset, late.byteLength);
+            traffic.push('rx', bytes);
+            framesReceived += 1;
+            handleSessionReport(bytes);
+          }
+          break;
+        }
 
         // Never swallow a non-ok status. Discarding these silently is what
         // made a stalled pipe indistinguishable from a mute device.
@@ -391,7 +422,9 @@ export const createNgioUsbTransport = ({
         framesReceived += 1;
         handleSessionReport(bytes);
       } catch (error) {
-        if (reading && mine === generation) {
+        if (reading && mine !== generation) {
+          notes.push(`An earlier read ended: ${String(error)}`);
+        } else if (reading) {
           notes.push(`transferIn threw: ${String(error)}`);
           fail('Lost the USB connection to the interface.');
         }
@@ -491,27 +524,31 @@ export const createNgioUsbTransport = ({
     setTimeout(sendInit, STOP_SETTLE_MS);
   };
 
-  /** Closing the device abandons any hung transfer; then start over. */
-  const reopen = async (periodSeconds: number) => {
+  /** One rung of `WAKE_STEPS`, then start the session over. */
+  const wake = async (periodSeconds: number) => {
     const chosen = device;
     if (!chosen) return;
-    notes.push(`No reply to INIT; reopening the interface (attempt ${wakeAttempts}).`);
+    const { method, waitMs } = WAKE_STEPS[wakeAttempts - 1];
+    notes.push(`No reply to INIT; attempt ${wakeAttempts} (${method}).`);
     setStatus({ kind: 'connecting', message: 'No reply. Resetting the interface', sensorName: null });
 
     session = null;
-    reading = false;
     generation += 1;
     const mine = generation;
-    await Promise.race([
-      chosen
-        .releaseInterface(interfaceNumber)
-        .catch(() => {})
-        .then(() => chosen.close())
-        .catch(() => {}),
-      new Promise((resolve) => setTimeout(resolve, CLOSE_TIMEOUT_MS)),
-    ]);
+    if (method === 'reopen') {
+      reading = false;
+      await Promise.race([
+        chosen
+          .releaseInterface(interfaceNumber)
+          .catch(() => {})
+          .then(() => chosen.close())
+          .catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, CLOSE_TIMEOUT_MS)),
+      ]);
+    }
     if (mine !== generation) return;
-    if (await openDevice(chosen)) beginSession(periodSeconds, true);
+    initWaitMs = waitMs;
+    if (await openDevice(chosen)) beginSession(periodSeconds, method === 'reopen');
   };
 
   return {
@@ -564,6 +601,7 @@ export const createNgioUsbTransport = ({
       }
 
       wakeAttempts = 0;
+      initWaitMs = RESPONSE_TIMEOUT_MS;
       beginSession(periodSeconds);
     },
 

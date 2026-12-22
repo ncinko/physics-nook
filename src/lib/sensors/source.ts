@@ -33,6 +33,8 @@ export interface SensorSource {
   collect: (periodSeconds: number | null) => Promise<void>;
   /** A transcript of the connection, for working out why it failed. */
   report?: () => string;
+  /** True when connecting took retries, so the transcript is worth having. */
+  struggled?: () => boolean;
   stop: () => Promise<void>;
   disconnect: () => Promise<void>;
   subscribe: (listener: (sample: SensorSample) => void) => () => void;

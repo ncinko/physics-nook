@@ -154,6 +154,7 @@ export const createWebUsbSensorSource = (): SensorSource => {
   return {
     id: 'webusb',
     report: () => formatDiagnostics(transport.diagnostics()),
+    struggled: () => transport.diagnostics().notes.some((note) => note.startsWith('No reply to INIT')),
 
     collect: async (period) => {
       collecting = period;

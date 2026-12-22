@@ -792,7 +792,7 @@ export default function SensorLab() {
           <span role="status" className="type-supporting text-[var(--text-muted)]">
             {probing ? probeProgress : status.message}
           </span>
-          {status.kind === 'error' && sourceRef.current?.report ? (
+          {(status.kind === 'error' || sourceRef.current?.struggled?.()) && sourceRef.current?.report ? (
             <Button
               variant="secondary"
               onClick={async () =>

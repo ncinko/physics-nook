@@ -27,7 +27,7 @@ When adding either kind, place an `InteractiveAnchor` immediately before the mou
 Build controls and readouts from the shared primitives so every interactive themes consistently and reads the same way. Do not hand-roll control rows or info panels with ad-hoc inline styles.
 
 - `src/components/shared/themeColors.ts` - the `themeColors()` palette plus `getCssColor` / `onThemeChange` for canvas drawing that follows the active theme.
-- `src/components/shared/InlineControls.tsx` - `ControlBar` with `Slider`, `Toggle`, `Select`, and `Button`. Native range/checkbox inputs inherit the theme accent via `global.css`.
+- `src/components/shared/InlineControls.tsx` - `ControlBar` with `Slider`, `Segmented`, `Toggle`, `Select`, and `Button`. Native range/checkbox inputs inherit the theme accent via `global.css`.
 - `src/components/shared/Readout.tsx` - `Readout` with `Readout.Group` / `Readout.Value`; presentation- and count-agnostic.
 - `SimulationBlock` (standalone only) - the breakout shell, header, and fullscreen toggle.
 

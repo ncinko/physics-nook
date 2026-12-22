@@ -1,4 +1,4 @@
-import React, { useId, type ButtonHTMLAttributes, type ChangeEvent, type ReactNode } from 'react';
+import React, { useId, type ButtonHTMLAttributes, type ChangeEvent, type ReactNode, type SyntheticEvent } from 'react';
 
 // Themed control primitives for inline interactive islands. They keep the control
 // row visually consistent across the site without imposing a heavy panel: a
@@ -26,6 +26,8 @@ interface SliderProps {
   max: number;
   value: number;
   onChange: (value: number) => void;
+  /** Called once when the reader lets go, for a change that should not follow the drag. */
+  onCommit?: (value: number) => void;
   step?: number;
   unit?: ReactNode;
   format?: (value: number) => string;
@@ -36,9 +38,10 @@ interface SliderProps {
   ariaLabel?: string;
 }
 
-export function Slider({ label, min, max, value, onChange, step = 1, unit, format, disabled = false, ticks, ariaLabel }: SliderProps) {
+export function Slider({ label, min, max, value, onChange, onCommit, step = 1, unit, format, disabled = false, ticks, ariaLabel }: SliderProps) {
   const display = format ? format(value) : String(value);
   const ticksId = useId();
+  const commit = onCommit && ((e: SyntheticEvent<HTMLInputElement>) => onCommit(Number(e.currentTarget.value)));
   return (
     <label className={`inline-flex items-center gap-2 text-sm ${disabled ? 'opacity-50' : ''}`.trim()}>
       <span className="font-medium">
@@ -55,6 +58,9 @@ export function Slider({ label, min, max, value, onChange, step = 1, unit, forma
         list={ticks?.length ? ticksId : undefined}
         aria-label={ariaLabel}
         onChange={(e: ChangeEvent<HTMLInputElement>) => onChange(Number(e.target.value))}
+        onPointerUp={commit}
+        onKeyUp={commit}
+        onBlur={commit}
         className="accent-[var(--accent-blue)]"
       />
       {ticks?.length ? (
@@ -96,6 +102,46 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 export function Button({ variant = 'primary', className = '', ...rest }: ButtonProps) {
   const base = variant === 'secondary' ? 'btn btn-secondary' : 'btn';
   return <button className={`${base} ${className}`.trim()} {...rest} />;
+}
+
+interface SegmentedProps<T extends string | number> {
+  /** Accessible name for the group. */
+  label: string;
+  value: T;
+  onChange: (value: T) => void;
+  options: { value: T; label: ReactNode }[];
+}
+
+/** One choice out of two or three, all visible at once. */
+export function Segmented<T extends string | number>({ label, value, onChange, options }: SegmentedProps<T>) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="inline-flex divide-x divide-[var(--grid-line)] overflow-hidden rounded-[var(--radius-control)] border border-[var(--grid-line)]"
+    >
+      {options.map((option) => {
+        const active = option.value === value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(option.value)}
+            className={[
+              'inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold transition-colors',
+              'focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-current',
+              active
+                ? 'bg-[var(--accent-blue)] text-white'
+                : 'bg-[var(--surface-elevated)] text-[var(--text-primary)] hover:text-[var(--accent-blue)]',
+            ].join(' ')}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 interface SelectOption {

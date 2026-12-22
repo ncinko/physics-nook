@@ -32,6 +32,17 @@ An unboxed diagram that sits directly in the reading flow stays transparent; see
 
 Corners come from two tokens in the same file: `--radius-panel` (1rem) for a boxed panel such as `SimulationBlock`, and `--radius-control` (0.5rem) for buttons, answer options, and focus rings inside it. Pills and letter circles stay `rounded-full`. Write them as `rounded-[var(--radius-panel)]` rather than picking a Tailwind size. A control that sits inside another control's padding, such as a segmented filter button, uses `rounded-[calc(var(--radius-control)-0.25rem)]` so the corners stay concentric. The homepage's three module cards are the one deliberate exception: they keep their larger `2rem` hero corners.
 
+## Inside a Simulation
+
+`WaveSimulator` is the model to copy.
+
+1. One box: `SimulationBlock` is the box. Nothing inside it gets its own border and background except the plot.
+2. Controls come from `shared/InlineControls.tsx`: `ControlBar`, `Slider`, `Segmented` for a choice of two or three, `Button`. Numbers go in one inline `Readout`, not a card each.
+3. No decorative gradients or glows, no lift on hover, and no shadow on anything sitting flat on the page.
+4. At most one uppercase label. Other headings are sentence case.
+5. Leave out text that repeats the lesson. One line under the plot can say what to watch.
+6. Label the plot with the symbols the lesson uses, and draw it at the width it is shown so the labels stay readable on a phone.
+
 ## Lesson Tail
 
 A lesson ends with its interactive, Problem Solving, the checkpoint, and the previous/next links. Only the interactive is a boxed panel. Problem Solving is a heading over hairline-divided disclosure rows (`WorkedExampleCard`), the checkpoint is a section opened by a top hairline, and the pager is text links under a rule. Separate these with headings and `--grid-line` hairlines, not new panels.

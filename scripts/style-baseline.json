@@ -209,11 +209,6 @@
   "src/components/waves/WaveQuickReference.astro": {
     "gradients": 2
   },
-  "src/components/waves/WaveSimulator.jsx": {
-    "corners": 6,
-    "colours": 2,
-    "gradients": 2
-  },
   "src/pages/index.astro": {
     "corners": 2,
     "gradients": 2

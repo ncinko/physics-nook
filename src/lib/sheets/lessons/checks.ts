@@ -3,6 +3,9 @@
  * does so, never at the exact text of a formula, so any valid way passes.
  */
 import { cellKey, cellName, intersects, rangeName } from '../address.ts';
+import { readChart } from '../chartData.ts';
+import type { ChartData } from '../chartData.ts';
+import type { Chart } from '../chartTypes.ts';
 import { displayText } from '../display.ts';
 import type { CellPos, CellRange } from '../address.ts';
 import { Engine } from '../engine.ts';
@@ -10,6 +13,7 @@ import { tokenize } from '../parser.ts';
 import type { RefNode } from '../parser.ts';
 import { refRange, refText, shiftFormula, toR1C1 } from '../rewrite.ts';
 import { lastRange } from '../selection.ts';
+import type { Session } from '../session.ts';
 import { explainError, isArray, isError } from '../values.ts';
 import type { Scalar } from '../values.ts';
 import { copySheet } from '../workbook.ts';
@@ -26,11 +30,13 @@ const same = (value: Scalar, expected: Scalar): boolean =>
     : typeof value === 'string' && typeof expected === 'string' ? value.trim().toLowerCase() === expected.trim().toLowerCase() : value === expected;
 
 const code = (text: string): string => `\`${text}\``;
+/** "A1" out of "Data!A1". */
+const local = (cells: string): string => cells.replace(/^.*!/, '');
 
 /** What is wrong with text where a number should be; null when it is just some text. */
 const textProblem = (name: string, text: string): string | null => {
   if (/^[^=]*(\$?[A-Z]{1,2}\$?\d+)\s*[-+*/^]|^[^=]*[-+*/^]\s*\$?[A-Z]{1,2}\$?\d+|^[A-Z]+\(/i.test(text)) return `${code(name)} shows the formula as text because it does not start with ${code('=')}. Type ${code(`=${text.trim()}`)}.`;
-  if (/^\s*[-+]?[\d.,]+\s*[a-zµ°%/]/i.test(text)) return `${code(name)} holds ${code(text)}. With a unit in it, a cell is text and cannot be calculated with. Type only the number; the unit belongs in the heading.`;
+  if (/^\s*[-+]?[\d.,]+\s*[a-zµ°%/]/i.test(text)) return `${code(name)} holds ${code(text)}. A cell with a unit is text and cannot be used in calculations. Type only the number.`;
   return null;
 };
 
@@ -118,7 +124,7 @@ export const formulas = ({ cells, like, mistakes = [], wrong }: FormulaCheck): C
     const wanted = expect(engine, like, pos);
     if (cell?.v !== undefined) {
       if (typeof cell.v === 'string') problem ??= textProblem(name, cell.v) ?? `${code(name)} holds text. Start the formula with ${code('=')}.`;
-      else problem ??= `${code(name)} holds a typed number. Let a formula work it out, so that it follows when a reading changes.`;
+      else problem ??= `${code(name)} holds a typed number. Use a formula, so that it updates when the data changes.`;
       continue;
     }
     if (same(value, wanted)) {
@@ -132,12 +138,12 @@ export const formulas = ({ cells, like, mistakes = [], wrong }: FormulaCheck): C
       if (moved) return moved;
       if (isError(value)) return `${code(name)} shows ${code(value.code)}. ${explainError(value).cause}`;
       if (typeof value === 'number' && typeof wanted === 'number') {
-        if (/3\.14/.test(formula ?? '') && /PI\(/.test(like)) return `${code('3.14')} is π rounded too early, which shifts the result. ${code('PI()')} has all its digits.`;
-        if (/ROUND|TRUNC|INT\(|TEXT\(/i.test(formula ?? '') && Math.abs(value - wanted) <= 0.1 * Math.abs(wanted)) return `${code(name)} rounds too early. Keep all the digits while you calculate, and round only the final answer.`;
+        if (/3\.14/.test(formula ?? '') && /PI\(/.test(like)) return `${code('3.14')} is not accurate enough for π. Use ${code('PI()')}.`;
+        if (/ROUND|TRUNC|INT\(|TEXT\(/i.test(formula ?? '') && Math.abs(value - wanted) <= 0.1 * Math.abs(wanted)) return `${code(name)} rounds too early. Remove the rounding from the formula.`;
       }
       const range = formula && wrongRange(formula, shiftFormula(like, row - first.row, col - first.col));
       if (range) return range;
-      return wrong ?? `${code(name)} is not right yet. Click it and compare each reference in its formula with the cell you meant.`;
+      return wrong ?? `${code(name)} is not right. Click it and check each reference in its formula.`;
     })();
   }
   const progress = targets.length > 1 && right > 0 ? `${right} of ${targets.length} cells` : undefined;
@@ -175,7 +181,7 @@ export const formulas = ({ cells, like, mistakes = [], wrong }: FormulaCheck): C
     const formula = sheet.cells.get(cellKey(targets[stuck].row, targets[stuck].col))?.f ?? '';
     return no(
       (source.includes(':') ? wrongRange(formula, shiftFormula(like, targets[stuck].row - first.row, targets[stuck].col - first.col)) : null)
-      ?? `${code(target)} is right for now, but would be wrong if ${code(source)} changed. Point at ${code(source)} instead of typing its value.`,
+      ?? `${code(target)} does not depend on ${code(source)}. Refer to ${code(source)} in the formula instead of typing its value.`,
       progress,
     );
   }
@@ -191,7 +197,7 @@ const movedReference = (formula: string, firstFormula: string | undefined, like:
     if (!fixed.a.absRow && !fixed.a.absCol) continue;
     const at = before.findIndex(({ a }) => a.row === fixed.a.row && a.col === fixed.a.col);
     if (at < 0 || !now[at] || (now[at].a.row === wanted[i].a.row && now[at].a.col === wanted[i].a.col)) continue;
-    return `${code(cellName(pos.row, pos.col))} points at ${code(refText(now[at]))}, not ${code(rangeName(refRange(wanted[i])))}: the reference moved along when you filled the formula. In ${code(cellName(first.row, first.col))}, put the cursor on it, press [[F4]] until it reads ${code(refText(fixed))}, and fill again.`;
+    return `${code(cellName(pos.row, pos.col))} uses ${code(refText(now[at]))} instead of ${code(rangeName(refRange(wanted[i])))}, because the reference changed when you filled the formula. In ${code(cellName(first.row, first.col))}, put the cursor on it, press [[F4]] until it reads ${code(refText(fixed))}, and fill again.`;
   }
   return null;
 };
@@ -225,18 +231,19 @@ export const numbers = (wanted: Record<string, number>): Check => ({ session }) 
 /** A heading that names a quantity and gives its unit in brackets. */
 export const heading = (address: string, quantity: RegExp, unit: RegExp, example: string): Check => ({ session }) => {
   const { sheetId, range: { r1, c1 } } = locate(session.workbook, address);
+  const name = code(local(address));
   const value = session.engine.value(sheetId, r1, c1);
   if (value === null) return no();
   const text = typeof value === 'string' ? value : '';
-  if (!quantity.test(text)) return no(`Name the quantity in ${code(address)}, as in ${code(example)}.`);
+  if (!quantity.test(text)) return no(`Name the quantity in ${name}, as in ${code(example)}.`);
   const inBrackets = /[([]([^)\]]*)[)\]]/.exec(text)?.[1];
   if (inBrackets !== undefined && unit.test(inBrackets.trim())) return DONE;
-  return no(inBrackets === undefined ? `Add the unit in brackets, as in ${code(example)}. Without it nobody can tell what the numbers mean.` : `Check the unit in ${code(address)}. It should read like ${code(example)}.`);
+  return no(inBrackets === undefined ? `Add the unit in brackets, as in ${code(example)}.` : `Check the unit in ${name}. It should read like ${code(example)}.`);
 };
 
 /** A filled column stops at the end of the data: this cell, just below it, is still empty. */
 export const stopsBefore = (address: string): Check =>
-  empty([address], (name) => `You filled past the last reading: ${code(name)} has no data beside it. Press [[undo]] and stop at row ${Number(name.replace(/\D/g, '')) - 1}.`);
+  empty([address], (name) => `You filled past the last row: ${code(name)} should be empty. Press [[undo]] and stop at row ${Number(name.replace(/\D/g, '')) - 1}.`);
 
 /** Numbers are shown with this many decimal places. */
 export const decimals = (cells: string, places: number): Check => ({ session }) => {
@@ -250,8 +257,8 @@ export const decimals = (cells: string, places: number): Check => ({ session }) 
   const right = shown.filter((count) => count === places).length;
   if (right === targets.length) return DONE;
   const few = shown.findIndex((count) => count < places);
-  if (few >= 0) return no(`${code(cellName(targets[few].row, targets[few].col))} now shows ${shown[few] === 1 ? 'only 1 decimal place' : `only ${shown[few]} decimal places`}. Go back up to ${places} with the button beside it, Increase decimal places.`);
-  if (right) return no(`Only some of the cells changed. Select all of ${code(cells)} first, then click the button.`);
+  if (few >= 0) return no(`${code(cellName(targets[few].row, targets[few].col))} now shows ${shown[few] === 1 ? 'only 1 decimal place' : `only ${shown[few]} decimal places`}. Click Increase decimal places until there are ${places}.`);
+  if (right) return no(`Only some of the cells changed. Select all of ${code(local(cells))}, then click the button.`);
   return no(undefined, shown.every((count) => count === shown[0]) ? `${shown[0]} decimal places now` : undefined);
 };
 
@@ -278,7 +285,7 @@ export const empty = (addresses: string[], problem: (name: string) => string): C
     const { sheetId, range: { r1, c1 } } = locate(session.workbook, address);
     return session.engine.value(sheetId, r1, c1) !== null;
   });
-  return full === undefined ? DONE : no(problem(full.replace(/^.*!/, '')));
+  return full === undefined ? DONE : no(problem(local(full)));
 };
 
 /** A cell has something in it. */
@@ -287,25 +294,35 @@ export const filled = (address: string, problem?: string): Check => ({ session }
   return session.engine.value(sheetId, r1, c1) === null ? no(problem) : DONE;
 };
 
-/** A name stands for this cell or range. */
-export const named = (name: string, cells: string): Check => ({ session }) => {
-  const { sheetId, range } = locate(session.workbook, cells);
-  const { names } = session.workbook;
-  const isHere = (named: (typeof names)[number]): boolean => named.sheetId === sheetId && named.range !== null && rangeName(named.range) === rangeName(range);
-  const found = names.find((candidate) => candidate.name.toLowerCase() === name.toLowerCase());
-  if (found && isHere(found)) return DONE;
-  if (found) return no(`The name ${code(name)} belongs to ${found.range ? code(rangeName(found.range)) : 'cells that are gone'}. Delete it under Data > Named ranges, select ${code(cells)}, and name it again.`);
-  const other = names.find(isHere);
-  return no(other && `${code(cells)} is called ${code(other.name)} now. Give it the name ${code(name)} as well.`);
+/** Looks at every chart. One that passes is enough; otherwise the newest says what is wrong. */
+const anyChart = (look: (chart: Chart, data: ChartData, session: Session) => string | null): Check => ({ session }) => {
+  const results = session.workbook.sheets.flatMap((sheet) => sheet.charts.map((chart) => look(chart, readChart(session.engine, sheet.id, chart), session)));
+  return results.includes(null) ? DONE : no(results.at(-1) || undefined);
 };
 
-/** The formulas in these cells contain this name or function. */
-export const mentions = (cells: string, word: string, problem: string): Check => ({ session }) => {
+const valuesIn = (session: Session, cells: string): Scalar[] => {
   const { sheetId, range } = locate(session.workbook, cells);
-  const sheet = session.workbook.sheets.find(({ id }) => id === sheetId);
-  const formulasThere = cellsOf(range).flatMap(({ row, col }) => sheet?.cells.get(cellKey(row, col))?.f ?? []);
-  return formulasThere.length > 0 && formulasThere.every((formula) => tokenize(formula).some(({ text }) => text.toLowerCase() === word.toLowerCase())) ? DONE : no(formulasThere.length ? problem : undefined);
+  return cellsOf(range).map(({ row, col }) => session.engine.value(sheetId, row, col));
 };
+const sameList = (values: readonly number[], wanted: readonly Scalar[]): boolean => values.length === wanted.length && values.every((value, i) => same(value, wanted[i]));
+
+/** A scatter chart of one column against another, without the headings: { x: 'A2:A6', y: 'B2:B6' }. */
+export const scatterOf = ({ x, y }: { x: string; y: string }): Check => anyChart((chart, data, session) => {
+  const [first, ...others] = data.series;
+  if (!first) return 'This chart has no data. Delete it, select the cells, and insert a chart again.';
+  const [xs, ys] = [valuesIn(session, x), valuesIn(session, y)];
+  const [xName, yName] = [x, y].map((cells) => code(local(cells)));
+  if (chart.type !== 'scatter') return 'Choose Scatter chart as the chart type, at the top of Setup.';
+  const shown = data.series.find(({ points }) => sameList(points.map((point) => point.y), ys));
+  if (!shown) {
+    if (sameList(first.points.map((point) => point.y), xs) && sameList(first.points.map((point) => point.x), ys)) return `The axes are swapped. Put ${xName} on the x axis.`;
+    return first.points.length < ys.length && first.points.every((point) => ys.some((value) => same(point.y, value)))
+      ? `The chart shows ${first.points.length} of the ${ys.length} points. The y values are in ${yName}.`
+      : `The y values should come from ${yName}.`;
+  }
+  if (!sameList(shown.points.map((point) => point.x), xs)) return `The x values should come from ${xName}.`;
+  return others.length ? `The chart also shows ${others.length === 1 ? 'another series' : 'other series'}. In Setup, remove every series except ${shown.name}.` : null;
+});
 
 /** These cells are selected, and nothing else. */
 export const selected = (cells: string): Check => ({ session }) => {

@@ -185,8 +185,10 @@ export const MENU_BAR: BarMenu[] = [
 ];
 
 const lessonItems = (app: App): MenuItem[] =>
-  LESSONS.map(({ id, title, summary, minutes }) =>
-    own(app, 'lesson', title, () => void app.files?.openLesson(id), { title: summary, hint: loadProgress(id).finished ? 'Finished' : `${minutes} min`, checked: app.files?.lesson?.lesson.id === id }));
+  LESSONS.map((lesson) => {
+    const { id, title, summary, minutes } = lesson;
+    return own(app, 'lesson', title, () => void app.files?.openLesson(id), { title: summary, hint: loadProgress(lesson)?.finished ? 'Finished' : `${minutes} min`, checked: app.files?.lesson?.lesson.id === id });
+  });
 
 /** The menu of the selected chart. */
 export const chartMenu = (app: App): MenuItem[] => list(app, 'editChart', 'downloadChart', 'duplicateChart', null, 'deleteChart');

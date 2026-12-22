@@ -1,7 +1,7 @@
 import { cellKey } from '../address.ts';
 import { enter, fillDown, lessonWorkbook, showDecimals } from './build.ts';
 import { all, decimals, formulas, heading, numbers, stopsBefore } from './checks.ts';
-import { LENGTHS, SWINGS, TIMES } from './pendulum.ts';
+import { LENGTHS, SWINGS, TIMES } from './data.ts';
 import type { Lesson } from './types.ts';
 
 const LAST = LENGTHS.length + 1;
@@ -16,8 +16,8 @@ const PLACES = 2;
 export const cells: Lesson = {
   id: 'cells',
   title: 'Cells and formulas',
-  summary: 'Enter readings, write a formula, copy it down a column, and average the results.',
-  minutes: 10,
+  summary: 'Enter data, write a formula, copy it down a column, and average the results.',
+  minutes: 8,
   workbook: () => {
     const given = LENGTHS.slice(0, -1).flatMap((length, i) => [[`A${i + 2}`, length], [`B${i + 2}`, i === 1 ? SLIP : TIMES[i]]]);
     const workbook = lessonWorkbook('Cells and formulas', {
@@ -32,215 +32,168 @@ export const cells: Lesson = {
   },
   steps: [
     {
-      id: 'welcome',
-      title: 'A pendulum on a string',
-      body: [
-        `Someone timed ${SWINGS} full swings of a pendulum at different lengths. The data is simulated, with the scatter a hand-held stopwatch gives.`,
-        'You will finish the table and work out g from it. Each cell has an address: its column letter, then its row number. `B2` is in column B, row 2.',
-      ],
-      target: { cells: `A1:B${LAST - 1}` },
-    },
-    {
       id: 'reading',
       title: 'Enter the last reading',
       body: [
-        `The last length was 1 m, and ${SWINGS} swings took ${TIMES.at(-1)} s. Click \`A${LAST}\` and type \`1\`. Press [[Tab]] to go right, type \`${TIMES.at(-1)}\`, and press [[Enter]].`,
-        'Type the numbers only. The units are already in the headings.',
+        `This table has the time for ${SWINGS} swings of a pendulum at different lengths. You will use it to calculate g.`,
+        `The last length was 1 m, and ${SWINGS} swings took ${TIMES.at(-1)} s. Click \`A${LAST}\` (column A, row ${LAST}), type \`1\` and press [[Tab]]. Then type \`${TIMES.at(-1)}\` and press [[Enter]].`,
+        'Type only the numbers. The units are in the headings.',
       ],
       target: { cells: `A${LAST}:B${LAST}` },
       check: numbers({ [`A${LAST}`]: 1, [`B${LAST}`]: TIMES.at(-1)! }),
       hints: [
-        'The next empty row of the table is the place.',
-        `Click \`A${LAST}\` once. You can type straight away: what you type replaces what was in the cell.`,
-        `\`1\` in \`A${LAST}\` and \`${TIMES.at(-1)}\` in \`B${LAST}\`.`,
+        'Use the first empty row of the table.',
+        `Click \`A${LAST}\` once and start typing. Typing replaces what is in the cell.`,
+        `Type \`1\` in \`A${LAST}\` and \`${TIMES.at(-1)}\` in \`B${LAST}\`.`,
       ],
       solve: (session) => enter(session, { [`A${LAST}`]: 1, [`B${LAST}`]: TIMES.at(-1)! }),
-      after: 'Numbers line up on the right of their cells and text on the left. A number on the left is a warning that the sheet took it for text.',
     },
     {
       id: 'heading',
-      title: 'Name the new column',
-      body: ['Column C will hold the period: the time for one full swing. Give it a heading in `C1` with the quantity and its unit, like the other two.'],
+      title: 'Add a heading',
+      body: ['Column C will hold the period, the time for one swing. Type a heading with its unit in `C1`.'],
       target: { cells: 'C1' },
       check: heading('C1', /period|one swing|\bT\b/i, /^s(ec(ond)?s?)?$/i, 'Period (s)'),
       hints: [
-        'Look at how the first two headings are written.',
-        'Write the quantity, then the unit in brackets. The period is a time in seconds.',
+        'Follow the style of the other headings.',
+        'Write the quantity, then the unit in brackets. The period is in seconds.',
         'Type `Period (s)` in `C1`.',
       ],
       solve: (session) => enter(session, { C1: 'Period (s)' }),
     },
     {
       id: 'formula',
-      title: 'Your first formula',
+      title: 'Write a formula',
       body: [
-        `The period is the time for ${SWINGS} swings divided by ${SWINGS}. In \`C2\`, write a formula that takes the time from \`B2\`.`,
-        'A formula starts with `=`. Use `/` to divide and `*` to multiply.',
+        `The period is the time divided by ${SWINGS}. In \`C2\`, type \`=\`, click \`B2\`, type \`/${SWINGS}\`, and press [[Enter]].`,
+        'Every formula starts with `=`. Use `*` to multiply and `/` to divide.',
       ],
-      target: { cells: 'C2' },
+      target: { cells: 'B2:C2' },
       check: formulas({
         cells: 'C2', like: `=B2/${SWINGS}`,
         mistakes: [
-          { like: `=B2*${SWINGS}`, say: `That multiplies. One swing takes less time than ${SWINGS}, so divide with \`/\`.` },
-          { like: `=A2/${SWINGS}`, say: '`A2` is the length. The time is one column further, in `B2`.' },
+          { like: `=B2*${SWINGS}`, say: 'Divide with `/` instead of multiplying.' },
+          { like: `=A2/${SWINGS}`, say: '`A2` is the length. Use the time, in `B2`.' },
         ],
         wrong: `\`C2\` should be the time in \`B2\` divided by ${SWINGS}.`,
       }),
       hints: [
-        'Do not work the number out yourself. Tell the cell where to find it.',
-        `Type \`=\`, then the address of the time, then \`/${SWINGS}\`, and press [[Enter]].`,
+        'Refer to the cell that holds the time. Do not type the time itself.',
+        'After you type `=`, click a cell to add its address to the formula. You can also type the address.',
         `Type \`=B2/${SWINGS}\` in \`C2\`.`,
       ],
       solve: (session) => enter(session, { C2: `=B2/${SWINGS}` }),
-      after: 'The cell shows the result. Click it again and look at the formula bar above the sheet: that is where you see what a cell really holds.',
-    },
-    {
-      id: 'point',
-      title: 'Point instead of typing',
-      body: [`Do the same for the next row, but let the mouse write the address. In \`C3\`, type \`=\`, click the time in \`B3\`, type \`/${SWINGS}\`, and press [[Enter]].`],
-      target: { cells: 'B3:C3' },
-      check: formulas({
-        cells: 'C3', like: `=B3/${SWINGS}`,
-        mistakes: [{ like: `=B2/${SWINGS}`, say: '`C3` uses the time from row 2. Each period needs the time from its own row, so point at `B3`.' }],
-        wrong: `\`C3\` should be the time in \`B3\` divided by ${SWINGS}.`,
-      }),
-      hints: [
-        'After `=`, a click on a cell writes its address.',
-        `Double-click \`C3\` to change what is there, or just type a new formula over it. After \`=\`, click \`B3\`.`,
-        `The formula is \`=B3/${SWINGS}\`.`,
-      ],
-      solve: (session) => enter(session, { C3: `=B3/${SWINGS}` }),
+      after: 'The cell shows the result. Click it to see the formula in the formula bar, above the sheet.',
     },
     {
       id: 'drag',
-      title: 'Copy a formula by dragging',
-      body: [
-        'The other rows need the same formula, each with its own time. Copy it instead of typing it again.',
-        `Click \`C3\`. At its bottom right corner is a small dot, the fill handle. Drag it down to \`C${LAST}\` and let go.`,
-      ],
-      target: { cells: `C3:C${LAST}` },
-      check: all(stopsBefore(`C${LAST + 1}`), formulas({ cells: `C3:C${LAST}`, like: `=B3/${SWINGS}` })),
+      title: 'Drag to copy a formula',
+      body: [`Click \`C2\`. Drag the fill handle, the dot at its bottom right corner, down to \`C${LAST}\`.`],
+      target: { cells: `C2:C${LAST}` },
+      check: all(stopsBefore(`C${LAST + 1}`), formulas({ cells: `C2:C${LAST}`, like: `=B2/${SWINGS}` })),
       hints: [
-        'Start on the dot itself. Dragging from the middle of the cell only selects cells.',
-        `Over the dot the pointer turns into a cross. Hold the mouse button down there, move to \`C${LAST}\`, and let go.`,
-        `Column C then holds \`=B3/${SWINGS}\`, \`=B4/${SWINGS}\` and so on, down to \`=B${LAST}/${SWINGS}\`.`,
+        'Start on the dot. Dragging from the middle of the cell only selects cells.',
+        `Move over the dot until the pointer becomes a cross. Hold the mouse button, move to \`C${LAST}\`, and release.`,
+        `Fill \`=B2/${SWINGS}\` from \`C2\` down to \`C${LAST}\`.`,
       ],
       solve: (session) => {
-        enter(session, { C3: `=B3/${SWINGS}` });
-        fillDown(session, 'C3', LAST);
+        enter(session, { C2: `=B2/${SWINGS}` });
+        fillDown(session, 'C2', LAST);
       },
-      after: `Click \`C${LAST}\` and look at the formula bar. It says \`=B${LAST}/${SWINGS}\`: the row number moved along with the copy, so each period uses the time from its own row.`,
+      after: `Click \`C${LAST}\`. Its formula is \`=B${LAST}/${SWINGS}\`. The row number changes as you copy down, so each row uses its own time.`,
     },
     {
       id: 'correct',
       title: 'Correct a reading',
-      body: [
-        `Look down column C. A longer pendulum swings more slowly, so the period should grow from row to row. Row 3 is out of line, because \`B3\` says ${SLIP} s. The notebook says ${SECOND} s: two digits were swapped.`,
-        `Type \`${SECOND}\` in \`B3\`, and watch \`C3\` as you press [[Enter]].`,
-      ],
+      body: [`The period should increase with length, but row 3 is too high. \`B3\` was entered as ${SLIP} instead of ${SECOND}. Type \`${SECOND}\` in \`B3\` and watch \`C3\`.`],
       target: { cells: 'B3:C3' },
       check: numbers({ B3: SECOND }),
       hints: [
-        'Only the reading needs to change. Leave the formula alone.',
-        'Click `B3` and type the new number. It replaces the old one.',
+        'Change the time, not the formula.',
+        'Click `B3`, type the new number, and press [[Enter]].',
         `Type \`${SECOND}\` in \`B3\`.`,
       ],
       solve: (session) => enter(session, { B3: SECOND }),
-      after: '`C3` followed by itself. That is why formulas point at cells: correct a reading once, and everything that depends on it is right again.',
+      after: '`C3` updated because its formula refers to `B3`.',
     },
     {
       id: 'gravity',
-      title: 'Work out g',
+      title: 'Calculate g',
       body: [
-        'For small swings, g = 4π²L / T², where L is the length and T the period. Put this in `D2`, with the length and period from row 2.',
-        'Write powers with `^`, as in `C2^2`. For π, write `PI()` with its empty brackets.',
+        'For a pendulum, g = 4π²L / T². In `D2`, calculate g from the length and period in row 2.',
+        'Type `^2` for a square and `PI()` for π.',
       ],
       target: { cells: 'D2' },
       check: formulas({
         cells: 'D2', like: G_FORMULA,
         mistakes: [
           { like: '=4*PI()^2*A2/C2', say: 'The period is not squared. Write `C2^2`.' },
-          { like: '=4*PI()^2*A2/C2*C2', say: '`/C2*C2` divides and then multiplies again, from left to right. Write `/C2^2`, or put `C2*C2` in brackets.' },
+          { like: '=4*PI()^2*A2/C2*C2', say: '`/C2*C2` divides, then multiplies. Write `/C2^2`.' },
           { like: '=4*PI()*A2/C2^2', say: 'π is not squared. Write `PI()^2`.' },
-          { like: '=(4*PI())^2*A2/C2^2', say: 'The square belongs to π only, not to the 4. Write `4*PI()^2`.' },
-          { like: '=4*PI()^2*A2/B2^2', say: `\`B2\` is the time for ${SWINGS} swings. The formula needs one period, from \`C2\`.` },
-          { like: '=4*PI()^2*C2^2/A2', say: 'That is upside down. The length goes on top, and the period squared below it.' },
+          { like: '=(4*PI())^2*A2/C2^2', say: 'Square only π, not the 4. Write `4*PI()^2`.' },
+          { like: '=4*PI()^2*A2/B2^2', say: `\`B2\` is the time for ${SWINGS} swings. Use the period, in \`C2\`.` },
+          { like: '=4*PI()^2*C2^2/A2', say: 'The fraction is upside down. Divide the length by the period squared.' },
         ],
-        wrong: '`D2` does not match 4π²L / T² yet. Go through it piece by piece: `4*`, π squared, `*` length, `/` period squared.',
+        wrong: '`D2` does not match 4π²L / T². Check each part: 4, π squared, length, period squared.',
       }),
       hints: [
-        'Build it from left to right: 4, π squared, L, and divide by T squared.',
-        'Every multiplication needs its own `*`. L is in `A2` and T is in `C2`.',
-        'Type `=4*PI()^2*A2/C2^2`.',
+        'L is in `A2` and T is in `C2`.',
+        'Type `*` for every multiplication, and divide by `C2^2`.',
+        `Type \`${G_FORMULA}\` in \`D2\`.`,
       ],
       solve: (session) => enter(session, { D2: G_FORMULA }),
-      after: 'That is close to the accepted 9.81 m/s². The other four lengths give four more results.',
     },
     {
       id: 'double',
-      title: 'Copy it with a double-click',
-      body: [
-        'Dragging gets slow in a long table. There is a quicker way: click `D2`, then double-click its fill handle, the dot at the corner.',
-        'The formula runs down as far as the column beside it has data.',
-      ],
+      title: 'Double-click to copy a formula',
+      body: ['Click `D2`, then double-click its fill handle. The formula fills down to the last row of data.'],
       target: { cells: `D2:D${LAST}` },
       check: all(stopsBefore(`D${LAST + 1}`), formulas({ cells: `D2:D${LAST}`, like: G_FORMULA })),
       hints: [
-        'Double-click the dot, not the cell. A double-click on the cell opens it for editing; press [[Escape]] to leave it.',
-        'Click `D2` once so that the dot shows. Move onto the dot until the pointer is a cross, then double-click.',
-        `\`D2\` to \`D${LAST}\` each hold the formula for g, with the length and period of their own row. Dragging the dot to \`D${LAST}\` does the same.`,
+        'Double-click the dot, not the cell. If the cell opens for editing, press [[Escape]].',
+        'Click `D2`, move over the dot until the pointer becomes a cross, and double-click.',
+        `Fill \`D2\` down to \`D${LAST}\`. Dragging also works.`,
       ],
       solve: (session) => {
         enter(session, { D2: G_FORMULA });
         fillDown(session, 'D2', LAST);
       },
-      after: 'With 5 rows this saves a moment. A sensor can give you 500.',
     },
     {
       id: 'decimals',
       title: 'Show fewer decimals',
-      body: [
-        'Column D shows far more digits than a stopwatch can justify, and they make the results hard to compare.',
-        `Select \`D2:D${LAST}\` by dragging over the cells. Then click Decrease decimal places in the toolbar until ${PLACES} decimals are left.`,
-      ],
+      body: [`Select \`D2:D${LAST}\` by dragging over the cells. Click Decrease decimal places in the toolbar until ${PLACES} decimals are left.`],
       target: { cells: `D2:D${LAST}`, action: 'fewerDecimals', path: [] },
       check: all(formulas({ cells: `D2:D${LAST}`, like: G_FORMULA }), decimals(`D2:D${LAST}`, PLACES)),
       hints: [
-        'Select first, then use the button. It changes every selected cell at once.',
-        'The button shows .0 with an arrow, and is marked in the toolbar. Each click takes one decimal away. If you go too far, the button beside it adds one back.',
-        `\`D2\` should show \`9.75\`.`,
+        'Select all five cells first.',
+        'The button shows .0 with an arrow and is marked in the toolbar. If you go too far, use the button beside it.',
+        '`D2` should show `9.75`.',
       ],
       solve: (session) => showDecimals(session, `D2:D${LAST}`, PLACES),
-      after: 'Only the display changed. The cells still hold every digit, and formulas that use them calculate with all of them. That is why this is better than rounding the numbers themselves.',
+      after: 'This changes only the display. Calculations still use every digit.',
     },
     {
       id: 'average',
       title: 'Average the results',
-      body: [
-        `Finish with one best value for g. In \`D${MEAN}\`, type \`=AVERAGE(\`, drag over the five results, type \`)\` and press [[Enter]].`,
-        'A function has a name and brackets. Inside go the cells it works on. A colon means “to”, so `A2:A4` is `A2` to `A4`.',
-      ],
+      body: [`In \`D${MEAN}\`, type \`=AVERAGE(\`, drag over the five values of g, type \`)\`, and press [[Enter]].`],
       target: { cells: `D${MEAN}` },
       check: formulas({
         cells: `D${MEAN}`, like: `=AVERAGE(D2:D${LAST})`,
         mistakes: [
-          { like: `=SUM(D2:D${LAST})`, say: 'That is the sum of the results. Use `AVERAGE`, which also divides by how many there are.' },
-          { like: `=AVERAGE(C2:C${LAST})`, say: 'That averages the periods in column C. The results for g are in column D.' },
+          { like: `=SUM(D2:D${LAST})`, say: '`SUM` only adds the values. Use `AVERAGE`.' },
+          { like: `=AVERAGE(C2:C${LAST})`, say: 'Column C holds the periods. The values of g are in column D.' },
         ],
         wrong: `\`D${MEAN}\` should be the average of \`D2\` to \`D${LAST}\`.`,
       }),
       hints: [
-        'The function does the adding and dividing. It only needs to know which cells.',
-        `After \`=AVERAGE(\`, drag from \`D2\` to \`D${LAST}\`. The sheet writes the range for you.`,
+        'Put the cells to average between the brackets.',
+        `After \`=AVERAGE(\`, drag from \`D2\` to \`D${LAST}\`. \`D2:D${LAST}\` means all cells from \`D2\` to \`D${LAST}\`.`,
         `Type \`=AVERAGE(D2:D${LAST})\` in \`D${MEAN}\`.`,
       ],
       solve: (session) => enter(session, { [`D${MEAN}`]: `=AVERAGE(D2:D${LAST})` }),
-      after: 'The single results scatter to both sides. Averaging evens out some of that scatter, so the average is usually a better estimate than any one result.',
-      link: { href: '/measurement/uncertainty', label: 'More about uncertainty' },
+      after: 'The accepted value is 9.81 m/s².',
     },
   ],
-  closing: [
-    'You entered data, labelled it with units, and wrote formulas that point at cells. Dragging or double-clicking the fill handle copied them down the table.',
-    'Correct any reading now, and the period, g and the average all follow.',
-  ],
+  closing: ['You can now enter data, write formulas, copy them down a column, and average the results.'],
 };

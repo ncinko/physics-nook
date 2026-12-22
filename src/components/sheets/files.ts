@@ -120,9 +120,16 @@ export class Files {
     } catch {
       // Saved by a newer version of this page. Start again.
     }
-    const progress = loadProgress(lessonId);
+    const progress = loadProgress(lesson);
     // Steps build on each other, so without the sheet the lesson starts from the top.
-    this.show(workbook ?? lesson.workbook(), id, file?.info.revision ?? 0, workbook ? progress : { ...NEW_PROGRESS, finished: progress.finished });
+    const goesOn = workbook && progress;
+    this.show(goesOn ? workbook! : lesson.workbook(), id, file?.info.revision ?? 0, goesOn ? progress : { ...NEW_PROGRESS, finished: progress?.finished ?? false });
+    if (workbook && !progress) {
+      // An older version of this lesson: its sheet is replaced at once, so that sheet and place stay together.
+      saveProgress(lesson, NEW_PROGRESS);
+      this.savedChanges = -1;
+      await this.save();
+    }
     return true;
   }
 
@@ -144,7 +151,7 @@ export class Files {
     const lesson = id?.startsWith(LESSON_FILE) ? findLesson(id.slice(LESSON_FILE.length)) : null;
     const run = lesson && new Run(lesson, session, progress);
     this.lesson = run;
-    if (run) stops.push(run.start(), run.subscribe(() => saveProgress(run.lesson.id, run.progress)));
+    if (run) stops.push(run.start(), run.subscribe(() => saveProgress(run.lesson, run.progress)));
     this.stopWatching = () => stops.forEach((stop) => stop());
     this.changed();
   }
@@ -212,7 +219,7 @@ export class Files {
     const { id, session: old } = this;
     const file = id && (await readFile(id).catch(() => null));
     if (!file || this.id !== id || this.isDirty || !old) return;
-    this.show(parseWorkbook(file.data), file.info.id, file.info.revision, this.lesson ? loadProgress(this.lesson.lesson.id) : undefined);
+    this.show(parseWorkbook(file.data), file.info.id, file.info.revision, this.lesson ? (loadProgress(this.lesson.lesson) ?? undefined) : undefined);
     const session = this.session!;
     if (session.workbook.sheets.some((sheet) => sheet.id === old.activeSheetId)) {
       session.showSheet(old.activeSheetId);
@@ -248,7 +255,7 @@ export class Files {
     const { lesson, progress: { finished } } = this.lesson;
     await this.save();
     const progress = { ...NEW_PROGRESS, finished };
-    saveProgress(lesson.id, progress);
+    saveProgress(lesson, progress);
     this.show(lesson.workbook(), id, this.revision, progress);
     // The old sheet is still the saved one.
     this.savedChanges = -1;

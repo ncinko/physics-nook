@@ -6,7 +6,9 @@ import { stepDecimals } from '../../src/lib/sheets/formatting.ts';
 import type { Entries } from '../../src/lib/sheets/lessons/build.ts';
 import { all, decimals, did, formulas, heading, numbers, selected } from '../../src/lib/sheets/lessons/checks.ts';
 import { LESSONS, findLesson } from '../../src/lib/sheets/lessons/index.ts';
-import { TIMES } from '../../src/lib/sheets/lessons/pendulum.ts';
+import { TIMES } from '../../src/lib/sheets/lessons/data.ts';
+import { addChart } from '../../src/lib/sheets/chartActions.ts';
+import { selectRange } from '../../src/lib/sheets/selection.ts';
 import { LessonRun } from '../../src/lib/sheets/lessons/run.ts';
 import type { Check, CheckResult, Lesson } from '../../src/lib/sheets/lessons/types.ts';
 import { SHORTCUTS } from '../../src/lib/sheets/shortcuts.ts';
@@ -34,20 +36,20 @@ const checking = (): void => {
   assert.deepEqual(look(speed, { ...RUNS, C2: '=A2/B2' }), { done: false, problem: undefined, progress: '1 of 3 cells' });
   fails(speed, { ...RUNS, C2: 'A2/B2' }, /does not start with `=`/);
   fails(speed, { ...RUNS, C2: 2.4 }, /typed number/);
-  fails(speed, { ...RUNS, C2: '2.4 m/s' }, /With a unit in it/);
+  fails(speed, { ...RUNS, C2: '2.4 m/s' }, /cell with a unit/);
   fails(speed, { ...RUNS, C2: '=B2/A2' }, /Upside down/);
   fails(speed, { ...RUNS, C2: '=ROUND(A2/B2,1)', C3: '=ROUND(A3/B3,1)', C4: '=ROUND(A4/B4,1)' }, /rounds too early/);
-  fails(speed, { ...RUNS, C2: '=A2/0.5', C3: '=A3/B3', C4: '=A4/B4' }, /`C2` is right for now, but would be wrong if `B2` changed/);
-  fails(speed, { ...RUNS, C2: '=1.2/B2', C3: '=A3/B3', C4: '=A4/B4' }, /if `A2` changed/);
+  fails(speed, { ...RUNS, C2: '=A2/0.5', C3: '=A3/B3', C4: '=A4/B4' }, /`C2` does not depend on `B2`/);
+  fails(speed, { ...RUNS, C2: '=1.2/B2', C3: '=A3/B3', C4: '=A4/B4' }, /depend on `A2`/);
   fails(speed, { ...RUNS, C2: '=A2/Z2' }, /#DIV\/0!/);
-  fails(speed, { ...RUNS, C2: '=A2+B2' }, /not right yet/);
+  fails(speed, { ...RUNS, C2: '=A2+B2' }, /not right/);
   // Text in an input is the input's problem, and must not stop the check from answering.
   assert.equal(look(speed, { ...RUNS, A3: 'x', C2: '=A2/B2' }).done, false);
 
   const fall = formulas({ cells: 'C2:C4', like: '=A2/$F$1' });
   passes(fall, { ...RUNS, C2: '=A2/F$1', C3: '=A3/F$1', C4: '=A4/F$1' }, 'only the row needs a $');
-  fails(fall, { ...RUNS, C2: '=A2/F1', C3: '=A3/F2', C4: '=A4/F3' }, /`C3` points at `F2`, not `F1`.*until it reads `\$F\$1`/);
-  fails(fall, { ...RUNS, C2: '=A2/9.81', C3: '=A3/9.81', C4: '=A4/9.81' }, /would be wrong if `F1` changed/);
+  fails(fall, { ...RUNS, C2: '=A2/F1', C3: '=A3/F2', C4: '=A4/F3' }, /`C3` uses `F2` instead of `F1`.*until it reads `\$F\$1`/);
+  fails(fall, { ...RUNS, C2: '=A2/9.81', C3: '=A3/9.81', C4: '=A4/9.81' }, /depend on `F1`/);
 
   const mean = formulas({ cells: 'B6', like: '=AVERAGE(B2:B4)' });
   passes(mean, { ...RUNS, B6: '=SUM(B2:B4)/COUNT(B2:B4)' }, 'another way to an average');
@@ -55,14 +57,14 @@ const checking = (): void => {
   passes(mean, { ...RUNS, B6: '=AVERAGE(B1:B4)' }, 'a heading in the range does no harm');
   fails(mean, { ...RUNS, B6: '=AVERAGE(B2:B3)' }, /uses `B2:B3`, but the readings are in `B2:B4`/);
   // The same average by chance.
-  fails(mean, { ...RUNS, B3: 0.8, B6: '=AVERAGE(B2,B4)' }, /would be wrong if `B2:B4` changed/);
+  fails(mean, { ...RUNS, B3: 0.8, B6: '=AVERAGE(B2,B4)' }, /depend on `B2:B4`/);
 
   const area = formulas({ cells: 'C2', like: '=PI()*A2^2' });
-  fails(area, { ...RUNS, C2: '=3.14*A2^2' }, /π rounded too early/);
+  fails(area, { ...RUNS, C2: '=3.14*A2^2' }, /not accurate enough for π/);
 
   const typed = numbers({ A6: 1.5, B6: 20 });
   passes(typed, { A6: '1.50', B6: 20 }, 'numbers');
-  fails(typed, { A6: '1.5 m', B6: 20 }, /With a unit in it/);
+  fails(typed, { A6: '1.5 m', B6: 20 }, /cell with a unit/);
   fails(typed, { A6: 15, B6: 20 }, /should be `1.5`/);
   assert.deepEqual(look(typed, { A6: 1.5 }), { done: false, problem: undefined, progress: '1 of 2 cells' });
 
@@ -179,7 +181,7 @@ const everyLesson = (): void => {
       const texts = [...step.body, ...(step.hints ?? []), step.after ?? ''];
       for (const text of texts) {
         assert.equal((text.match(/`/g) ?? []).length % 2, 0, `${name(step.id)}: ${text}`);
-        for (const [, key] of text.matchAll(/\[\[(.*?)\]\]/g)) assert.ok(/^(Enter|Tab|Delete|Mod\+|Escape|F\d|Shift|Ctrl|Alt)/.test(key) || SHORTCUTS.some(({ id }) => id === key), `${name(step.id)}: key ${key}`);
+        for (const [, key] of text.matchAll(/\[\[(.*?)\]\]/g)) assert.ok(/^(Enter|Tab|Delete|Mod|Escape|F\d|Shift|Ctrl|Alt)/.test(key) || SHORTCUTS.some(({ id }) => id === key), `${name(step.id)}: key ${key}`);
       }
       assert.equal(run.step, step);
       if (step.check) {
@@ -228,43 +230,40 @@ const cellsLesson = (): void => {
     Object.fromEntries(Array.from({ length: lastRow - 1 }, (_, i) => [`${col}${i + 2}`, formula(i + 2)]));
   const gs = (lastRow: number): Record<string, string> => column('D', lastRow, (row) => `=4*PI()^2*A${row}/C${row}^2`);
   tryOut('cells', {
-    reading: [[{ A6: '1 m', B6: last }, /With a unit in it/], [{ B6: `${last}s`, A6: 1 }, /With a unit in it/], [{ B6: 2 }, /Check the digits/], [{ B6: last }, null]],
+    reading: [[{ A6: '1 m', B6: last }, /cell with a unit/], [{ B6: `${last}s`, A6: 1 }, /cell with a unit/], [{ B6: 2 }, /Check the digits/], [{ B6: last }, null]],
     heading: [[{ C1: 'Period' }, /Add the unit/], [{ C1: 'T (s)' }, null]],
     formula: [
-      [{ C2: 'B2/10' }, /does not start with `=`/], [{ C2: TIMES[0] / 10 }, /typed number/], [{ C2: `=${TIMES[0]}/10` }, /would be wrong if `B2` changed/],
-      [{ C2: '=B2*10' }, /That multiplies/], [{ C2: '=A2/10' }, /is the length/], [{ C2: '=0.1*B2' }, null],
+      [{ C2: 'B2/10' }, /does not start with `=`/], [{ C2: TIMES[0] / 10 }, /typed number/], [{ C2: `=${TIMES[0]}/10` }, /depend on `B2`/],
+      [{ C2: '=B2*10' }, /instead of multiplying/], [{ C2: '=A2/10' }, /is the length/], [{ C2: '=0.1*B2' }, null],
     ],
-    point: [[{ C3: '=B2/10' }, /time from row 2/], [{ C3: '=B3/10' }, null]],
     drag: [
-      [{ C7: '=B7/10', C4: '=B4/10', C5: '=B5/10', C6: '=B6/10' }, /past the last reading.*stop at row 6/], [{ C6: 2.005, C7: '' }, /typed number/],
-      [{ C6: '=B5/10' }, /not right yet/], [{ C6: '=B6/10' }, null],
+      [{ C7: '=B7/10', C3: '=B3/10', C4: '=B4/10', C5: '=B5/10', C6: '=B6/10' }, /past the last row.*stop at row 6/], [{ C6: 2.005, C7: '' }, /typed number/],
+      [{ C6: '=B5/10' }, /not right/], [{ C6: '=B6/10' }, null],
     ],
     correct: [[{ B3: 12.56 }, /Check the digits/], [{ B3: TIMES[1] }, null]],
     gravity: [
-      [{ D2: '=4*PI()^2*A2/C2' }, /not squared/], [{ D2: '=4*PI()^2*A2/C2*C2' }, /from left to right/], [{ D2: '=4*PI()^2*A2/B2^2' }, /needs one period/],
-      [{ D2: '=4*3.14^2*A2/C2^2' }, /π rounded too early/], [{ D2: '=4*PI()^2*0.2/C2^2' }, /if `A2` changed/], [{ D2: '=4*PI()^2*A2/0.9^2' }, /if `C2` changed/],
+      [{ D2: '=4*PI()^2*A2/C2' }, /not squared/], [{ D2: '=4*PI()^2*A2/C2*C2' }, /then multiplies/], [{ D2: '=4*PI()^2*A2/B2^2' }, /Use the period/],
+      [{ D2: '=4*3.14^2*A2/C2^2' }, /not accurate enough for π/], [{ D2: '=4*PI()^2*0.2/C2^2' }, /depend on `A2`/], [{ D2: '=4*PI()^2*A2/0.9^2' }, /depend on `C2`/],
       [{ D2: '=A2*(2*PI()/(B2/10))^2' }, null],
     ],
     double: [
-      [{ ...gs(6), D4: '=4*PI()^2*A2/C4^2' }, /not right yet/], [{ D7: '=4*PI()^2*A7/C7^2', ...gs(6) }, /past the last reading/], [{ D3: '=ROUND(4*PI()^2*A3/C3^2,1)', D7: '' }, /rounds too early/], [gs(6), null],
+      [{ ...gs(6), D4: '=4*PI()^2*A2/C4^2' }, /not right/], [{ D7: '=4*PI()^2*A7/C7^2', ...gs(6) }, /past the last row/], [{ D3: '=ROUND(4*PI()^2*A3/C3^2,1)', D7: '' }, /rounds too early/], [gs(6), null],
     ],
     decimals: [[column('D', 6, (row) => `=ROUND(4*PI()^2*A${row}/C${row}^2,2)`), /rounds too early/]],
     average: [
-      [{ D8: '=SUM(D2:D6)' }, /That is the sum/], [{ D8: '=AVERAGE(C2:C6)' }, /averages the periods/], [{ D8: '=AVERAGE(D2:D5)' }, /uses `D2:D5`/],
+      [{ D8: '=SUM(D2:D6)' }, /only adds/], [{ D8: '=AVERAGE(C2:C6)' }, /holds the periods/], [{ D8: '=AVERAGE(D2:D5)' }, /uses `D2:D5`/],
       [{ D8: 9.76 }, /typed number/], [{ D8: 'AVERAGE(D2:D6)' }, /does not start with/], [{ D8: '=(D2+D3+D4+D5+D6)/5' }, null],
     ],
   });
 };
 
 const shortcutsLesson = (): void => tryOut('shortcuts', {
-  series: [[(s) => fillDown(s, 'A3', 102), /only one cell was selected/], [{ A9: 7 }, /does not fit the pattern|only one cell/], [(s) => fillDown(s, 'A2:A3', 103), /past the last reading/],
+  series: [[(s) => fillDown(s, 'A3', 102), /only one cell was selected/], [{ A9: 7 }, /does not fit the pattern|only one cell/], [(s) => fillDown(s, 'A2:A3', 103), /past the last row/],
     [(s) => { s.undo(); fillDown(s, 'A2:A3', 102); }, null]],
-  jump: [[(s) => { pick(s, 'B2'); s.move('down', { jump: true }); }, null]],
   select: [[(s) => { pick(s, 'B2'); s.move('down', { extend: true, jump: true }); }, null]],
-  fill: [[{ C2: 'RADIANS(B2)' }, /does not start with/], [{ C2: '=DEGREES(B2)' }, /other way/], [{ C2: '=RADIANS(A2)' }, /is the time|if `B2` changed/], [{ C2: '=B2*PI()/180' }, /no message/],
+  fill: [[{ C2: 'RADIANS(B2)' }, /does not start with/], [{ C2: '=DEGREES(B2)' }, /from radians to degrees/], [{ C2: '=RADIANS(A2)' }, /is the time/], [{ C2: '=B2*PI()/180' }, /no message/],
     [(s) => fillDown(s, 'C2', 102), null]],
-  undo: [[(s) => { pick(s, 'B2:B102'); s.clearSelection(); }, /not back yet|no message/], [(s) => s.undo(), null]],
-  values: [[(s) => { pick(s, 'C1:C102'); s.copy(false); pick(s, 'E1'); s.pasteClip('all'); }, /holds the formula.*Its reference moved/],
+  values: [[(s) => { pick(s, 'C1:C102'); s.copy(false); pick(s, 'E1'); s.pasteClip('all'); }, /holds the formula.*wrong column/],
     [(s) => { s.undo(); pick(s, 'C1:C102'); s.copy(false); pick(s, 'E1'); s.pasteClip('values'); }, null]],
 });
 
@@ -272,30 +271,76 @@ const constantsLesson = (): void => {
   const fill = (formula: string) => (s: Session): void => { enter(s, { C2: formula }); fillDown(s, 'C2', 6); };
   const table = (formula: string) => (s: Session): void => { enter(s, { B11: formula }); fillRight(s, 'B11', 'D'); fillDown(s, 'B11:D11', 13); };
   tryOut('constants', {
-    constant: [[{ F1: '9.81 m/s²' }, /With a unit in it/], [{ F1: 9.18 }, /Check the digits/], [{ F1: 9.81 }, null]],
-    predict: [[{ C2: '=2*PI()*SQRT(F1/A2)' }, /upside down/], [{ C2: '=2*PI()*SQRT(A2)/F1' }, /under the root/], [{ C2: '=SQRT(A2/F1)' }, /in front of the root/],
-      [{ C2: '=2*PI()*SQRT(A2/9.81)' }, /if `F1` changed/], [{ C2: '=2*PI()*(A2/F1)^0.5' }, null]],
-    dollar: [[fill('=2*PI()*SQRT(A2/F1)'), /`C3` points at `F2`, not `F1`.*until it reads `\$F\$1`/], [fill('=2*PI()*SQRT($A$2/$F$1)'), /not right yet/], [fill('=2*PI()*SQRT(A2/F$1)'), null]],
-    moon: [[{ F1: 1.63 }, /Check the digits/], [{ F1: 1.62 }, null]],
-    name: [[(s) => { enter(s, { F1: 9.81 }); pick(s, 'F1'); s.defineName('grav'); }, /is called `grav` now/], [(s) => { pick(s, 'F2'); s.defineName('g'); }, /belongs to `F2`/],
-      [(s) => { pick(s, 'F1'); s.defineName('g'); }, null]],
-    use: [[fill('=2*PI()*SQRT(A2/$F$1)'), /still use the address/], [fill('=2*PI()*SQRT(A2/g)'), null]],
-    mixed: [[table('=2*PI()*SQRT(A11/B$10)'), /`C11` points at `B11`, not `A11`.*`\$A11`/], [table('=2*PI()*SQRT($A11/B10)'), /`B12` points at `B11`, not `B10`.*`B\$10`/],
+    constant: [[{ F1: '9.81 m/s²' }, /cell with a unit/], [{ F1: 9.18 }, /Check the digits/], [{ F1: 9.81 }, null]],
+    predict: [[{ C2: '=2*PI()*SQRT(F1/A2)' }, /upside down/], [{ C2: '=2*PI()*SQRT(A2)/F1' }, /under the square root/], [{ C2: '=SQRT(A2/F1)' }, /before the square root/],
+      [{ C2: '=2*PI()*SQRT(A2/9.81)' }, /depend on `F1`/], [{ C2: '=2*PI()*(A2/F1)^0.5' }, /no message/], [(s) => fillDown(s, 'C2', 6), null]],
+    dollar: [[fill('=2*PI()*SQRT(A2/F1)'), /`C3` uses `F2` instead of `F1`.*until it reads `\$F\$1`/], [fill('=2*PI()*SQRT($A$2/$F$1)'), /not right/], [fill('=2*PI()*SQRT(A2/F$1)'), null]],
+    mixed: [[table('=2*PI()*SQRT(A11/B$10)'), /`C11` uses `B11` instead of `A11`.*`\$A11`/], [table('=2*PI()*SQRT($A11/B10)'), /`B12` uses `B11` instead of `B10`.*`B\$10`/],
       [table('=2*PI()*SQRT($A11/$B$10)'), /Moon’s g/], [table('=SQRT($A11/B$10)*PI()*2'), null]],
   });
 };
 
 const trialsLesson = (): void => tryOut('trials', {
-  count: [[{ E1: '=COUNTA(B2:B11)' }, /counts everything/], [{ E1: 9 }, /typed number/], [{ E1: '=COUNT(B1:B11)' }, null]],
-  average: [[{ E2: '=SUM(B2:B11)/10' }, /only 9 trials/], [{ E2: '=AVERAGE(B2:B10)' }, /uses `B2:B10`/], [{ E2: '=SUM(B2:B11)/E1' }, null]],
-  spread: [[{ E3: '=STDEVP(B2:B11)' }, /divides by N − 1/], [{ E3: '=STDEV.S(B2:B11)' }, null]],
-  error: [[{ E4: '=E3/E1' }, /square root of N/], [{ E4: '=E3/3' }, /if `E1` changed|not right|would be wrong/], [{ E4: '=E3/E1^0.5' }, null]],
-  round: [[{ E2: '=ROUND(AVERAGE(B2:B11),3)' }, /rounds too early/], [(s) => { enter(s, { E2: '=AVERAGE(B2:B11)' }); showDecimals(s, 'E2', 2); }, /only 2 decimal places/],
-    [(s) => { showDecimals(s, 'E2', 3); showDecimals(s, 'E4', 3); }, null]],
-  g: [[{ E9: '=4*PI()^2*E6/E2' }, /not squared/], [{ E9: '=4*PI()^2*E6/2.004^2' }, /rounded period/], [{ E9: '=E6*(2*PI()/E2)^2' }, null]],
-  propagate: [[{ E10: '=E9*(E7/E6+E4/E2)' }, /counts twice/], [{ E10: '=E7/E6+2*E4/E2' }, /Multiply it by g/], [{ E10: '=E9*(E7/E6+2*E3/E2)' }, /spread of one reading/], [{ E10: '=E9*E7/E6+E9*2*E4/E2' }, null]],
-  compare: [[{ E12: '=ABS(E9-E11)/E11' }, /Divide by the uncertainty/], [{ E12: '=(E11-E9)/E10' }, /sign should go/], [{ E12: '=ABS(E11-E9)/E10' }, null]],
+  statistics: [
+    [{ E1: '=COUNTA(B2:B11)' }, /also counts text/], [{ E1: 9 }, /typed number/], [{ E1: '=COUNT(B1:B11)' }, /no message/],
+    [{ E2: '=SUM(B2:B11)/10' }, /Divide by 9/], [{ E2: '=AVERAGE(B2:B10)' }, /uses `B2:B10`/], [{ E2: '=SUM(B2:B11)/E1' }, /no message/],
+    [{ E3: '=STDEVP(B2:B11)' }, /divides by N − 1/], [{ E3: '=STDEV.S(B2:B11)' }, null],
+  ],
+  error: [[{ E4: '=E3/E1' }, /square root of N/], [{ E4: '=E3/3' }, /depend on `E1`/], [{ E4: '=E3/E1^0.5' }, null]],
+  g: [[{ E9: '=4*PI()^2*E6/E2' }, /not squared/], [{ E9: '=4*PI()^2*E6/2.004^2' }, /keeps every digit|Use `E2`/], [{ E9: '=E6*(2*PI()/E2)^2' }, null]],
+  propagate: [[{ E10: '=E9*(E7/E6+E4/E2)' }, /relative uncertainty twice/], [{ E10: '=E7/E6+2*E4/E2' }, /Multiply it by g/], [{ E10: '=E9*(E7/E6+2*E3/E2)' }, /is the standard deviation/], [{ E10: '=E9*E7/E6+E9*2*E4/E2' }, null]],
+  compare: [[{ E12: '=ABS(E9-E11)/E11' }, /Divide by the uncertainty/], [{ E12: '=(E11-E9)/E10' }, /make it positive/], [{ E12: '=ABS(E11-E9)/E10' }, null]],
 });
+
+/** Ctrl+click on the heading of a second column. */
+const columnsOf = (session: Session, ...cols: number[]): void => {
+  const lines = cols.map((col) => ({ r1: 0, r2: session.sheet.rows - 1, c1: col, c2: col }));
+  session.select({ ...selectRange(lines[0]), ranges: lines });
+};
+
+const motionLesson = (): void => {
+  const on = (cells: Entries): Entries => Object.fromEntries(Object.entries(cells).map(([address, input]) => [`cart_run!${address}`, input]));
+  const row = (at: number) => (s: Session): void => { pick(s, `cart_run!A${at}:B${at}`); s.deleteLines('row'); };
+  const velocity = '=(B4-B2)/(A4-A2)';
+  const solve = (id: string) => (s: Session): void => findLesson('motion')!.steps.find((step) => step.id === id)!.solve!(s);
+  tryOut('motion', {
+    import: [[{ A1: 'Cart on a ramp' }, /own sheet/], [solve('import'), null]],
+    clean: [
+      [row(1), /still notes/], [row(1), /`B19` still says “no echo”/], [on({ B19: 0 }), /no measured position/], [(s) => { pick(s, 'cart_run!A19:B19'); s.clearSelection(); }, /Row 19 is empty/],
+      [row(1), /headings are gone/], [(s) => { s.undo(); pick(s, 'cart_run!A19:B20'); s.deleteLines('row'); }, /missing or changed at row 19/], [(s) => { s.undo(); row(19)(s); }, null],
+    ],
+    velocity: [
+      [on({ C3: velocity }), /no message/], [on({ C1: 'Velocity' }), /Add the unit/], [on({ C3: '=B4-B2/A4-A2', C1: 'v (m/s)' }), /in brackets/], [on({ C3: '=(A4-A2)/(B4-B2)' }), /upside down/],
+      [on({ C3: '=(B4-B3)/(A4-A3)' }), /rows 3 and 4/], [on({ C3: '=(B4-B2)/0.1' }), /depend on `A4`/], [on({ C3: '=(B2-B4)/(A2-A4)' }), null],
+    ],
+    fill: [[(s) => fillDown(s, 'cart_run!C3', 41), /`C41` uses the empty row/], [on({ C41: '' }), null]],
+    graph: [
+      [(s) => { pick(s, 'cart_run!A1:B41'); addChart(s); }, /y values should come from `C3:C40`/],
+      [(s) => { s.undo(); pick(s, 'cart_run!A1:C41'); addChart(s); }, /also shows another series/],
+      [(s) => { s.undo(); columnsOf(s, 0, 2); addChart(s); }, null],
+    ],
+    slope: [
+      [on({ C43: '=SLOPE(A12:A31,C12:C31)' }), /y values first/], [on({ C43: '=SLOPE(C3:C40,A3:A40)' }), /before the release/], [on({ C43: '=SLOPE(B12:B31,A12:A31)' }), /slope of position/],
+      [on({ C43: '=SLOPE(C12:C30,A12:A30)' }), /uses `C12:C30`/], [on({ C43: '=INDEX(LINEST(C12:C31,A12:A31),1)' }), null],
+    ],
+  });
+};
+
+const simulationLesson = (): void => {
+  const rows = (a: string, b: string, c: string) => (s: Session): void => { enter(s, { A8: a, B8: b, C8: c }); fillDown(s, 'A8:C8', 47); };
+  const [time, position, velocity] = ['=A7+$B$1', '=B7+C7*$B$1', '=C7+$B$4*$B$1'];
+  tryOut('simulation', {
+    start: [[{ A7: 0, B7: '=B3' }, /starting velocity/], [{ B7: '=B2', C7: 2 }, /typed number/], [{ C7: '=B3' }, null]],
+    time: [[{ A8: '=A7+0.1' }, /depend on `B1`/], [{ A8: '=A7+B1' }, null]],
+    velocity: [[{ C8: '=C7+$B$4' }, /Multiply the acceleration/], [{ C8: '=$B$4*$B$1' }, /only the change/], [{ C8: '=C7-$B$4*$B$1' }, /already negative/], [{ C8: velocity }, null]],
+    position: [[{ B8: '=B7+C8*$B$1' }, /new velocity/], [{ B8: '=B7+(C7+C8)/2*$B$1' }, /more accurate/], [{ B8: '=C7*$B$1' }, /only the change|depend on `B7`/], [{ B8: position }, null]],
+    fill: [
+      [rows('=A7+B1', position, velocity), /`A9` uses `B2` instead of `B1`/], [rows(time, position, '=C7+B4*B1'), /`C9` uses `B5` instead of `B4`/],
+      [(s) => { enter(s, { C8: velocity }); fillDown(s, 'A8:C8', 48); }, /past the last row.*stop at row 47/], [(s) => { s.undo(); fillDown(s, 'A8:C8', 47); }, null],
+    ],
+    graph: [[(s) => { pick(s, 'A6:C47'); addChart(s); }, /also shows another series.*except Position/], [(s) => { s.undo(); pick(s, 'A6:B47'); addChart(s); }, null]],
+  });
+};
 
 /** What the texts say about the results. */
 const statedResults = (): void => {
@@ -310,6 +355,20 @@ const statedResults = (): void => {
   assert.ok(Math.abs(combine({ value: 4 * Math.PI ** 2, uncertainty: 4 * Math.PI ** 2 * 0.002 }, squared, 'divide').uncertainty - value(10)) < 1e-9, 'the rule of the uncertainty page');
   assert.ok(value(12) < 1);
   assert.ok(value(4) / value(2) * 2 > value(7) / value(6), 'the period contributes more');
+
+  const done = (id: string): Session => {
+    const other = new Session(findLesson(id)!.workbook());
+    const going = new LessonRun(findLesson(id)!, other);
+    while (going.step) going.next();
+    return other;
+  };
+  const cart = done('motion');
+  assert.equal((cart.engine.value(cart.activeSheetId, 42, 2) as number).toFixed(1), '0.8');
+  const launch = done('simulation');
+  const positions = Array.from({ length: 41 }, (_, i) => launch.engine.value(launch.activeSheetId, 6 + i, 1) as number);
+  assert.equal(launch.shownAt(46, 0), '4.0');
+  assert.equal(launch.shownAt(46, 1), '0.20');
+  assert.ok(Math.abs(Math.max(...positions) - 2) < 0.15);
 };
 
 export const runLessonTests = (): void => {
@@ -321,5 +380,7 @@ export const runLessonTests = (): void => {
   shortcutsLesson();
   constantsLesson();
   trialsLesson();
+  motionLesson();
+  simulationLesson();
   statedResults();
 };

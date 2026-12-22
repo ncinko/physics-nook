@@ -25,7 +25,7 @@ function Words({ text }: { text: string }) {
 }
 
 function StepLink({ link: { href, label, download } }: { link: NonNullable<Step['link']> }) {
-  return <a href={href} {...(download ? { download: true } : { target: '_blank', rel: 'noopener' })}>{label}</a>;
+  return <a href={href} {...(download ? { download } : { target: '_blank', rel: 'noopener' })}>{label}</a>;
 }
 
 interface LessonPanelProps {
@@ -149,7 +149,7 @@ export default function LessonPanel({ run, onRestart, onHide, onDone, nextLesson
         <span>{step ? `${index + 1} of ${lesson.steps.length}` : ''}</span>
         {step ? (
           <button type="button" className={`ns-button${isWaiting ? '' : ' ns-button-main'}`} title={isWaiting ? 'Fills in this step for you and goes on' : undefined} onClick={go(() => run.next())}>
-            {isWaiting ? 'Skip' : index === 0 ? 'Start' : 'Next'} <ArrowRight aria-hidden="true" size={15} />
+            {isWaiting ? 'Skip' : 'Next'} <ArrowRight aria-hidden="true" size={15} />
           </button>
         ) : <span />}
       </footer>

@@ -1,4 +1,4 @@
-/** The data in the lessons: one pendulum. Simulated, and the same every time. */
+/** The data in the lessons: one pendulum, and one cart. Made up with random noise, and the same every time. */
 import { createRng } from '../../shared/rng.ts';
 
 export const LENGTHS = [0.2, 0.4, 0.6, 0.8, 1];
@@ -36,3 +36,28 @@ export const TRIALS: (number | 'missed')[] = Array.from({ length: 10 }, (_, i) =
   const period = round(periodOf(1) + (SPREAD / SWINGS) * trial(), 3);
   return i === 5 ? 'missed' : period;
 });
+
+// --- A cart on a ramp ----------------------------------------------------------------------
+
+const cart = noiseFrom(1609);
+const CART_STEP = 0.05;
+const RELEASE = 0.4;
+const CAUGHT = 1.65;
+/** In m/s². */
+const ACCELERATION = 0.8;
+
+export const CART_FILE = 'cart_run.csv';
+export const CART_HEADINGS = ['Time (s)', 'Position (m)'];
+/** Lines above the headings, as sensor programs write them. */
+export const CART_NOTES = ['Cart on a ramp', 'Motion sensor at 20 readings per second'];
+/** Index of the reading without an echo. */
+export const CART_GAP = 17;
+export const CART: (readonly [time: number, position: number | 'no echo'])[] = Array.from({ length: 41 }, (_, i) => {
+  const time = round(i * CART_STEP, 2);
+  const rolling = Math.max(0, Math.min(time, CAUGHT) - RELEASE);
+  const position = round(0.25 + 0.5 * ACCELERATION * rolling ** 2 + 0.001 * cart(), 3);
+  return [time, i === CART_GAP ? 'no echo' : position];
+});
+
+/** The rows of the file that students import. */
+export const cartRows = (): (string | number)[][] => [...CART_NOTES.map((note) => [note]), CART_HEADINGS, ...CART.map((reading) => [...reading])];

@@ -46,7 +46,7 @@ export interface Step {
   /** Said once it is done. The lesson then waits for Next; without it, it goes on by itself. */
   after?: string;
   /** A page that explains more. */
-  link?: { href: string; label: string; /** Saves the file instead of opening it. */ download?: boolean };
+  link?: { href: string; label: string; /** Saves a file with this name instead of opening a page. */ download?: string };
 }
 
 export interface Lesson {

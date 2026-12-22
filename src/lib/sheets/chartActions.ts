@@ -45,12 +45,13 @@ interface Suggestion {
 }
 
 /** Splits a table into x values and series. Without `byRows` the longer side runs along x. */
-export const suggestChart = (engine: Engine, sheetId: string, range: CellRange, { byRows, sheetName, type }: { byRows?: boolean; sheetName?: string; type?: ChartType } = {}): Suggestion => {
+export const suggestChart = (engine: Engine, sheetId: string, range: CellRange, { byRows, sheetName, type, cols }: { byRows?: boolean; sheetName?: string; type?: ChartType; /** Only these columns. */ cols?: ReadonlySet<number> } = {}): Suggestion => {
   const height = range.r2 - range.r1 + 1;
   const width = range.c2 - range.c1 + 1;
-  const across = byRows ?? (width > height && width > 2);
-  const lines = Array.from({ length: across ? height : width }, (_, i): CellRange =>
+  const across = !cols && (byRows ?? (width > height && width > 2));
+  const allLines = Array.from({ length: across ? height : width }, (_, i): CellRange =>
     across ? { ...range, r1: range.r1 + i, r2: range.r1 + i } : { ...range, c1: range.c1 + i, c2: range.c1 + i });
+  const lines = cols ? allLines.filter(({ c1 }) => cols.has(c1)) : allLines;
   const isNumberIn = (line: CellRange, skip: number): boolean => {
     let numbers = 0;
     let others = 0;
@@ -87,22 +88,37 @@ const save = (session: Session, name: string, charts: readonly Chart[]): boolean
 
 export const findChart = (session: Session, id: string | null): Chart | null => session.sheet.charts.find((chart) => chart.id === id) ?? null;
 
+/** A narrower chart than this goes under the table instead of beside it. */
+const SMALLEST_BESIDE = 380;
+
+/** Columns picked apart from each other with Ctrl, as one range and the columns in it; null for any other selection. */
+const pickedColumns = (session: Session): { range: CellRange; cols: Set<number> } | null => {
+  const { ranges } = session.selection;
+  const [{ r1, r2 }] = ranges;
+  if (ranges.length < 2 || r1 === r2 || ranges.some((range) => range.r1 !== r1 || range.r2 !== r2)) return null;
+  const cols = new Set(ranges.flatMap(({ c1, c2 }) => Array.from({ length: c2 - c1 + 1 }, (_, i) => c1 + i)));
+  const { r2: end } = dataRange(session);
+  return { range: { r1, r2: end, c1: Math.min(...cols), c2: Math.max(...cols) }, cols };
+};
+
 /** A chart of the selected cells, or of the table around the active one. `view` is the room on screen. */
 export const addChart = (session: Session, view: { width: number; height: number } = { width: 1200, height: 700 }): Chart => {
-  const range = dataRange(session);
+  const picked = pickedColumns(session);
+  const range = picked?.range ?? dataRange(session);
   const { shape, sheet, engine } = session;
-  const width = Math.max(MIN_CHART_WIDTH, Math.min(CHART_WIDTH, Math.round(view.width) - 24));
-  const height = Math.max(MIN_CHART_HEIGHT, Math.min(CHART_HEIGHT, Math.round(view.height) - 24));
   // Beside the table when there is room, and otherwise under it.
   // The selection may be two columns of a wider table.
   const table = session.dataBlock({ row: range.r1, col: range.c1 });
   const lastCol = Math.max(range.c2, table.c2);
   const lastRow = Math.max(range.r2, table.r2);
   const end = shape.cols.offset(lastCol) + shape.cols.size(lastCol);
-  const isBeside = end + 20 + width <= Math.max(view.width, width) && lastCol + 1 < sheet.cols;
+  const room = Math.round(view.width) - end - 24;
+  const isBeside = room >= SMALLEST_BESIDE && lastCol + 1 < sheet.cols;
+  const width = Math.max(MIN_CHART_WIDTH, Math.min(CHART_WIDTH, isBeside ? room : Math.round(view.width) - 24));
+  const height = Math.max(MIN_CHART_HEIGHT, Math.min(CHART_HEIGHT, Math.round(view.height) - 24, isBeside ? Math.round((width * 2) / 3) : CHART_HEIGHT));
   const chart: Chart = {
     id: crypto.randomUUID(),
-    ...suggestChart(engine, sheet.id, range),
+    ...suggestChart(engine, sheet.id, range, { cols: picked?.cols }),
     ...(isBeside ? { row: range.r1, col: lastCol + 1, dx: 20, dy: 4 } : { row: Math.min(sheet.rows - 1, lastRow + 2), col: range.c1, dx: 8, dy: 4 }),
     width, height, xAxis: {}, yAxis: {},
   };

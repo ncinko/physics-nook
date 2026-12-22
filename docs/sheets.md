@@ -104,11 +104,15 @@ Lessons are data in `src/lib/sheets/lessons/`. Copy `cells.ts`, and add the new 
 The checks are in `checks.ts`:
 
 - `formulas({ cells, like, mistakes, wrong })` accepts any formula that gives the same results as `like`, also after the inputs change. It explains a missing `=`, units, typed numbers, a reference that needs `$`, a wrong range and early rounding by itself. List the mistakes of this step under `mistakes`.
-- `numbers`, `heading`, `decimals` (how many are shown), `stopsBefore` (not filled past the data), `selected` and `did` (a command, shortcut or menu item was used); `all` combines checks.
+- `numbers`, `typedNumbers`, `heading`, `decimals` (how many are shown), `filled`, `empty`, `stopsBefore` (not filled past the data), `scatterOf` (a chart of these x and y cells), `selected` and `did` (a command, shortcut or menu item was used); `all` combines checks.
+
+Write short, direct instructions: “Click `B2`”, “Type `10`”. Do not repeat what an earlier lesson taught, and do not comment on the lesson itself.
+
+The data in `data.ts` is generated, not measured. The lessons do not say so to students. To use a real run in “Motion sensor data”, replace `CART` and adjust the times in `motion.ts`.
 
 A step that is already true when it opens never completes by itself (`run.ts`). `tests/sheets/lesson.test.ts` goes through every lesson with `solve` and by skipping. Add another valid way and the listed mistakes with `tryOut`.
 
-The student's sheet is saved as `lesson-<id>`, apart from their own sheets, and the place in the lesson is in local storage.
+The student's sheet is saved as `lesson-<id>`, apart from their own sheets, and the place in the lesson is in local storage. When the steps of a lesson change, it starts over for everyone.
 
 `SheetEmbed` puts a small sheet in a page, with `cells` or a `lesson`. It saves nothing. Load it with `client:visible`. Escape leaves the cells, so that Tab can move on.
 

@@ -68,37 +68,6 @@
   "src/components/oscillations/PendulumPegGame.tsx": {
     "colours": 3
   },
-  "src/components/quantum/DoubleSlitInlineLab.jsx": {
-    "corners": 2
-  },
-  "src/components/quantum/FiniteBarrierScatteringInline.jsx": {
-    "corners": 3,
-    "colours": 2,
-    "gradients": 1
-  },
-  "src/components/quantum/PhotoelectricInlineLab.jsx": {
-    "corners": 1
-  },
-  "src/components/quantum/QuantizationExplorer.jsx": {
-    "corners": 7,
-    "colours": 2,
-    "gradients": 2
-  },
-  "src/components/quantum/QuantumTimeEvolution2DSimulator.jsx": {
-    "corners": 6,
-    "colours": 2,
-    "gradients": 2
-  },
-  "src/components/quantum/WavePacketDispersionInline.jsx": {
-    "corners": 3,
-    "colours": 2,
-    "gradients": 1
-  },
-  "src/components/quantum/WavePacketMeasurementInline.jsx": {
-    "corners": 6,
-    "colours": 2,
-    "gradients": 2
-  },
   "src/components/quantum/WavefunctionMixer.jsx": {
     "corners": 7,
     "colours": 5,

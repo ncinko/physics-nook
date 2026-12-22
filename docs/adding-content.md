@@ -20,6 +20,8 @@ Register public learning pages in `src/data/modules/` (one file per domain, asse
 
 Top-level site defaults live in `src/data/site.ts`. Do not duplicate titles, descriptions, social image defaults, or canonical handling in individual layouts.
 
+Mechanics is divided into units (Motion, Forces, Energy) in `src/data/modules/mechanicsPath.ts`. Add a new mechanics lesson to its unit there. An activity that needs equipment or a recording goes in the unit's `labs`, paired with the lesson it belongs to: labs are listed with the unit and found by search, but Previous/Next skips them, so link to the lab from the lesson text. Any other module can gain `units` the same way once its list gets long. `npm run test:site` checks the order.
+
 Navigation is derived from module groups in `src/data/modules/` and `src/data/navigation.ts`. Prefer adding a page to an existing group before inventing a new navigation section. Every page registered here also becomes searchable in the site search palette (`src/data/searchIndex.ts` reads from the same module data) and appears in `sitemap.xml` — no separate registration needed for either.
 
 ## Content Conventions

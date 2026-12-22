@@ -4,7 +4,13 @@ import WavePoolSection from '../components/waves/WavePoolSection';
 import OrbitSim from '../components/home/OrbitSim';
 import ChargeSim from '../components/home/ChargeSim';
 import BallSim from '../components/home/BallSim';
-import { astronomyPath, electromagnetismPath, getModuleBySlug, mechanicsPath } from '../data/modules';
+import {
+  astronomyPath,
+  electromagnetismPath,
+  exploreModuleGroups,
+  getModuleBySlug,
+  mechanicsPath,
+} from '../data/modules';
 
 const astronomyModule = getModuleBySlug('astronomy');
 const electromagnetismModule = getModuleBySlug('electromagnetism');
@@ -30,16 +36,19 @@ const homeCards = [
     accent: kinematicsModule?.accent ?? '#0f766e',
   },
 ];
+
+const cardIds = new Set(homeCards.map((card) => card.id));
+const otherModules = exploreModuleGroups.filter((group) => !cardIds.has(group.id));
 ---
 
 <BaseLayout>
   <div class="relative">
-    <section class="relative h-[calc(100vh-5rem)] overflow-hidden">
+    <section class="relative flex min-h-[calc(100vh-5rem)] overflow-hidden">
       <div class="absolute inset-0 z-0 overflow-hidden">
         <WavePoolSection client:load className="!my-0 h-full !min-h-full" />
       </div>
 
-      <div class="pointer-events-none relative z-10 mx-auto flex h-full max-w-6xl flex-col justify-end px-4 pb-[clamp(2rem,15vh,9rem)] pt-16 md:px-6 lg:pt-24">
+      <div class="pointer-events-none relative z-10 mx-auto flex w-full max-w-6xl flex-col justify-end px-4 pb-8 pt-6 sm:pb-[clamp(2rem,15vh,9rem)] sm:pt-16 md:px-6 lg:pt-24">
         <div class="pointer-events-none relative z-20">
           <div class="absolute -inset-6 -z-10 rounded-[2rem] bg-[radial-gradient(circle_at_top_right,rgba(59,130,246,0.24),transparent_40%),radial-gradient(circle_at_bottom_left,rgba(14,165,233,0.2),transparent_36%)] blur-2xl"></div>
           <div class="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
@@ -61,6 +70,20 @@ const homeCards = [
               </div>
             ))}
           </div>
+          <nav aria-label="More modules" class="mt-4 sm:mt-6">
+            <ul class="m-0 flex list-none flex-wrap justify-center gap-x-6 gap-y-1 p-0 sm:gap-x-8">
+              {otherModules.map((group) => (
+                <li>
+                  <a
+                    href={group.href}
+                    class="pointer-events-auto inline-block rounded-[var(--radius-control)] py-1 font-semibold text-[color:var(--text-primary)] underline-offset-4 hover:text-[color:var(--accent-blue)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-blue)]"
+                  >
+                    {group.navLabel}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
         </div>
       </div>
     </section>

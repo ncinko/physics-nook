@@ -1,6 +1,8 @@
 import { homePageMeta, standalonePages } from '../site';
 import { normalizePath } from '../../utils/paths';
-import type { ModuleMeta, ModulePage, ModulePathGroup } from './types';
+import { mechanicsPath } from './mechanicsPath';
+import { createProgression } from './progression';
+import type { ModuleMeta, ModulePathGroup } from './types';
 
 import { mathModule } from './math';
 import { measurementModule } from './measurement';
@@ -18,6 +20,8 @@ import { rotationModule } from './rotation';
 import { astronomyModule } from './astronomy';
 
 export * from './types';
+export * from './units';
+export type * from './progression';
 
 // Order is significant: it drives `publicPageMeta` and anything that iterates
 // `modules`. Per-domain metadata lives in the sibling files; this index only
@@ -70,23 +74,7 @@ export const measurementPath = {
   pages: measurementModule.pages,
 } satisfies ModulePathGroup;
 
-export const mechanicsPath = {
-  id: 'mechanics',
-  href: kinematicsModule.href,
-  navLabel: 'Mechanics',
-  summary:
-    'One- and two-dimensional motion, forces, free-body diagrams, friction, and energy conservation.',
-  cardEyebrow: 'Mechanics',
-  navVisibility: 'menu',
-  pages: [
-    ...kinematicsModule.pages,
-    // Forces, then Free-Body Diagrams.
-    ...forcesModule.pages,
-    // Collisions is being reworked; re-add `collisionsModule.pages[0]` here
-    // (and its entries in interactives.ts) when it is ready to show again.
-    energyModule.pages[0],
-  ],
-} satisfies ModulePathGroup;
+export { mechanicsPath };
 
 export const rotationPath = {
   id: 'rotation',
@@ -177,21 +165,6 @@ export const textbookProgressionGroups = [
   quantumPath,
 ] satisfies ModulePathGroup[];
 
-export interface TextbookProgressionEntry {
-  group: ModulePathGroup;
-  groupIndex: number;
-  page: ModulePage;
-  pageIndex: number;
-}
-
-export interface TextbookProgression {
-  current: TextbookProgressionEntry;
-  previous?: TextbookProgressionEntry;
-  next?: TextbookProgressionEntry;
-  crossesModule: boolean;
-  crossesModuleBackward: boolean;
-}
-
 export const gamesPath = {
   id: 'orbitals-game',
   href: orbitalsGameHref,
@@ -232,15 +205,6 @@ export const exploreModuleGroups = [
   gamesPath,
 ].filter((group) => group.navVisibility === 'menu');
 
-const textbookProgressionEntries = textbookProgressionGroups.flatMap((group, groupIndex) =>
-  group.pages.map((page, pageIndex) => ({
-    group,
-    groupIndex,
-    page,
-    pageIndex,
-  })),
-);
-
 export const publicPageMeta = [
   homePageMeta,
   ...standalonePages,
@@ -263,85 +227,7 @@ export const getModuleByPath = (path: string) =>
 export const getPageMetaByPath = (path: string) =>
   publicPageMeta.find((page) => normalizePath(page.canonicalPath) === normalizePath(path));
 
-export const getTextbookProgressByPath = (path: string): TextbookProgression | undefined => {
-  const normalizedPath = normalizePath(path);
-  const currentIndex = textbookProgressionEntries.findIndex(({ page }) => {
-    const normalizedHref = normalizePath(page.href);
-    const normalizedCanonicalPath = normalizePath(page.seo.canonicalPath);
-    return normalizedPath === normalizedHref || normalizedPath === normalizedCanonicalPath;
-  });
-
-  if (currentIndex === -1) return undefined;
-
-  const current = textbookProgressionEntries[currentIndex];
-  const previous = textbookProgressionEntries[currentIndex - 1];
-  const next = textbookProgressionEntries[currentIndex + 1];
-
-  return {
-    current,
-    previous,
-    next,
-    crossesModule: Boolean(next && next.group.id !== current.group.id),
-    crossesModuleBackward: Boolean(previous && previous.group.id !== current.group.id),
-  };
-};
-
-export interface LessonNeighbor {
-  href: string;
-  title: string;
-  shortTitle?: string;
-  eyebrow: string;
-}
-
-export interface LessonNeighbors {
-  previous?: LessonNeighbor;
-  next?: LessonNeighbor;
-}
-
-const toNeighbor = (page: ModulePage, eyebrow: string): LessonNeighbor => ({
-  href: page.href,
-  title: page.title,
-  shortTitle: page.shortTitle,
-  eyebrow,
-});
-
-// Shared by the top navigator and the bottom pager so both always agree. Pages
-// in the textbook progression step across modules; hidden groups (drafts that
-// aren't in the progression) fall back to neighbors within their own pages.
-export const getLessonNeighbors = (
-  path: string,
-  fallbackPages: ModulePage[] = [],
-): LessonNeighbors => {
-  const progress = getTextbookProgressByPath(path);
-
-  if (progress) {
-    const { previous, next } = progress;
-    return {
-      previous:
-        previous &&
-        toNeighbor(
-          previous.page,
-          progress.crossesModuleBackward
-            ? `Previous module: ${previous.group.navLabel}`
-            : 'Previous lesson',
-        ),
-      next:
-        next &&
-        toNeighbor(
-          next.page,
-          progress.crossesModule ? `Next module: ${next.group.navLabel}` : 'Next lesson',
-        ),
-    };
-  }
-
-  const normalizedPath = normalizePath(path);
-  const index = fallbackPages.findIndex((page) => normalizePath(page.href) === normalizedPath);
-  if (index === -1) return {};
-
-  const previous = fallbackPages[index - 1];
-  const next = fallbackPages[index + 1];
-  return {
-    previous: previous && toNeighbor(previous, 'Previous lesson'),
-    next: next && toNeighbor(next, 'Next lesson'),
-  };
-};
+export const {
+  getProgressByPath: getTextbookProgressByPath,
+  getLessonNeighbors,
+} = createProgression(textbookProgressionGroups);

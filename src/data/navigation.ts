@@ -20,6 +20,15 @@ const homeNavItem: NavItem = {
   match: 'exact',
 };
 
+const interactivesNavItem: NavItem = {
+  label: 'Interactives',
+  href: '/interactives',
+  section: 'primary',
+  visibility: 'primary',
+  match: 'exact',
+  description: 'Every inline demo, lab, and simulation in one list.',
+};
+
 const resourcesNavItem: NavItem = {
   label: 'Resources',
   href: '/resources',
@@ -43,4 +52,4 @@ export const isNavItemActive = (item: NavItem, currentPath: string) => {
   return normalizedCurrentPath === normalizedHref;
 };
 
-export const primaryNavItems = [homeNavItem, resourcesNavItem];
+export const primaryNavItems = [homeNavItem, interactivesNavItem, resourcesNavItem];

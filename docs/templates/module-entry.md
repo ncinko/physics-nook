@@ -27,9 +27,9 @@ In `src/data/modules/<domain>.ts`, add an entry to that module's `pages` array
 `canonicalPath` must match the page's route exactly (no trailing slash except `/`).
 
 If the domain is new, or the page belongs in a different nav grouping than its
-own module (see the `mechanicsPath` / `wavesAndOscillationsPath` composite groups
-in `src/data/modules/index.ts` for examples), also add it to the relevant
-`ModulePathGroup` there. Prefer reusing an existing group before creating one.
+own module (see `src/data/modules/mechanicsPath.ts`, which divides Mechanics into
+units, or `wavesAndOscillationsPath` in `src/data/modules/index.ts`), also add it to
+the relevant `ModulePathGroup` there. Prefer reusing an existing group before creating one.
 
 ## 2. Add an `InteractiveEntry` per mounted interactive
 

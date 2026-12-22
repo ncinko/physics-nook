@@ -1,4 +1,4 @@
-import { exploreModuleGroups } from './modules';
+import { exploreModuleGroups, labPages } from './modules';
 import { standalonePages } from './site';
 import { publicInteractiveEntries as interactiveEntries } from './publicInteractives';
 import { primaryNavItems } from './navigation';
@@ -24,7 +24,7 @@ export interface SearchEntry {
 // `exploreModuleGroups` is already filtered to menu-visible groups, so an
 // in-progress module (e.g. Thermodynamics) still can't be found until it ships.
 const lessonEntries: SearchEntry[] = exploreModuleGroups.flatMap((group) =>
-  group.pages
+  [...group.pages, ...labPages(group)]
     .filter((page) => !page.seo.noindex)
     .map((page) => ({
       id: `lesson-${page.id}`,

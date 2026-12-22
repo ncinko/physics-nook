@@ -4,6 +4,7 @@
 // - Every page in the sitemap exists and can be reached by a link.
 // - Links between pages point at a page, and a heading or anchor, that exists.
 // - Every page has exactly one <main>, and its social image is a real file.
+// - Every page in the sitemap has exactly one <h1>.
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -69,6 +70,8 @@ for (const [route, page] of pages) {
   if (page.draft && sitemap.has(route)) errors.push(`${route} is a draft but is in the sitemap.`);
   const mains = page.html.match(/<main[\s>]/g)?.length ?? 0;
   if (mains !== 1) errors.push(`${route} has ${mains} <main> elements; it needs exactly one.`);
+  const titles = page.html.match(/<h1[\s>]/g)?.length ?? 0;
+  if (sitemap.has(route) && titles !== 1) errors.push(`${route} has ${titles} <h1> elements; it needs exactly one.`);
   const image = page.html.match(/<meta property="og:image" content="([^"]+)"/)?.[1];
   if (!image) errors.push(`${route} has no social image.`);
   else if (!/\.(png|jpe?g)$/.test(image) || !existsSync(path.join(dist, new URL(image).pathname))) {

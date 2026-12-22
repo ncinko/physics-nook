@@ -9,7 +9,6 @@ import { SHEETS_NAME } from '../lib/sheets/appName';
   description="A spreadsheet for lab data that runs in your browser: enter readings, write formulas, and format, sort and filter your data."
   canonicalPath="/sheets"
 >
-  <h1 class="sr-only">{SHEETS_NAME}</h1>
   <SheetsApp client:only="react">
     <p slot="fallback" class="p-6">Opening {SHEETS_NAME}…</p>
   </SheetsApp>

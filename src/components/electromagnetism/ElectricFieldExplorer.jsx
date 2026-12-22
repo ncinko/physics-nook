@@ -3,6 +3,7 @@ import { coulombFieldAt } from "../../lib/electromagnetism";
 import { computeFieldLines } from "../../lib/electromagnetism/fieldLines";
 import { themeColors } from "../shared/themeColors";
 import { ControlBar, Slider, Toggle, Button, Select } from "../shared/InlineControls";
+import { KeyboardHandles } from "../shared/KeyboardHandles";
 
 const ElectricFieldExplorer = () => {
   const canvasRef = useRef(null);
@@ -288,6 +289,33 @@ const ElectricFieldExplorer = () => {
     setAnimateTestCharge(false);
   };
 
+  // Keyboard: the same moves as dragging, in 10-pixel steps.
+  const [, setMovedAt] = useState(0);
+  const inScene = (x, y) => ({
+    x: Math.max(0, Math.min(size.width, x)),
+    y: Math.max(0, Math.min(size.height, y)),
+  });
+  const chargeHandles = charges.map((charge, index) => ({
+    id: `charge-${index}`,
+    label: `${charge.q >= 0 ? "Positive" : "Negative"} charge ${index + 1} of ${charges.length}`,
+    x: charge.x / size.width,
+    y: charge.y / size.height,
+    onMove: ({ x, y }) =>
+      setCharges((prev) => prev.map((c, i) => (i === index ? { ...c, ...inScene(c.x + 10 * x, c.y - 10 * y) } : c))),
+    onRemove: () => setCharges((prev) => prev.filter((_, i) => i !== index)),
+  }));
+  const testChargeHandle = {
+    id: "test-charge",
+    label: "Test charge",
+    x: testChargeRef.current.x / size.width,
+    y: testChargeRef.current.y / size.height,
+    onMove: ({ x, y }) => {
+      const test = testChargeRef.current;
+      testChargeRef.current = { ...test, ...inScene(test.x + 10 * x, test.y - 10 * y), vx: 0, vy: 0 };
+      setMovedAt((n) => n + 1);
+    },
+  };
+
   // Bind events to canvas. Pointer capture keeps a drag alive past the canvas
   // edge, so there's no `pointerleave` teardown to pair with `mouseleave`.
   useEffect(() => {
@@ -447,19 +475,28 @@ const ElectricFieldExplorer = () => {
       </ControlBar>
 
       {/* Responsive, centered canvas */}
-      <canvas
-        ref={canvasRef}
-        style={{
-          border: "1px solid var(--grid-line)",
-          borderRadius: 12,
-          cursor: "pointer",
-          maxWidth: "100%",
-          height: "auto",
-          display: "block",
-          marginInline: "auto",
-          touchAction: "none",
-        }}
-      />
+      <div className="relative">
+        <canvas
+          ref={canvasRef}
+          role="img"
+          aria-label={`${charges.length} point charges, a test charge, and the electric field around them`}
+          style={{
+            border: "1px solid var(--grid-line)",
+            borderRadius: 12,
+            cursor: "pointer",
+            maxWidth: "100%",
+            height: "auto",
+            display: "block",
+            marginInline: "auto",
+            touchAction: "none",
+          }}
+        />
+        {/* The test charge is off on its own while it animates. */}
+        <KeyboardHandles
+          width={size.width}
+          handles={animateTestCharge ? chargeHandles : [...chargeHandles, testChargeHandle]}
+        />
+      </div>
 
       <ControlBar className="mt-2">
         <Button variant="secondary" onClick={resetSimulation}>Reset Simulation</Button>

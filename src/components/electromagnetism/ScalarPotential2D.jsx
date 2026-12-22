@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { choosePotentialLevels } from "../../lib/electromagnetism/contours";
 import { themeColors, onThemeChange } from "../shared/themeColors";
 import { ControlBar, Slider, Toggle, Button } from "../shared/InlineControls";
+import { KeyboardHandles } from "../shared/KeyboardHandles";
 
 /**
  * ScalarPotential2D (v3)
@@ -243,7 +244,8 @@ export default function ScalarPotential2D() {
       const x = 12 + t * (cssW - 24);
       ctx.beginPath(); ctx.moveTo(x + 0.5, 28); ctx.lineTo(x + 0.5, 32); ctx.stroke();
       const labelV = invLogMap(t, VmaxRef);
-      ctx.fillText(formatSI(labelV, "V"), x, 54);
+      ctx.textAlign = i === 0 ? "left" : i === ticks ? "right" : "center"; // keep the end labels on the canvas
+      ctx.fillText(formatSI(labelV, "V"), i === 0 ? 1 : i === ticks ? cssW - 1 : x, 54);
     }
   }
 
@@ -358,7 +360,24 @@ export default function ScalarPotential2D() {
       </p>}
       {/* Color map fills the column; legend + caption sit below it */}
       <div ref={wrapRef} style={{ position: "relative" }}>
-        <canvas ref={canvasRef} style={{ display: "block", width: "100%", height: "auto", marginInline: "auto", borderRadius: 8, border: "1px solid var(--grid-line)", background: "var(--surface-plot)", cursor: "crosshair" }} />
+        <canvas ref={canvasRef} role="img" aria-label={`Map of the electric potential around a ${fmt.num(qMicroC)} microcoulomb charge at x = ${fmt.num(charge.x)}, y = ${fmt.num(charge.y)} meters`} style={{ display: "block", width: "100%", height: "auto", marginInline: "auto", borderRadius: 8, border: "1px solid var(--grid-line)", background: "var(--surface-plot)", cursor: "crosshair" }} />
+        <KeyboardHandles
+          width={800}
+          handles={[{
+            id: "charge",
+            label: "Charge",
+            // The square plot is centered in a canvas 0.8 as tall as it is wide.
+            x: 0.1 + (0.8 * (charge.x + L)) / (2 * L),
+            y: (L - charge.y) / (2 * L),
+            onMove: ({ x, y }) => {
+              const step = snap ? GRID_STEP : 0.1;
+              setCharge((c) => ({
+                x: snapIf(clamp(c.x + step * x, -L, L)),
+                y: snapIf(clamp(c.y + step * y, -L, L)),
+              }));
+            },
+          }]}
+        />
         <div style={{ position: "absolute", left: 8, bottom: 8, padding: "6px 8px", background: "var(--surface-elevated)", color: "var(--text-primary)", border: "1px solid var(--grid-line)", borderRadius: 6, fontSize: 12, lineHeight: 1.4 }}>
           <div><strong>x</strong> = {fmt.num(readout.x)} m, <strong>y</strong> = {fmt.num(readout.y)} m</div>
           <div><strong>r</strong> = {fmt.num(readout.r)} m</div>
@@ -368,7 +387,7 @@ export default function ScalarPotential2D() {
       </div>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 14, alignItems: "center", marginTop: 10 }}>
-        <canvas ref={legendRef} style={{ display: "block" }} />
+        <canvas ref={legendRef} role="img" aria-label="Color scale for the potential, from dark blue at zero to pale yellow at the highest voltage" style={{ display: "block" }} />
         <p style={{ margin: 0, flex: 1, minWidth: 220, fontSize: 13, color: "var(--text-muted)", lineHeight: 1.45 }}>
           Color encodes the potential <em>V(x,y)</em> of a positive point charge. Brighter colors mean higher potential. Potential decreases with distance: <em>V ∝ 1/r</em>.
         </p>

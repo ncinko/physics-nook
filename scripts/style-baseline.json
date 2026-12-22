@@ -40,18 +40,6 @@
   "src/components/layout/SiteSearch.tsx": {
     "corners": 2
   },
-  "src/components/math/BunnyField.tsx": {
-    "corners": 1
-  },
-  "src/components/math/ScalarScaler.tsx": {
-    "corners": 1
-  },
-  "src/components/math/VectorDemos.tsx": {
-    "corners": 1
-  },
-  "src/components/math/VectorVoyage.tsx": {
-    "corners": 1
-  },
   "src/components/math/caerbannog/CaerbannogDefense.tsx": {
     "colours": 78
   },

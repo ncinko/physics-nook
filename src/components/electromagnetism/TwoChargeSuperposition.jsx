@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useState } from "react";
 import { themeColors, onThemeChange } from "../shared/themeColors";
 import { ControlBar, Slider, Toggle } from "../shared/InlineControls";
+import { KeyboardHandles } from "../shared/KeyboardHandles";
 import { Readout } from "../shared/Readout";
 
 export default function TwoChargeSuperposition() {
@@ -280,6 +281,15 @@ export default function TwoChargeSuperposition() {
     ctx.stroke();
   }, [size, q1, q2, charge1, charge2, probe, themeTick]);
 
+  // Arrow keys move by a grid square while snapping, or a tenth of one.
+  const nudge = (setPoint) => ({ x, y }) => {
+    const px = snap ? gridStepPx : gridStepPx / 10;
+    setPoint((p) => snapPoint({ x: p.x + x * px, y: p.y - y * px }));
+  };
+  const handle = (id, label, point, setPoint) => ({
+    id, label, x: point.x / size.width, y: point.y / size.height, onMove: nudge(setPoint),
+  });
+
   // --- Events (mouse + touch) ---
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -371,19 +381,31 @@ export default function TwoChargeSuperposition() {
         <Toggle label="Snap to grid" checked={snap} onChange={setSnap} />
       </ControlBar>
 
-            <canvas
-        ref={canvasRef}
-        style={{
-          border: "1px solid var(--grid-line)",
-          borderRadius: 12,
-          maxWidth: "100%",
-          height: "auto",
-          display: "block",
-          marginInline: "auto",
-          cursor: "pointer",
-          touchAction: "none",
-        }}
-      />
+      <div className="relative">
+        <canvas
+          ref={canvasRef}
+          role="img"
+          aria-label="Two charges, a probe point, and the field arrows from each charge added tip to tail"
+          style={{
+            border: "1px solid var(--grid-line)",
+            borderRadius: 12,
+            maxWidth: "100%",
+            height: "auto",
+            display: "block",
+            marginInline: "auto",
+            cursor: "pointer",
+            touchAction: "none",
+          }}
+        />
+        <KeyboardHandles
+          width={size.width}
+          handles={[
+            handle("c1", "First charge", charge1, setCharge1),
+            handle("c2", "Second charge", charge2, setCharge2),
+            handle("probe", "Probe point", probe, setProbe),
+          ]}
+        />
+      </div>
 
       <p style={{ marginTop: 8, maxWidth: 800, marginInline: "auto" }}>
         Drag the charges and the{" "}

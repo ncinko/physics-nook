@@ -238,8 +238,8 @@ g.addColorStop(1.0, `hsla(${p.hue}, 90%, 60%, 0)`);
         onTouchMove={(e) => { const t = e.touches[0]; if(!t||!dragRef.current) return; const rect = e.currentTarget.getBoundingClientRect(); const x=t.clientX-rect.left, y=t.clientY-rect.top; dragRef.current.x1=x; dragRef.current.y1=y; setEFromDrag(x-dragRef.current.x0, y-dragRef.current.y0); }}
         onTouchEnd={onUp}
       >
-        <canvas ref={canvasRef} width={width} height={height} style={{ display: "block", width: "100%", height: "100%" }} />
-        <canvas ref={trailRef} width={width} height={height} style={{ position: "absolute", inset: 0, pointerEvents: "none" }} />
+        <canvas ref={canvasRef} role="img" aria-label="Electrons scattering off the ions of a metal while the electric field pushes them" width={width} height={height} style={{ display: "block", width: "100%", height: "100%" }} />
+        <canvas ref={trailRef} aria-hidden="true" width={width} height={height} style={{ position: "absolute", inset: 0, pointerEvents: "none" }} />
       </div>
       <p style={{ marginTop: 6, fontSize: 13, opacity: 0.8 }}>
         Click and drag to set the electric field.

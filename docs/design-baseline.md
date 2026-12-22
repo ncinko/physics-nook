@@ -41,7 +41,8 @@ Corners come from two tokens in the same file: `--radius-panel` (1rem) for a box
 3. No decorative gradients or glows, no lift on hover, and no shadow on anything sitting flat on the page.
 4. At most one uppercase label. Other headings are sentence case.
 5. Leave out text that repeats the lesson. One line under the plot can say what to watch.
-6. Label the plot with the symbols the lesson uses, and draw it at the width it is shown so the labels stay readable on a phone.
+6. Anything that can be dragged can also be moved with the arrow keys. In an SVG, put `tabIndex` and `arrowKeyStep` (from `shared/KeyboardHandles.tsx`) on the handle, with a ring on `focus-visible`. Over a canvas, use `KeyboardHandles`. Every canvas has `role="img"` and an `aria-label`, or `aria-hidden` if it is decoration.
+7. Label the plot with the symbols the lesson uses, and draw it at the width it is shown so the labels stay readable on a phone.
 
 ## Lesson Tail
 

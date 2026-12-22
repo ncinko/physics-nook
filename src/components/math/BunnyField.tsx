@@ -17,6 +17,8 @@ import {
   stepBunny,
   type StepName,
 } from '../../lib/math/bunnyField';
+import { Button, ControlBar } from '../shared/InlineControls';
+import { Readout } from '../shared/Readout';
 import { BunnySprite } from './BunnySprite';
 
 const VIEW_WIDTH = 640;
@@ -31,7 +33,6 @@ const COLORS = {
   carrot: '#ea580c',
   carrotLeaf: '#16a34a',
   success: 'var(--accent-green)',
-  muted: 'var(--text-muted)',
 };
 
 const toScreen = (point: Vector2): Vector2 => ({
@@ -217,7 +218,7 @@ export function BunnyField() {
   }, [position.x, position.y]);
 
   return (
-    <section className="not-prose my-8 overflow-hidden rounded-2xl border border-[var(--grid-line)] bg-[var(--sim-bg)] p-4 text-[var(--text-primary)] shadow-sm">
+    <section className="not-prose my-8 overflow-hidden rounded-[var(--radius-panel)] border border-[var(--grid-line)] bg-[var(--sim-bg)] p-4 text-[var(--text-primary)]">
       <div className="mb-4">
         <h3 className="m-0 text-lg font-semibold">Bunny Hops</h3>
         <p className="mt-1 mb-0 text-sm leading-6 text-[var(--text-muted)]">
@@ -252,7 +253,7 @@ export function BunnyField() {
             viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
             role="img"
             aria-label={`Bunny at ${formatVector(position)}, carrot at ${formatVector(carrot)}`}
-            className="block h-auto w-full rounded-lg border border-[var(--grid-line)] bg-[var(--surface-plot)] shadow-sm"
+            className="block h-auto w-full rounded-[var(--radius-control)] border border-[var(--grid-line)] bg-[var(--surface-plot)]"
           >
             <Grid />
             {hops.map((_hop, index) => (
@@ -279,28 +280,23 @@ export function BunnyField() {
 
           {!focused && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-lg bg-[color-mix(in_srgb,var(--bg-primary)_55%,transparent)]">
-              <span className="rounded-full border border-[var(--grid-line)] bg-[var(--bg-primary)] px-3 py-1.5 text-sm font-semibold text-[var(--text-primary)] shadow-sm">
+              <span className="rounded-full border border-[var(--grid-line)] bg-[var(--bg-primary)] px-3 py-1.5 text-sm font-semibold text-[var(--text-primary)]">
                 Click to steer with the keyboard
               </span>
             </div>
           )}
         </div>
 
-        <div className="grid gap-3 md:grid-cols-3">
-          <Readout label="position" value={formatVector(position)} accent={COLORS.muted} />
-          <Readout label="displacement" value={formatVector(displacement)} accent={COLORS.path} />
-          <Readout label="as unit vectors" value={unitVectorExpression(displacement)} accent={COLORS.path} />
-        </div>
+        <Readout variant="inline" className="text-base tabular-nums">
+          <Readout.Value label="position" value={formatVector(position)} />
+          <Readout.Value
+            label="displacement"
+            value={<span style={{ color: COLORS.path }}>{formatVector(displacement)} = {unitVectorExpression(displacement)}</span>}
+          />
+        </Readout>
 
         {munched && (
-          <p
-            className="m-0 rounded-lg border px-3 py-2 text-sm font-semibold"
-            style={{
-              color: COLORS.success,
-              borderColor: COLORS.success,
-              background: 'color-mix(in srgb, var(--accent-green) 12%, var(--bg-primary))',
-            }}
-          >
+          <p className="m-0 text-sm font-semibold" role="status" style={{ color: COLORS.success }}>
             Munch! Press <strong>Space</strong> (or "New carrot") to send another one out into the
             field.
           </p>
@@ -308,14 +304,14 @@ export function BunnyField() {
 
         <div className="flex flex-wrap items-center gap-4">
           <DPad onStep={step} />
-          <div className="flex flex-wrap gap-2">
-            <ControlButton onClick={newCarrot} primary={munched}>
+          <ControlBar align="start">
+            <Button type="button" variant={munched ? 'primary' : 'secondary'} onClick={newCarrot}>
               New carrot
-            </ControlButton>
-            <ControlButton onClick={reset} disabled={hops.length === 0 && score === 0}>
+            </Button>
+            <Button type="button" variant="secondary" onClick={reset} disabled={hops.length === 0 && score === 0}>
               Reset
-            </ControlButton>
-          </div>
+            </Button>
+          </ControlBar>
         </div>
       </div>
     </section>
@@ -341,46 +337,6 @@ function DPad({ onStep }: { onStep: (step: StepName) => void }) {
       <button type="button" tabIndex={-1} className={pad} onClick={() => onStep('right')}>
         {'→'}
       </button>
-    </div>
-  );
-}
-
-function ControlButton({
-  onClick,
-  disabled,
-  primary,
-  children,
-}: {
-  onClick: () => void;
-  disabled?: boolean;
-  primary?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={`rounded-lg border px-3 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
-        primary
-          ? 'border-[var(--accent-blue)] bg-[var(--accent-blue)] text-[var(--on-accent)]'
-          : 'border-[var(--grid-line)] bg-[var(--bg-primary)] text-[var(--text-primary)] hover:border-[var(--accent-blue)]'
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
-function Readout({ label, value, accent }: { label: string; value: string; accent?: string }) {
-  return (
-    <div className="min-w-0 rounded-lg border border-[var(--grid-line)] bg-[var(--bg-primary)] p-3 shadow-sm">
-      <p className="m-0 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">
-        {label}
-      </p>
-      <p className="mt-1 mb-0 break-words font-mono text-sm font-semibold md:text-base" style={{ color: accent }}>
-        {value}
-      </p>
     </div>
   );
 }

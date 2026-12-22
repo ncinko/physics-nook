@@ -333,7 +333,7 @@ export default function RollingRaceLab() {
 
   return (
     <div ref={containerRef} className="flex flex-col gap-3 p-4 text-[var(--text-primary)]">
-      <canvas ref={canvasRef} className="mx-auto block rounded-lg" />
+      <canvas ref={canvasRef} role="img" aria-label="Rolling objects of different shapes racing down an incline" className="mx-auto block rounded-lg" />
 
       <ControlBar>
         <Slider

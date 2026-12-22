@@ -497,6 +497,8 @@ export default function CoasterBuilder3D({ height = 820, className = "" }) {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     rendererRef.current = renderer;
 
+    renderer.domElement.setAttribute("role", "img");
+    renderer.domElement.setAttribute("aria-label", "3D view of the coaster track and train");
     mountRef.current.appendChild(renderer.domElement);
 
     // Lighting

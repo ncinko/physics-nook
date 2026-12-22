@@ -813,7 +813,7 @@ export default function RotatingShip2D() {
             boxShadow: "0 12px 26px rgba(0,0,0,0.35)",
           }}
         >
-          <canvas ref={canvasRef} />
+          <canvas ref={canvasRef} role="img" aria-label="A ball thrown inside a rotating ship, with the path drawn as the crew sees it" />
         </div>
       </div>
     </div>

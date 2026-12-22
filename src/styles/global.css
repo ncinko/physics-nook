@@ -148,6 +148,11 @@
     list-style-position: outside;
   }
 
+  /* Lists inside components number themselves, or do without. */
+  .prose-theme :where(ol):not(:where(.not-prose, .not-prose *)) {
+    list-style-type: decimal;
+  }
+
   .prose-theme :where(li) {
     margin-top: 0.45rem;
     margin-bottom: 0.45rem;

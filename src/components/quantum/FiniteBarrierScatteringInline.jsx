@@ -10,7 +10,7 @@ import {
 } from '../../lib/quantum/timeEvolution';
 import { Button, ControlBar, PlayButton, Slider } from '../shared/InlineControls';
 import { Readout } from '../shared/Readout';
-import { StackedPlot } from './StackedPlot';
+import { StackedPlot } from '../shared/StackedPlot';
 import { WavefunctionParts, wavefunctionPanes } from './WavefunctionPanes';
 
 const COUNT = 1024;

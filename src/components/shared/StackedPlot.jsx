@@ -1,5 +1,5 @@
 import React, { useId } from 'react';
-import { usePlotWidth } from '../shared/usePlotWidth';
+import { usePlotWidth } from './usePlotWidth';
 
 const MARGIN = { top: 8, right: 12, bottom: 40, left: 12 };
 const GAP = 12;
@@ -27,7 +27,8 @@ export function DensityCurve({ samples, toX, toY, bottom, color = 'var(--accent-
 /**
  * Graphs stacked over one shared position axis, such as a wavefunction above its
  * probability density. Each pane draws itself from the scales it is given:
- * `panes` is a list of { key, label, height, draw({ toX, top, bottom, middle, left, right }) }.
+ * `panes` is a list of { key, label, labelAt, height, draw({ toX, top, bottom, middle, left, right }) }.
+ * `labelAt` moves a label from the left corner to just right of that x value.
  */
 export function StackedPlot({ xMin, xMax, ticks = [], xLabel, panes, ariaLabel, maxWidth = 760 }) {
   const [ref, width] = usePlotWidth(280, maxWidth);
@@ -64,7 +65,7 @@ export function StackedPlot({ xMin, xMax, ticks = [], xLabel, panes, ariaLabel, 
               <line x1={left} x2={right} y1={pane.bottom + GAP / 2} y2={pane.bottom + GAP / 2} stroke="var(--grid-line)" />
             ) : null}
             {pane.label ? (
-              <text x={left + 4} y={pane.top + 14} fill="var(--text-primary)" fontWeight="600">{pane.label}</text>
+              <text x={pane.labelAt === undefined ? left + 4 : toX(pane.labelAt) + 8} y={pane.top + 14} fill="var(--text-primary)" fontWeight="600">{pane.label}</text>
             ) : null}
           </g>
         ))}

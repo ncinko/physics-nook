@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ControlBar, Segmented, Slider } from '../shared/InlineControls';
 import { PlotLegend } from '../shared/PlotLegend';
 import { Readout } from '../shared/Readout';
-import { DensityCurve, StackedPlot, curvePath } from './StackedPlot';
+import { DensityCurve, StackedPlot, curvePath } from '../shared/StackedPlot';
 
 const SAMPLE_COUNT = 480;
 const ORBITAL_LETTERS = ['s', 'p', 'd', 'f', 'g'];

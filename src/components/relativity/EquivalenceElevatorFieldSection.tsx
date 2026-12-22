@@ -248,7 +248,13 @@ const buildTreeArt = () => {
     };
   });
 
-  return { branches, leaves, appleSlots };
+  // Server and browser can disagree in the last digits of sin and cos, which
+  // React reports as mismatched markup. A thousandth of a pixel is plenty.
+  const rounded = <T extends object>(sprite: T): T =>
+    Object.fromEntries(
+      Object.entries(sprite).map(([key, value]) => [key, typeof value === 'number' ? Math.round(value * 1000) / 1000 : value]),
+    ) as T;
+  return { branches: branches.map(rounded), leaves: leaves.map(rounded), appleSlots: appleSlots.map(rounded) };
 };
 
 const TREE_ART = buildTreeArt();

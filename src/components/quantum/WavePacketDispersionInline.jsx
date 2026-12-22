@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { analyticFreeGaussianSigma, freeGaussianAt } from '../../lib/quantum/timeEvolution';
 import { Button, ControlBar, PlayButton, Slider } from '../shared/InlineControls';
 import { Readout } from '../shared/Readout';
-import { StackedPlot } from './StackedPlot';
+import { StackedPlot } from '../shared/StackedPlot';
 import { WavefunctionParts, wavefunctionPanes } from './WavefunctionPanes';
 
 const SAMPLE_COUNT = 560;

@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { Button, ControlBar, Toggle } from '../shared/InlineControls';
+import { PlotLegend } from '../shared/PlotLegend';
+import { getCssColor, onThemeChange } from '../shared/themeColors';
 
-const DARK_BACKGROUND_COLOR = '#0d0d12';
-const LIGHT_BACKGROUND_FALLBACK = '#f9fafb';
 const ANT_SPEED = 0.35;
 const MAX_TRAIL_POINTS = 300;
 const DEFAULT_SPACING = 0.15;
@@ -20,20 +21,11 @@ const TRAIL_COLOR_SETS_BY_MODE = {
   ],
 };
 
+const CURVATURE_COLORS = { positive: '#ffbb00', negative: '#0088ff', flat: '#444444' };
+
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 
-const getSceneBackgroundColor = () => {
-  if (typeof document === 'undefined') {
-    return LIGHT_BACKGROUND_FALLBACK;
-  }
-
-  const root = document.documentElement;
-  if (root.getAttribute('data-theme') === 'dark') {
-    return DARK_BACKGROUND_COLOR;
-  }
-
-  return getComputedStyle(root).getPropertyValue('--surface-plot').trim() || LIGHT_BACKGROUND_FALLBACK;
-};
+const getSceneBackgroundColor = () => getCssColor('--surface-plot', '#f9fafb');
 
 const getTrailColorSet = (isCurvatureMode, paletteIndex) => {
   const colorSets = isCurvatureMode ? TRAIL_COLOR_SETS_BY_MODE.curvature : TRAIL_COLOR_SETS_BY_MODE.apple;
@@ -407,18 +399,16 @@ export default function AppleSurfaceCurvatureExplorer() {
       return undefined;
     }
 
-    const root = document.documentElement;
     const handleVisibility = () => setIsDocumentVisible(!document.hidden);
     const syncTheme = () => setPanelBackground(getSceneBackgroundColor());
 
     syncTheme();
     document.addEventListener('visibilitychange', handleVisibility);
-    const observer = new MutationObserver(syncTheme);
-    observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+    const stopWatchingTheme = onThemeChange(syncTheme);
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
-      observer.disconnect();
+      stopWatchingTheme();
     };
   }, []);
 
@@ -491,9 +481,9 @@ export default function AppleSurfaceCurvatureExplorer() {
     const colorsOriginal = new Float32Array(positionAttribute.count * 3);
     const colorsCurvature = new Float32Array(positionAttribute.count * 3);
     const baseColor = new THREE.Color(0xc81111);
-    const curvatureBase = new THREE.Color(0x444444);
-    const positiveCurvature = new THREE.Color(0xffbb00);
-    const negativeCurvature = new THREE.Color(0x0088ff);
+    const curvatureBase = new THREE.Color(CURVATURE_COLORS.flat);
+    const positiveCurvature = new THREE.Color(CURVATURE_COLORS.positive);
+    const negativeCurvature = new THREE.Color(CURVATURE_COLORS.negative);
 
     for (let index = 0; index < positionAttribute.count; index += 1) {
       const point = new THREE.Vector3().fromBufferAttribute(positionAttribute, index);
@@ -832,65 +822,46 @@ export default function AppleSurfaceCurvatureExplorer() {
     };
   }, [isDocumentVisible, isInView]);
 
-  const autoPaused = !isInView || !isDocumentVisible;
+  const clearAnts = () => {
+    runtimeRef.current?.clearAnts();
+    setIsPlacingMode(false);
+    runtimeRef.current?.renderScene();
+  };
 
   return (
-    <div
-      ref={rootRef}
-      className="relative h-full min-h-[44rem] overflow-hidden"
-      style={{ backgroundColor: panelBackground }}
-    >
-      <div ref={canvasHostRef} className="absolute inset-0" />
-
-      <div className="pointer-events-none absolute top-5 left-5 max-w-[18rem] rounded-xl border border-white/10 bg-black/60 px-5 py-4 text-white backdrop-blur">
-  
-
-        <button
-          type="button"
-          onClick={() => setIsCurvatureMode((current) => !current)}
-          className="pointer-events-auto mt-3 block w-full rounded-md border border-white/30 bg-white/15 px-3.5 py-2 text-[13px] text-white transition-all duration-200 hover:bg-white/25"
-        >
-          Toggle Curvature Mode
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setIsPlacingMode((current) => !current)}
-          className={`pointer-events-auto mt-2 block w-full rounded-md border px-3.5 py-2 text-[13px] text-white transition-all duration-200 ${
-            isPlacingMode
-              ? 'border-red-400/50 bg-red-500/30 hover:bg-red-500/40'
-              : 'border-emerald-400/40 bg-emerald-500/20 hover:bg-emerald-500/30'
-          }`}
-        >
-          {isPlacingMode ? 'Cancel Placement' : '+ Place Ants (Drag to Aim)'}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            const runtime = runtimeRef.current;
-            if (!runtime) {
-              return;
-            }
-
-            runtime.clearAnts();
-            setIsPlacingMode(false);
-            runtime.renderScene();
-          }}
-          className="pointer-events-auto mt-2 block w-full rounded-md border border-rose-400/40 bg-rose-500/20 px-3.5 py-2 text-[13px] text-white transition-all duration-200 hover:bg-rose-500/30"
-          title="Delete all ants"
-        >
-          formicide
-        </button>
-
-        <div className="mt-3 text-[12px] leading-6" style={{ display: isCurvatureMode ? 'block' : 'none' }}>
-          <span style={{ color: '#ffbb00' }}>&#9632;</span> Positive (Spherical)
-          <br />
-          <span style={{ color: '#0088ff' }}>&#9632;</span> Negative (Saddle)
-          <br />
-          <span style={{ color: '#444444' }}>&#9632;</span> Flat
-        </div>
-
+    <div ref={rootRef} className="flex h-full min-h-[30rem] flex-col text-[var(--text-primary)]">
+      <div className="relative min-h-[24rem] flex-1 sm:min-h-[34rem] bg-[var(--surface-plot)]">
+        <div
+          ref={canvasHostRef}
+          className="absolute inset-0"
+          role="img"
+          aria-label="Ants walking straight ahead on an apple, in groups of three that start out side by side"
+        />
+      </div>
+      <div className="flex flex-col gap-3 border-t border-[var(--grid-line)] p-4 sm:px-6">
+        <p className="type-supporting m-0">
+          {isPlacingMode
+            ? 'Press on the apple and drag to aim. Three ants will set off side by side.'
+            : 'Each ant walks straight ahead. Watch whether neighbors that start side by side drift together or apart. Drag to turn the apple.'}
+        </p>
+        <ControlBar align="start">
+          <Button type="button" variant={isPlacingMode ? 'primary' : 'secondary'} onClick={() => setIsPlacingMode((current) => !current)}>
+            {isPlacingMode ? 'Cancel' : 'Place ants'}
+          </Button>
+          <Button type="button" variant="secondary" title="Remove all ants" aria-label="Formicide: remove all ants" onClick={clearAnts}>
+            Formicide
+          </Button>
+          <Toggle label="Color by curvature" checked={isCurvatureMode} onChange={setIsCurvatureMode} />
+          {isCurvatureMode ? (
+            <PlotLegend
+              items={[
+                { label: 'positive, like a sphere', color: CURVATURE_COLORS.positive, thick: true },
+                { label: 'negative, like a saddle', color: CURVATURE_COLORS.negative, thick: true },
+                { label: 'flat', color: CURVATURE_COLORS.flat, thick: true },
+              ]}
+            />
+          ) : null}
+        </ControlBar>
       </div>
     </div>
   );

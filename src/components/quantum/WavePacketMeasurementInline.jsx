@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button, ControlBar, Slider } from '../shared/InlineControls';
 import { Readout } from '../shared/Readout';
-import { DensityCurve, StackedPlot, curvePath } from './StackedPlot';
+import { DensityCurve, StackedPlot, curvePath } from '../shared/StackedPlot';
 
 const SAMPLE_COUNT = 960;
 const MAX_HITS = 2000;

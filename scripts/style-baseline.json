@@ -73,17 +73,6 @@
     "colours": 5,
     "gradients": 2
   },
-  "src/components/relativity/AppleSurfaceCurvatureExplorer.jsx": {
-    "colours": 9
-  },
-  "src/components/relativity/RelativisticMomentumEnergyExplorer.jsx": {
-    "corners": 13,
-    "colours": 5,
-    "gradients": 3
-  },
-  "src/components/relativity/SpacetimeDiagram.jsx": {
-    "colours": 90
-  },
   "src/components/rotation/RotatingDisk.jsx": {
     "gradients": 1
   },

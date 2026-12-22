@@ -1,6 +1,6 @@
 import React from 'react';
 import { Toggle } from '../shared/InlineControls';
-import { DensityCurve, curvePath } from './StackedPlot';
+import { DensityCurve, curvePath } from '../shared/StackedPlot';
 
 const REAL = 'var(--accent-red)';
 const IMAGINARY = 'var(--accent-green)';

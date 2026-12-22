@@ -2197,7 +2197,7 @@ export default function SolarSystemExplorer() {
       ].filter(Boolean).join(' ')}
       onClickCapture={releaseHudButtonFocus}
     >
-      <div ref={mountRef} className="solar-canvas" aria-label="Solar system 3D explorer" />
+      <div ref={mountRef} className="solar-canvas" role="img" aria-label="3D view of the solar system" />
 
       {sceneUnavailable && (
         <section className="solar-hud solar-scene-fallback" aria-live="polite">

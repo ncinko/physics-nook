@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { angularCollision, diskMomentOfInertia } from '../../lib/rotation';
-import { Button, ControlBar, Slider } from '../shared/InlineControls';
+import { Button, ControlBar, PlayButton, Slider } from '../shared/InlineControls';
+import { useAutoplay } from '../shared/useReducedMotion';
 
 const VIEW_WIDTH = 640;
 const VIEW_HEIGHT = 310;
@@ -27,6 +28,7 @@ export default function DiskDropCollision() {
   const [phiBottom, setPhiBottom] = useState(0);
   const [phiTop, setPhiTop] = useState(0.9);
   const [dropProgress, setDropProgress] = useState(0);
+  const [playing, setPlaying] = useAutoplay();
   const lastFrameRef = useRef<number | null>(null);
 
   const inertiaBottom = diskMomentOfInertia(BOTTOM_MASS, DISK_RADIUS);
@@ -34,6 +36,8 @@ export default function DiskDropCollision() {
   const collision = angularCollision(inertiaBottom, omega1, inertiaTop, 0);
 
   useEffect(() => {
+    // A drop always plays out, even from a paused scene.
+    if (!playing && phase !== 'dropping') return undefined;
     let frameId = 0;
     const tick = (timestamp: number) => {
       if (lastFrameRef.current !== null) {
@@ -63,7 +67,7 @@ export default function DiskDropCollision() {
       cancelAnimationFrame(frameId);
       lastFrameRef.current = null;
     };
-  }, [phase, omega1, collision.omegaFinal]);
+  }, [playing, phase, omega1, collision.omegaFinal]);
 
   const reset = () => {
     setPhase('ready');
@@ -179,6 +183,7 @@ export default function DiskDropCollision() {
       </table>
 
       <ControlBar>
+        <PlayButton playing={playing} onToggle={() => setPlaying((value) => !value)} />
         <Slider
           label={<span>Spin <i>ω</i>₁</span>}
           unit="rad/s"

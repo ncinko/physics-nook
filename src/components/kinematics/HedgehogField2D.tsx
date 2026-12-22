@@ -18,6 +18,7 @@ import { fixed } from '../../utils/format';
 import { ControlBar, Toggle } from '../shared/InlineControls';
 import { HedgehogTopdownSprite } from './HedgehogTopdownSprite';
 import StopwatchDial from './StopwatchDial';
+import { useAutoplay } from '../shared/useReducedMotion';
 
 // The 2D companion to the 1D page's MotionOpener: the same hedgehog, now running
 // a figure eight across a top-down field with its position, velocity, and
@@ -78,7 +79,7 @@ const Y_TICKS = Array.from({ length: 2 * Y_RANGE + 1 }, (_, i) => i - Y_RANGE);
 
 export default function HedgehogField2D() {
   const [t, setT] = useState(SAMPLE2D_T_MIN);
-  const [playing, setPlaying] = useState(true);
+  const [playing, setPlaying] = useAutoplay();
   const [showR, setShowR] = useState(false);
   const [showV, setShowV] = useState(true);
   const [showA, setShowA] = useState(false);
@@ -87,15 +88,6 @@ export default function HedgehogField2D() {
   const rafRef = useRef<number | null>(null);
   const lastFrameRef = useRef<number | null>(null);
   const headingRef = useRef(0);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) {
-      return;
-    }
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setPlaying(false);
-    }
-  }, []);
 
   useEffect(() => {
     if (!playing) {

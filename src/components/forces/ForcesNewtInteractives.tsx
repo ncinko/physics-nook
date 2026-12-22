@@ -7,6 +7,7 @@ import {
 } from 'react';
 import NewtSprite, { NEWT_MOUTH_OFFSET, NEWT_RADIUS } from './NewtSprite';
 import { TongueMouthStub, TongueStrand } from './NewtTongue';
+import { prefersReducedMotion } from '../shared/useReducedMotion';
 import { ForceArrow, FORCE_COLORS, type ForceVector } from './ForceArrow';
 import {
   add,
@@ -404,6 +405,10 @@ export function ForceFreeNewt() {
   const [vectors, setVectors] = useState<TimedVector[]>([]);
 
   useEffect(() => {
+    // Newt would coast forever; wait for the first knock instead.
+    if (prefersReducedMotion()) {
+      bodyRef.current = { ...bodyRef.current, velocity: { x: 0, y: 0 }, angularVelocity: 0 };
+    }
     let frame = 0;
 
     const tick = (time: number) => {

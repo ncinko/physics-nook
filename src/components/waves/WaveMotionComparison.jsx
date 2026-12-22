@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { PlayButton } from '../shared/InlineControls';
 import { usePlotWidth } from '../shared/usePlotWidth';
+import { useAutoplay } from '../shared/useReducedMotion';
 
 const HEIGHT = 210;
 const MARGIN = 20;
@@ -101,7 +102,7 @@ function MotionPlot({ mode, time }) {
 
 export default function WaveMotionComparison() {
   const [time, setTime] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [isPlaying, setIsPlaying] = useAutoplay();
 
   useEffect(() => {
     if (!isPlaying) return undefined;

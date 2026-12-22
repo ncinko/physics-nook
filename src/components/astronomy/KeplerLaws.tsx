@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { PlayButton } from '../shared/InlineControls';
+import { useAutoplay } from '../shared/useReducedMotion';
 
 // Three inline interactives, one per law, shown in a single-open accordion. The
 // orbital math is small enough to keep local: solve Kepler's equation for the
@@ -61,6 +63,8 @@ const ELLIPSE_PERIOD_MS = 7000;
 
 function EllipseLaw() {
   const [eccentricity, setEccentricity] = useState(0.5);
+  const [playing, setPlaying] = useAutoplay();
+  const elapsedRef = useRef(0);
   const planetRef = useRef<SVGCircleElement>(null);
   const cx = ELLIPSE_VIEW_W / 2;
   const cy = ELLIPSE_VIEW_H / 2;
@@ -75,21 +79,28 @@ function EllipseLaw() {
   // Animate the planet at a constant areal rate, so it speeds up near the Sun.
   useEffect(() => {
     let raf = 0;
-    let start: number | null = null;
-    const tick = (timestamp: number) => {
-      if (start === null) start = timestamp;
-      const M = (((timestamp - start) / ELLIPSE_PERIOD_MS) % 1) * TAU;
+    let last: number | null = null;
+    const place = () => {
+      const M = ((elapsedRef.current / ELLIPSE_PERIOD_MS) % 1) * TAU;
       const E = solveEccentricAnomaly(M, eccentricity);
       const planet = planetRef.current;
       if (planet) {
         planet.setAttribute('cx', (cx + a * Math.cos(E)).toFixed(2));
         planet.setAttribute('cy', (cy - b * Math.sin(E)).toFixed(2));
       }
+    };
+    // Redraw even while paused, so the planet stays on the orbit as it stretches.
+    place();
+    if (!playing) return undefined;
+    const tick = (timestamp: number) => {
+      if (last !== null) elapsedRef.current += timestamp - last;
+      last = timestamp;
+      place();
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [eccentricity, a, b, cx, cy]);
+  }, [eccentricity, a, b, cx, cy, playing]);
 
   return (
     <div className="flex flex-col gap-3">
@@ -133,6 +144,7 @@ function EllipseLaw() {
           {eccentricity < 0.005 ? ' (circle)' : ''}
         </span>
       </label>
+      <PlayButton playing={playing} onToggle={() => setPlaying((value) => !value)} />
     </div>
   );
 }
@@ -148,7 +160,7 @@ const AREA_PERIOD_MS = 9000;
 const WEDGE_HALF_WIDTH = 0.5; // half-window in mean anomaly (equal => equal area/time)
 
 function EqualAreasLaw() {
-  const [playing, setPlaying] = useState(true);
+  const [playing, setPlaying] = useAutoplay();
   const planetRef = useRef<SVGCircleElement>(null);
 
   const cx = AREA_VIEW_W / 2;
@@ -220,13 +232,7 @@ function EqualAreasLaw() {
 
       <div className="flex items-center justify-between gap-3 text-sm text-[var(--text-muted)]">
         <span>Both shaded wedges have equal area — and equal time.</span>
-        <button
-          type="button"
-          onClick={() => setPlaying((value) => !value)}
-          className="rounded-full border border-[var(--grid-line)] bg-[var(--bg-primary)] px-3.5 py-1.5 font-medium text-[color:var(--text-primary)] transition-all hover:-translate-y-0.5 hover:shadow-md"
-        >
-          {playing ? 'Pause' : 'Play'}
-        </button>
+        <PlayButton playing={playing} onToggle={() => setPlaying((value) => !value)} />
       </div>
     </div>
   );
@@ -258,6 +264,7 @@ function PeriodLaw() {
   const [semiMajor, setSemiMajor] = useState(1);
   const planetGroupRef = useRef<SVGGElement>(null);
   const draggingRef = useRef(false);
+  const [playing, setPlaying] = useAutoplay();
   const phaseRef = useRef(0);
   const lastTsRef = useRef<number | null>(null);
 
@@ -292,9 +299,11 @@ function PeriodLaw() {
       }
       raf = requestAnimationFrame(tick);
     };
+    if (!draggingRef.current) placePlanet(orbitRadius, phaseRef.current);
+    if (!playing) return undefined;
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [period, orbitRadius, cx, cy]);
+  }, [period, orbitRadius, cx, cy, playing]);
 
   const pointerToOrbit = (event: PointerEvent<SVGGElement>) => {
     const svg = event.currentTarget.ownerSVGElement;
@@ -396,6 +405,7 @@ function PeriodLaw() {
             </button>
           ))}
         </span>
+        <PlayButton playing={playing} onToggle={() => setPlaying((value) => !value)} />
       </div>
 
       <p className="text-center text-sm tabular-nums text-[color:var(--text-primary)]">

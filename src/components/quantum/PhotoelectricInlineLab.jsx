@@ -3,6 +3,7 @@ import { wavelengthToHex } from '../../lib/aurora/spectrum';
 import { Button, ControlBar, PlayButton, Segmented, Slider } from '../shared/InlineControls';
 import { Readout } from '../shared/Readout';
 import { usePlotWidth } from '../shared/usePlotWidth';
+import { useAutoplay } from '../shared/useReducedMotion';
 
 const H_EV_PHZ = 4.135667696;
 const MIN_FREQUENCY = 0.35;
@@ -90,7 +91,7 @@ export default function PhotoelectricInlineLab() {
   const [frequency, setFrequency] = useState(0.72);
   const [intensity, setIntensity] = useState(0.95);
   const [collectorVoltage, setCollectorVoltage] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [isPlaying, setIsPlaying] = useAutoplay();
   const [stageRef, stageWidth] = usePlotWidth(300, STAGE.width);
   const [snapshot, setSnapshot] = useState({
     photons: [],

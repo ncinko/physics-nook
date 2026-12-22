@@ -1,7 +1,8 @@
 import React, { startTransition, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { ControlBar, Slider } from '../shared/InlineControls';
+import { ControlBar, PlayButton, Slider } from '../shared/InlineControls';
 import { Readout } from '../shared/Readout';
 import { usePlotWidth } from '../shared/usePlotWidth';
+import { useAutoplay } from '../shared/useReducedMotion';
 
 const MIN_FREQUENCY = 0.35;
 const MAX_FREQUENCY = 1.85;
@@ -214,6 +215,8 @@ export default function ResonanceResponseInline() {
   const [driveFrequency, setDriveFrequency] = useState(DEFAULT_FREQUENCY);
   const [dampingRatio, setDampingRatio] = useState(DEFAULT_DAMPING);
   const [time, setTime] = useState(0);
+  const [playing, setPlaying] = useAutoplay();
+  const playingRef = useRef(playing);
   const [isManualTableControl, setIsManualTableControl] = useState(false);
   const [manualFrame, setManualFrame] = useState({
     baseShift: 0,
@@ -265,6 +268,10 @@ export default function ResonanceResponseInline() {
   });
 
   useEffect(() => {
+    playingRef.current = playing;
+  }, [playing]);
+
+  useEffect(() => {
     manualModeRef.current = isManualTableControl;
   }, [isManualTableControl]);
 
@@ -286,8 +293,11 @@ export default function ResonanceResponseInline() {
 
       const dt = Math.min((timestamp - lastTimestampRef.current) / 1000, 1 / 24);
       lastTimestampRef.current = timestamp;
-      timeRef.current += dt;
-      setTime(timeRef.current);
+      // Pausing stops the drive; the table can still be shaken by hand.
+      if (playingRef.current) {
+        timeRef.current += dt;
+        setTime(timeRef.current);
+      }
 
       if (manualModeRef.current) {
         const manual = manualMotionRef.current;
@@ -648,6 +658,7 @@ export default function ResonanceResponseInline() {
           : getRegimeCopy(driveFrequency, responseFactor > 0.7 * maxCurveResponse)}
       </p>
       <ControlBar align="start" className="mt-3 gap-x-8">
+        <PlayButton playing={playing} onToggle={() => setPlaying((current) => !current)} />
         <Slider
           label="Damping"
           min={MIN_DAMPING}

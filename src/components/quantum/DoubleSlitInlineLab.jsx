@@ -4,6 +4,7 @@ import { Button, ControlBar, PlayButton, Segmented, Slider } from '../shared/Inl
 import { PlotLegend } from '../shared/PlotLegend';
 import { Readout } from '../shared/Readout';
 import { usePlotWidth } from '../shared/usePlotWidth';
+import { useAutoplay } from '../shared/useReducedMotion';
 
 const STAGE_HEIGHT = 318;
 const SCREEN_TOP = 30;
@@ -108,7 +109,7 @@ export default function DoubleSlitInlineLab() {
   const [slitSeparation, setSlitSeparation] = useState(1.35);
   const [slitWidth, setSlitWidth] = useState(1.0);
   const [detectionRate, setDetectionRate] = useState(5);
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [isPlaying, setIsPlaying] = useAutoplay();
   const [stageRef, stageWidth] = usePlotWidth(300, 700);
   const [detectorState, setDetectorState] = useState(() => ({
     hits: [],

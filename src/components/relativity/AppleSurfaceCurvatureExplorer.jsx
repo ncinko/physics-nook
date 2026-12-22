@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Button, ControlBar, Toggle } from '../shared/InlineControls';
+import { Button, ControlBar, PlayButton, Toggle } from '../shared/InlineControls';
 import { PlotLegend } from '../shared/PlotLegend';
 import { getCssColor, onThemeChange } from '../shared/themeColors';
+import { useAutoplay } from '../shared/useReducedMotion';
 
 const ANT_SPEED = 0.35;
 const MAX_TRAIL_POINTS = 300;
@@ -369,6 +370,7 @@ export default function AppleSurfaceCurvatureExplorer() {
   const [isCurvatureMode, setIsCurvatureMode] = useState(false);
   const [isPlacingMode, setIsPlacingMode] = useState(false);
   const [isInView, setIsInView] = useState(true);
+  const [isPlaying, setIsPlaying] = useAutoplay();
   const [panelBackground, setPanelBackground] = useState(() => getSceneBackgroundColor());
   const [isDocumentVisible, setIsDocumentVisible] = useState(
     typeof document === 'undefined' ? true : !document.hidden,
@@ -802,10 +804,13 @@ export default function AppleSurfaceCurvatureExplorer() {
           : Math.min((timestamp - runtime.lastTimestamp) / 1000, 0.05);
 
       runtime.lastTimestamp = timestamp;
-      runtime.elapsedTime += dt;
 
-      runtime.appleGroup.rotation.y = runtime.elapsedTime * 0.1;
-      runtime.ants.forEach((ant) => ant.update(dt, runtime.elapsedTime));
+      // Paused, the apple can still be turned by hand.
+      if (isPlaying) {
+        runtime.elapsedTime += dt;
+        runtime.appleGroup.rotation.y = runtime.elapsedTime * 0.1;
+        runtime.ants.forEach((ant) => ant.update(dt, runtime.elapsedTime));
+      }
       runtime.controls.update();
       runtime.renderScene();
 
@@ -820,7 +825,7 @@ export default function AppleSurfaceCurvatureExplorer() {
       runtime.lastTimestamp = null;
       window.cancelAnimationFrame(frameId);
     };
-  }, [isDocumentVisible, isInView]);
+  }, [isDocumentVisible, isInView, isPlaying]);
 
   const clearAnts = () => {
     runtimeRef.current?.clearAnts();
@@ -845,6 +850,7 @@ export default function AppleSurfaceCurvatureExplorer() {
             : 'Each ant walks straight ahead. Watch whether neighbors that start side by side drift together or apart. Drag to turn the apple.'}
         </p>
         <ControlBar align="start">
+          <PlayButton playing={isPlaying} onToggle={() => setIsPlaying((current) => !current)} />
           <Button type="button" variant={isPlacingMode ? 'primary' : 'secondary'} onClick={() => setIsPlacingMode((current) => !current)}>
             {isPlacingMode ? 'Cancel' : 'Place ants'}
           </Button>

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PlayButton } from '../shared/InlineControls';
 import { PlotLegend } from '../shared/PlotLegend';
 import { usePlotWidth } from '../shared/usePlotWidth';
+import { useAutoplay } from '../shared/useReducedMotion';
 
 const HEIGHT = 300;
 const MARGIN = 16;
@@ -105,7 +106,7 @@ function VerticalAmplitudeSlider({ label, value, color, onChange }) {
 export default function PulseSuperpositionInline() {
   const [leftAmplitude, setLeftAmplitude] = useState(1);
   const [rightAmplitude, setRightAmplitude] = useState(0.85);
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [isPlaying, setIsPlaying] = useAutoplay();
   const [time, setTime] = useState(0);
   const frameRef = useRef(null);
   const lastTimestampRef = useRef(null);

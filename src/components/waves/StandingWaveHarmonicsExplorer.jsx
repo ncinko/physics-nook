@@ -5,6 +5,7 @@ import { Button, ControlBar, PlayButton, Segmented, Slider, Toggle } from '../sh
 import { Readout } from '../shared/Readout';
 import { Span } from '../shared/Span';
 import { usePlotWidth } from '../shared/usePlotWidth';
+import { useAutoplay } from '../shared/useReducedMotion';
 
 const HEIGHT = 300;
 const MARGIN = 40;
@@ -151,7 +152,7 @@ export default function StandingWaveHarmonicsExplorer() {
   const [length, setLength] = useState(initialInstrument.length);
   const [speed, setSpeed] = useState(initialInstrument.speed);
   const [modeIndex, setModeIndex] = useState(1);
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [isPlaying, setIsPlaying] = useAutoplay();
   const [isMuted, setIsMuted] = useState(true);
   const [time, setTime] = useState(0);
   const frameRef = useRef(null);

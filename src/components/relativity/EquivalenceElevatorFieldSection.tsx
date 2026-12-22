@@ -1,4 +1,5 @@
 import { Children, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useReducedMotion } from '../shared/useReducedMotion';
 
 interface Props { children: ReactNode; }
 interface MovingPoint { x: number; y: number; vx: number; vy: number; }
@@ -506,6 +507,9 @@ export default function EquivalenceElevatorFieldSection({ children }: Props) {
   const accelRef = useRef(START_ACCEL_Y);
   const phaseRef = useRef(0);
   const cloudDriftRef = useRef(0);
+  const reducedMotion = useReducedMotion();
+  const reducedMotionRef = useRef(reducedMotion);
+  reducedMotionRef.current = reducedMotion;
   const swingRef = useRef<MovingPoint>({ x: SWING_ANCHOR.x, y: SWING_ANCHOR.y + SWING_LENGTH, vx: 0, vy: 0 });
   const treeApplesRef = useRef<TreeApple[]>(makeTreeApples());
   const cabAppleRef = useRef<SpinningBody>({ x: CAB_APPLE_HOME.x, y: CAB_APPLE_HOME.y, vx: 0, vy: 0, angle: 0, spin: 0 });
@@ -561,7 +565,7 @@ export default function EquivalenceElevatorFieldSection({ children }: Props) {
       const field = apparentField(accelRef.current);
       const minimalAcceleration = Math.abs(accelRef.current) < ZERO_SNAP;
       phaseRef.current = (phaseRef.current + dt * (2.2 + (Math.abs(accelRef.current) / ACCEL_LIMIT) * 3.4)) % (Math.PI * 2);
-      cloudDriftRef.current = (cloudDriftRef.current + dt) % 1000;
+      if (!reducedMotionRef.current) cloudDriftRef.current = (cloudDriftRef.current + dt) % 1000;
       const photon = photonRef.current;
 
       photon.receiverGlow = Math.max(0, photon.receiverGlow - dt * 1.75);

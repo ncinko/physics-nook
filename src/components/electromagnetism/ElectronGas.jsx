@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useMemo, useState } from "react";
 import { ControlBar, Slider, Button } from "../shared/InlineControls";
+import { useAutoplay } from "../shared/useReducedMotion";
 
 // ElectronGas.jsx — bigger, hazier electrons; simplified controls
 
@@ -37,7 +38,7 @@ export default function ElectronGas({
   const canvasRef = useRef(null);
   const trailRef = useRef(null);
 
-  const [running, setRunning] = useState(true);
+  const [running, setRunning] = useAutoplay();
   const [E, setE] = useState(initialE);
   const [tauL, setTauL] = useState(TAU_DEFAULT);
 

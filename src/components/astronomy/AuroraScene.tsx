@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Button, ControlBar, Slider } from '../shared/InlineControls';
 import { Readout } from '../shared/Readout';
 import { onThemeChange } from '../shared/themeColors';
+import { useReducedMotion } from '../shared/useReducedMotion';
 import {
   buildCurtainGrid,
   buildCurtainIndices,
@@ -156,7 +157,7 @@ export default function AuroraScene() {
   const [showSpectrometer, setShowSpectrometer] = useState(false);
   const [probeAltitude, setProbeAltitude] = useState(240);
   const [probeActive, setProbeActive] = useState(false);
-  const [reducedMotion, setReducedMotion] = useState(false);
+  const reducedMotion = useReducedMotion();
 
   // --- physics derived from the controls, recomputed only when they change ---
   const profile = useMemo(
@@ -197,15 +198,6 @@ export default function AuroraScene() {
       })),
     [probeAltitude],
   );
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setReducedMotion(query.matches);
-    const listener = (event: MediaQueryListEvent) => setReducedMotion(event.matches);
-    query.addEventListener('change', listener);
-    return () => query.removeEventListener('change', listener);
-  }, []);
 
   // --- build the WebGL scene once ---
   useEffect(() => {

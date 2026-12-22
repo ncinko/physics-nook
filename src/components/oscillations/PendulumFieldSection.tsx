@@ -1,4 +1,5 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { prefersReducedMotion } from '../shared/useReducedMotion';
 
 interface Props {
   children: ReactNode;
@@ -623,6 +624,8 @@ export default function PendulumFieldSection({
       animationRef.current = window.requestAnimationFrame(animate);
     };
 
+    // Hang straight until dragged, for readers who ask for less motion.
+    if (prefersReducedMotion()) stateRef.current.forEach((pendulum) => { pendulum.angle = 0; });
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(container);

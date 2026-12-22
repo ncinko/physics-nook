@@ -1,5 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { diskMomentOfInertia, angularAccel } from "../../lib/rotation";
+import { PlayButton } from "../shared/InlineControls";
+import { useAutoplay } from "../shared/useReducedMotion";
 
 const RotatingDisk = () => {
   // Simulation parameters
@@ -10,6 +12,7 @@ const RotatingDisk = () => {
   // Display states for the simulation
   const [angle, setAngle] = useState(0); // in radians
   const [angularVelocity, setAngularVelocity] = useState(0); // in rad/s
+  const [playing, setPlaying] = useAutoplay();
 
   // Use a ref to hold the current simulation state (to avoid stale closures)
   const simState = useRef({
@@ -21,6 +24,8 @@ const RotatingDisk = () => {
   const previousTimeRef = useRef();
 
   useEffect(() => {
+    previousTimeRef.current = undefined;
+    if (!playing) return undefined;
     const animate = (time) => {
       if (previousTimeRef.current !== undefined) {
         // Calculate time difference in seconds
@@ -46,7 +51,7 @@ const RotatingDisk = () => {
 
     requestRef.current = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(requestRef.current);
-  }, [mass, radius, torque]);
+  }, [mass, radius, torque, playing]);
 
   // Handlers to update simulation parameters. Reset simulation state when parameters change.
   const handleMassChange = (e) => {
@@ -89,6 +94,7 @@ const RotatingDisk = () => {
           {angularAccel(torque, diskMomentOfInertia(mass, radius)).toFixed(2)}{" "}
           rad/s²
         </p>
+        <PlayButton playing={playing} onToggle={() => setPlaying((value) => !value)} />
       </div>
 
       <div style={{ marginTop: "1rem" }}>

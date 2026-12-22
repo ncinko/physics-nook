@@ -136,7 +136,7 @@ The diagram on the right is a convenient way to visualize the energy distributio
 </ProblemSolvingSection>
 
 <QuestionSequence
-  client:load
+  client:visible={{ rootMargin: '600px' }}
   eyebrow="Energy Checkpoint"
   questions={[
     {
@@ -181,5 +181,5 @@ The same trade between kinetic and gravitational potential energy plays out in a
   width="full"
   showFullscreen={false}
 >
-  <CoasterBuilder3D client:only="react" height={820} />
+  <CoasterBuilder3D client:visible={{ rootMargin: '600px' }} height={820} />
 </SimulationBlock>

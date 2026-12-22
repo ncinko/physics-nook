@@ -55,6 +55,7 @@ import {
   type SurfacePose,
   type Vec3,
 } from '../../lib/astronomy/index.ts';
+import { useAutoplay } from '../shared/useReducedMotion';
 import './solarSystemExplorer.css';
 
 type ScaleMode = SolarSystemScaleMode;
@@ -1309,7 +1310,7 @@ export default function SolarSystemExplorer() {
   const [displayDate, setDisplayDate] = useState(() => simTimeRef.current);
   const [bodyReadout, setBodyReadout] = useState<BodyReadout>(() =>
     getBodyReadout(initialSnapshot, DEFAULT_SOLAR_BODY));
-  const [running, setRunning] = useState(true);
+  const [running, setRunning] = useAutoplay();
   const [speed, setSpeed] = useState(1);
   const [scaleMode] = useState<ScaleMode>(ACTIVE_SOLAR_SCALE_MODE);
   const [labelsVisible, setLabelsVisible] = useState(true);

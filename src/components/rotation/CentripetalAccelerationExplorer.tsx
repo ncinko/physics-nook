@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { uniformCircularMotion } from '../../lib/rotation';
-import { ControlBar, Slider } from '../shared/InlineControls';
+import { ControlBar, PlayButton, Slider } from '../shared/InlineControls';
+import { useAutoplay } from '../shared/useReducedMotion';
 import { Readout } from '../shared/Readout';
 
 const VIEW_WIDTH = 640;
@@ -66,10 +67,11 @@ export default function CentripetalAccelerationExplorer() {
   const [radius, setRadius] = useState(3);
   const [omega, setOmega] = useState(1.5);
   const [angle, setAngle] = useState(0);
+  const [playing, setPlaying] = useAutoplay();
   const lastFrameRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (omega === 0) {
+    if (omega === 0 || !playing) {
       lastFrameRef.current = null;
       return;
     }
@@ -86,7 +88,7 @@ export default function CentripetalAccelerationExplorer() {
 
     frameId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frameId);
-  }, [omega]);
+  }, [omega, playing]);
 
   const motion = uniformCircularMotion(radius, omega, angle);
   const orbitRadius = orbitRadiusFor(radius);
@@ -247,6 +249,7 @@ export default function CentripetalAccelerationExplorer() {
       </Readout>
 
       <ControlBar>
+        <PlayButton playing={playing} onToggle={() => setPlaying((value) => !value)} />
         <Slider
           label={<span>Radius <i>r</i></span>}
           unit="m"

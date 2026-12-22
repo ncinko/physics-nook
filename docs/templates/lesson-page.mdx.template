@@ -109,7 +109,7 @@ Each option needs an explanation, including the correct one — the explanation
 is what the reader sees after answering, not just a right/wrong flag.
 -->
 <QuestionSequence
-  client:load
+  client:visible={{ rootMargin: '600px' }}
   eyebrow="<Page Title> Checkpoint"
   questions={[
     {

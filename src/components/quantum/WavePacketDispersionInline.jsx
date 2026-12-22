@@ -4,6 +4,7 @@ import { Button, ControlBar, PlayButton, Slider } from '../shared/InlineControls
 import { Readout } from '../shared/Readout';
 import { StackedPlot } from '../shared/StackedPlot';
 import { WavefunctionParts, wavefunctionPanes } from './WavefunctionPanes';
+import { useAutoplay } from '../shared/useReducedMotion';
 
 const SAMPLE_COUNT = 560;
 const MAX_TIME = 10;
@@ -17,7 +18,7 @@ export default function WavePacketDispersionInline() {
   const [time, setTime] = useState(0);
   const [sigma0, setSigma0] = useState(0.78);
   const [momentum, setMomentum] = useState(2.35);
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [isPlaying, setIsPlaying] = useAutoplay();
   const [parts, setParts] = useState({ re: true, im: false });
 
   useEffect(() => {

@@ -3,6 +3,7 @@ import { Arrow } from '../shared/Arrow';
 import { Button, ControlBar, PlayButton, Segmented, Slider } from '../shared/InlineControls';
 import { Readout } from '../shared/Readout';
 import { usePlotWidth } from '../shared/usePlotWidth';
+import { useAutoplay } from '../shared/useReducedMotion';
 
 const MODE_OPTIONS = {
   single: { label: '1 oscillator', count: 1 },
@@ -324,7 +325,7 @@ export default function CoupledResonanceExplorer() {
   const [damping, setDamping] = useState(DEFAULT_DAMPING);
   const [driveAmplitude, setDriveAmplitude] = useState(DEFAULT_DRIVE);
   const [driveFrequency, setDriveFrequency] = useState(DEFAULT_FREQUENCY);
-  const [isRunning, setIsRunning] = useState(true);
+  const [isRunning, setIsRunning] = useAutoplay();
   const [frame, setFrame] = useState(() =>
     buildFrame(createInitialState(DEFAULT_MODE), {
       mode: DEFAULT_MODE,

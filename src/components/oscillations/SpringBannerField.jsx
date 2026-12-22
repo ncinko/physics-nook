@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { getCssColor, onThemeChange } from '../shared/themeColors';
+import { prefersReducedMotion } from '../shared/useReducedMotion';
 
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 const getGeometry = (width, height, displacement) => {
@@ -173,6 +174,8 @@ export default function SpringBannerField() {
       animationRef.current = window.requestAnimationFrame(animate);
     };
 
+    // Still until dragged, for readers who ask for less motion.
+    if (prefersReducedMotion()) motionRef.current.displacement = 0;
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(container);

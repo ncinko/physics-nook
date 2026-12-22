@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { ControlBar, PlayButton } from '../shared/InlineControls';
+import { useAutoplay } from '../shared/useReducedMotion';
 import { ForceArrow, FORCE_COLORS } from './ForceArrow';
 import { advanceStickSlip, createStickSlip, type StickSlipParams, type StickSlipState } from '../../lib/forces';
 
@@ -53,6 +55,7 @@ export default function AtomicStickSlip() {
   const bondCount = BOND_COUNT;
   const strength = STRENGTH;
   const [, setFrame] = useState(0);
+  const [playing, setPlaying] = useAutoplay();
 
   const stateRef = useRef<StickSlipState | null>(null);
   if (stateRef.current === null) {
@@ -64,6 +67,8 @@ export default function AtomicStickSlip() {
   const lastTimeRef = useRef<number | null>(null);
 
   useEffect(() => {
+    lastTimeRef.current = null;
+    if (!playing) return undefined;
     let frame = 0;
 
     const tick = (time: number) => {
@@ -91,7 +96,7 @@ export default function AtomicStickSlip() {
 
     frame = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(frame);
-  }, []);
+  }, [playing]);
 
   const state = stateRef.current;
   const samples = samplesRef.current;
@@ -197,6 +202,9 @@ export default function AtomicStickSlip() {
         )}
         <polyline points={trace} fill="none" stroke={FORCE_COLORS.applied} strokeWidth="2" strokeLinejoin="round" />
       </svg>
+      <ControlBar>
+        <PlayButton playing={playing} onToggle={() => setPlaying((value) => !value)} />
+      </ControlBar>
     </div>
   );
 }

@@ -72,6 +72,7 @@ import {
   type SurfaceSkyBodySnapshot,
   type Vec3,
 } from '../../lib/astronomy/index.ts';
+import { useAutoplay } from '../shared/useReducedMotion';
 import './moonPhaseSandbox.css';
 
 type WorldMode = AlienWorldMode;
@@ -2243,7 +2244,7 @@ export default function MoonPhaseSandbox() {
   const [eclipseState, setEclipseState] = useState<EclipseState | null>(() =>
     getEarthMoonSunSnapshot(simTimeRef.current).eclipseState,
   );
-  const [running, setRunning] = useState(true);
+  const [running, setRunning] = useAutoplay();
   const [speed, setSpeed] = useState(1);
   const [scaleMode, setScaleMode] = useState<ScaleMode>('compact');
   const [labelsVisible, setLabelsVisible] = useState(true);

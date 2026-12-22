@@ -7,6 +7,7 @@ import {
 } from '../../lib/rotation';
 import { Button, ControlBar, Slider } from '../shared/InlineControls';
 import { Readout } from '../shared/Readout';
+import { useAutoplay } from '../shared/useReducedMotion';
 
 const VIEW_WIDTH = 640;
 const VIEW_HEIGHT = 300;
@@ -37,7 +38,7 @@ const KE_START = rotationalKineticEnergy(INERTIA_START, OMEGA_START);
 export default function SkaterSpin() {
   const [armRadius, setArmRadius] = useState(R_START);
   const [phi, setPhi] = useState(0);
-  const [spinning, setSpinning] = useState(true);
+  const [spinning, setSpinning] = useAutoplay();
   const lastFrameRef = useRef<number | null>(null);
 
   const inertia = inertiaFor(armRadius);

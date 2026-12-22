@@ -13,6 +13,7 @@ import { ControlBar, PlayButton, Segmented, Slider } from '../shared/InlineContr
 import { Readout } from '../shared/Readout';
 import { Span } from '../shared/Span';
 import { usePlotWidth } from '../shared/usePlotWidth';
+import { useAutoplay } from '../shared/useReducedMotion';
 
 const INITIAL_SETTINGS = { amplitude: 0.7, wavelength: 2.6, frequency: 1.05 };
 
@@ -33,7 +34,7 @@ const fixed = (value) => value.toFixed(2);
 export default function WaveSimulator() {
   const [mode, setMode] = useState('transverse');
   const [direction, setDirection] = useState(1);
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [isPlaying, setIsPlaying] = useAutoplay();
   const [time, setTime] = useState(0);
   const [events, setEvents] = useState(() => startWave(INITIAL_SETTINGS, 1));
   // `draft` follows the slider; `settings` is what the source is doing. The source

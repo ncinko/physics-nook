@@ -56,7 +56,8 @@ Show the fewest values that make the point. Prefer the lightest form: values wov
 - Default to a transparent scene; add a panel surface only when it improves meaning, contrast, or interaction clarity. When you do, use `--sim-bg` for the panel and `--surface-plot` for the plot inside it.
 - Keep controls in one `ControlBar`; keep any readout light (grouped `Readout` or inline values).
 - Read theme colors through `themeColors` / CSS tokens; no hardcoded palettes.
-- Hydrate with `client:visible`, or `client:only="react"` for canvas islands that gain nothing from SSR.
+- Hydrate with `client:visible`, or `client:only="react"` for canvas islands that gain nothing from SSR. `client:only` downloads as soon as the page opens, so anything heavy that renders safely on the server, such as a Three.js scene, uses `client:visible={{ rootMargin: '600px' }}`. Quizzes do too, and the audit checks them.
+- An animation that starts by itself gets its play state from `useAutoplay()` in `shared/useReducedMotion.ts`, which opens it paused for readers who ask their device for less motion.
 - Set `kind: 'inline'` in `interactives.ts`.
 
 ## Standalone Checklist

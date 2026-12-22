@@ -1,5 +1,6 @@
 // src/components/RotatingShip2D.js
 import React, { useRef, useEffect, useState } from "react";
+import { useAutoplay } from "../shared/useReducedMotion";
 
 /**
  * RotatingShip2D — rotating reference frame visualizer
@@ -22,7 +23,7 @@ export default function RotatingShip2D() {
   const [size, setSize] = useState({ w: 900, h: 620 });
 
   // ---------- sim flags ----------
-  const [running, setRunning] = useState(true);
+  const [running, setRunning] = useAutoplay();
   const [frame, setFrame] = useState("ship"); // "ship" | "star"
   const [showCoriolis, setShowCoriolis] = useState(true);
   const [showCentrifugal, setShowCentrifugal] = useState(true);

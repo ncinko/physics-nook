@@ -175,6 +175,11 @@ const checkUnplacedImports = () => {
     .filter((file) => /\.(astro|mdx)$/.test(file));
 
   for (const file of files) {
+    // The quiz sits at the end of a lesson and brings KaTeX with it (81 KB).
+    if (/<QuestionSequence\s+client:(load|idle|only)/.test(readFileSync(file, 'utf8'))) {
+      fail(`${toRepoPath(file)} loads its quiz up front; use client:visible={{ rootMargin: '600px' }}.`);
+    }
+
     const text = readFileSync(file, 'utf8')
       .replace(/\{?\/\*[\s\S]*?\*\/\}?/g, '')
       .replace(/<!--[\s\S]*?-->/g, '');

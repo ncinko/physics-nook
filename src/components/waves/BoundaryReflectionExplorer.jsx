@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ControlBar, PlayButton, Segmented } from '../shared/InlineControls';
 import { PlotLegend } from '../shared/PlotLegend';
 import { usePlotWidth } from '../shared/usePlotWidth';
+import { useAutoplay } from '../shared/useReducedMotion';
 
 const SAMPLE_COUNT = 190;
 const LOOP_DURATION = 8.4;
@@ -255,7 +256,7 @@ function ParticleDiagram({ mode, time, width }) {
 export default function BoundaryReflectionExplorer() {
   const [modeKey, setModeKey] = useState('openPipe');
   const [pipeView, setPipeView] = useState('traces');
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [isPlaying, setIsPlaying] = useAutoplay();
   const [time, setTime] = useState(0);
   const frameRef = useRef(null);
   const lastTimestampRef = useRef(null);

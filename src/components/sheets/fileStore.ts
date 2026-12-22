@@ -55,6 +55,8 @@ const finished = (transaction: IDBTransaction): Promise<void> =>
 /** The student's copy of a lesson is saved like any workbook, under an id that starts with this. */
 export const LESSON_FILE = 'lesson-';
 
+export const newId = (): string => Array.from(crypto.getRandomValues(new Uint8Array(9)), (byte) => byte.toString(36).padStart(2, '0')).join('');
+
 /** Newest first, without the sheets of lessons. */
 export const listFiles = async (): Promise<FileInfo[]> => {
   const db = await database();

@@ -27,6 +27,10 @@ import { createAnalogDecoder } from '../../src/lib/sensors/analogDecoder.ts';
 import { calibrateForce, readStoredGain } from '../../src/lib/sensors/forceCalibration.ts';
 import { createRecorder, nextRunLabel, tareOffset } from '../../src/lib/sensors/recording.ts';
 import { serializeSensorRuns } from '../../src/lib/sensors/export.ts';
+import { sheetTable } from '../../src/lib/sensors/sheetTable.ts';
+import { tableProblem, tableWorkbook } from '../../src/lib/sheets/handoff.ts';
+import { cellKey, parseCellName } from '../../src/lib/sheets/address.ts';
+import { parseWorkbook, serializeWorkbook } from '../../src/lib/sheets/workbook.ts';
 import { cell } from '../../src/lib/sensors/delimited.ts';
 import {
   BUMP_PEAK_N,
@@ -564,6 +568,80 @@ near(simulatedSignal(BUMP_PERIOD_S + BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9)
   for (const junk of [null, 'junk', '3', '{"sensorsWidth":"x","heights":4}']) {
     assert.deepEqual(parseLayout(junk), DEFAULT_LAYOUT);
   }
+}
+
+// --- a run in Nook Sheets ------------------------------------------------------
+{
+  const position = (id: string, name: string): SensorChannel => ({ id, name, unit: 'm', quantity: 'Position' });
+  const run = {
+    id: 'r1',
+    label: 'Run 1',
+    createdAt: 0,
+    channels: [position('dig1', 'Motion Detector (DIG 1)'), force],
+    t: [0, 0.05000000000000071, 0.1, 0.15],
+    // A run read back from local storage has null where a reading was missing.
+    values: [[0.2512345678901234, Number.NaN, 0, null as unknown as number], [1, 2, 3, 1 / 3]],
+  };
+  const cellsOf = (...args: Parameters<typeof sheetTable>) => {
+    const workbook = parseWorkbook(serializeWorkbook(tableWorkbook(sheetTable(...args))));
+    const at = (address: string) => {
+      const { row, col } = parseCellName(address)!;
+      return workbook.sheets[0].cells.get(cellKey(row, col));
+    };
+    return { workbook, at };
+  };
+
+  const whole = cellsOf([run]);
+  assert.equal(whole.workbook.title, 'Sensor Lab Run 1');
+  assert.deepEqual(
+    ['A1', 'B1', 'C1', 'D1'].map((address) => whole.at(address)?.v),
+    ['Time (s)', 'Position (m)', 'Force (N)', undefined],
+  );
+  assert.equal(whole.at('A3')?.v, run.t[1], 'full precision');
+  assert.equal(whole.at('B2')?.v, run.values[0][0], 'full precision');
+  assert.equal(whole.at('C5')?.v, 1 / 3, 'full precision');
+  assert.equal(whole.at('B3'), undefined, 'a missing reading is blank');
+  assert.equal(whole.at('B4')?.v, 0, 'a real zero stays');
+  assert.equal(whole.at('B5'), undefined, 'a missing reading from storage is blank');
+  assert.equal(whole.at('A3')?.style?.numberFormat, '0.00');
+  assert.equal(whole.at('B2')?.style?.numberFormat, '0.000');
+
+  const part = cellsOf([run], { min: 0.05, max: 0.1 });
+  assert.deepEqual(
+    ['A2', 'A3', 'A4'].map((address) => part.at(address)?.v),
+    [run.t[1], run.t[2], undefined],
+    'only the interval',
+  );
+  assert.equal(part.at('C2')?.v, 2);
+
+  const headings = (channels: SensorChannel[]) =>
+    sheetTable([{ ...run, channels, values: channels.map(() => run.t) }]).columns.map(({ heading }) => heading);
+  assert.deepEqual(headings([run.channels[0], position('dig2', 'Motion Detector (DIG 2)'), force]), [
+    'Time (s)',
+    'Position DIG 1 (m)',
+    'Position DIG 2 (m)',
+    'Force (N)',
+  ]);
+
+  const both = cellsOf([run, { ...run, label: 'Run 2', t: [0], values: [[0.5], [4]] }]);
+  assert.deepEqual(
+    ['A1', 'D1', 'E1'].map((address) => both.at(address)?.v),
+    ['Run 1: Time (s)', 'Run 2: Time (s)', 'Run 2: Position (m)'],
+  );
+  assert.equal(both.at('E2')?.v, 0.5);
+  assert.equal(both.at('D3'), undefined, 'a shorter run ends');
+
+  const at60Hz = Array.from({ length: 5 }, (_, index) => index / 60);
+  assert.equal(sheetTable([{ ...run, channels: [], values: [], t: at60Hz }]).columns[0].decimals, 3);
+
+  assert.equal(tableProblem(sheetTable([run])), null);
+  assert.ok(tableProblem(sheetTable([run], { min: 5, max: 6 })), 'nothing selected');
+  const long = (length: number) => ({
+    title: '',
+    columns: [{ heading: 't', values: Array.from({ length }, (_, index) => index), decimals: 2 }],
+  });
+  assert.equal(tableWorkbook(long(5000)).sheets[0].rows, 5001);
+  assert.ok(tableProblem(long(60_000)), 'too long for a sheet');
 }
 
 console.log('Sensor lab library tests passed.');

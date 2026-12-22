@@ -1,9 +1,10 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Cable, PanelRight, Plus, X } from 'lucide-react';
 import { type PlotPin, type PlotSeries } from '../kinematics/videoAnalysis/AnalysisPlot';
 import { downloadBlob, savePlotWithCaption } from '../kinematics/videoAnalysis/exportPlot';
 import { trackColor, trackShape } from '../kinematics/videoAnalysis/trackColors';
 import { Button } from '../shared/InlineControls';
+import { openInSheets } from '../sheets/openInSheets';
 import AnalysisStrip from './AnalysisStrip';
 import ConnectionControl from './ConnectionControl';
 import Divider from './Divider';
@@ -42,6 +43,8 @@ import {
 import { DEFAULT_RATE_HZ, IDLE_PERIOD_S, rateChoices } from '../../lib/sensors/rates';
 import { convertValue, type Scale } from '../../lib/sensors/units';
 import { serializeSensorRuns, type ExportLayout } from '../../lib/sensors/export';
+import { sheetTable } from '../../lib/sensors/sheetTable';
+import { SHEETS_NAME } from '../../lib/sheets/appName';
 import { isProbeSupported, runHardwareProbe } from '../../lib/sensors/hardwareProbe';
 import { SENSOR_LABS, findLab, resolveLab } from '../../lib/sensors/labs';
 import {
@@ -154,7 +157,7 @@ export default function SensorLab() {
   const [exportLayout, setExportLayout] = useState<ExportLayout>('wide');
   const [layout, setLayout] = useState<LabLayout>(DEFAULT_LAYOUT);
   const [labId, setLabId] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<ReactNode>(null);
   const [, setTick] = useState(0);
   const [probing, setProbing] = useState(false);
   /** Force Plate calibration by channel id; each plate has its own slope. */
@@ -591,6 +594,27 @@ export default function SensorLab() {
     const ok = await copyText(serializeSensorRuns(exportRuns, { delimiter: '\t', layout: exportLayout }));
     setNotice(ok ? 'Copied. Paste into a spreadsheet.' : 'The browser blocked copying.');
   };
+  const openSheet = async (table: ReturnType<typeof sheetTable>) => {
+    const result = await openInSheets(table);
+    if (result.kind === 'opened') setNotice(null);
+    else if (result.kind === 'failed') setNotice(result.message);
+    else {
+      setNotice(
+        <>
+          The browser blocked the new tab.{' '}
+          <a
+            href={result.href}
+            target="_blank"
+            rel="noopener"
+            className="text-[var(--accent-blue)] underline underline-offset-2"
+            onClick={() => setNotice(null)}
+          >
+            Open {table.title} in {SHEETS_NAME}
+          </a>
+        </>,
+      );
+    }
+  };
   const savePlot = async (svg: SVGSVGElement, yLabel: string, fit: typeof fitSummary) => {
     try {
       await savePlotWithCaption(
@@ -770,8 +794,15 @@ export default function SensorLab() {
           disabled: exportRuns.length === 0,
           onSelect: () => void copy(),
         },
+        {
+          type: 'item',
+          id: 'sheets',
+          label: `Open in ${SHEETS_NAME}`,
+          disabled: exportRuns.length === 0,
+          onSelect: () => void openSheet(sheetTable(exportRuns)),
+        },
         { type: 'separator' },
-        { type: 'heading', label: 'Spreadsheet layout' },
+        { type: 'heading', label: 'CSV and copy layout' },
         {
           type: 'item',
           id: 'layout-wide',
@@ -1058,6 +1089,9 @@ export default function SensorLab() {
                         fitKind={fitKind}
                         onFitKind={setFitKind}
                         fit={fitSummary}
+                        onOpenInSheets={() => {
+                          if (activeRun) void openSheet(sheetTable([activeRun], windowRange));
+                        }}
                       />
                     ) : null}
                   </PlotFrame>

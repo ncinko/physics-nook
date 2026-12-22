@@ -5,7 +5,7 @@ import { NEW_PROGRESS, LessonRun as Run } from '../../lib/sheets/lessons/run';
 import { Session } from '../../lib/sheets/session';
 import { createWorkbook, parseWorkbook, serializeWorkbook } from '../../lib/sheets/workbook';
 import type { Workbook } from '../../lib/sheets/workbook';
-import { FileConflict, LESSON_FILE, listFiles, readFile, removeFile, writeFile } from './fileStore';
+import { FileConflict, LESSON_FILE, listFiles, newId, readFile, removeFile, writeFile } from './fileStore';
 import { loadProgress, saveProgress } from './lessonProgress';
 
 /** `new` has nothing to save yet. */
@@ -13,8 +13,6 @@ export type SaveStatus = 'new' | 'saving' | 'saved' | 'failed';
 
 const SAVE_DELAY = 400;
 const RETRY_DELAY = 5000;
-
-const newId = (): string => Array.from(crypto.getRandomValues(new Uint8Array(9)), (byte) => byte.toString(36).padStart(2, '0')).join('');
 
 const addressFor = (id: string | null): string => {
   const url = new URL(location.href);

@@ -1,7 +1,8 @@
 import Readout from '../shared/Readout';
-import { Pick } from './toolbar';
+import { Pick, ToolButton } from './toolbar';
 import { sig, type FitKind, type FitSummary, type SeriesStats } from '../../lib/sensors/analysis';
 import type { SensorChannel } from '../../lib/sensors/types';
+import { SHEETS_NAME } from '../../lib/sheets/appName';
 
 const fmt = (value: number | null | undefined, digits = 3) =>
   value === null || value === undefined || !Number.isFinite(value) ? '—' : value.toFixed(digits);
@@ -24,6 +25,7 @@ interface AnalysisStripProps {
   fitKind: FitKind;
   onFitKind: (kind: FitKind) => void;
   fit: FitSummary | null;
+  onOpenInSheets: () => void;
 }
 
 /**
@@ -40,6 +42,7 @@ export default function AnalysisStrip({
   fitKind,
   onFitKind,
   fit,
+  onOpenInSheets,
 }: AnalysisStripProps) {
   return (
     <section
@@ -82,6 +85,9 @@ export default function AnalysisStrip({
           </span>
         ) : null}
       </span>
+      <ToolButton onClick={onOpenInSheets} disabled={!stats} title="Opens the selected interval" className="-ml-2">
+        Open in {SHEETS_NAME}
+      </ToolButton>
     </section>
   );
 }

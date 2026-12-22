@@ -73,7 +73,7 @@ export default function RecordControls(props: RecordControlsProps) {
 
   return (
     <>
-      <Button className="inline-flex items-center gap-1.5" onClick={props.onCollect} disabled={props.starting}>
+      <Button data-lab-part="collect" className="inline-flex items-center gap-1.5" onClick={props.onCollect} disabled={props.starting}>
         <Circle aria-hidden="true" className="h-3 w-3 fill-current" />
         Collect
       </Button>

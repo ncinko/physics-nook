@@ -72,7 +72,7 @@ export default function AnalysisStrip({
         <span className="text-[var(--text-muted)]">No samples in this window.</span>
       )}
       <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Pick label="Curve fit" value={fitKind} onChange={(value) => onFitKind(value as FitKind)} options={FIT_OPTIONS} />
+        <Pick part="fit" label="Curve fit" value={fitKind} onChange={(value) => onFitKind(value as FitKind)} options={FIT_OPTIONS} />
         {fitKind !== 'none' ? (
           <span className="tabular-nums">
             {fit ? (
@@ -85,7 +85,7 @@ export default function AnalysisStrip({
           </span>
         ) : null}
       </span>
-      <ToolButton onClick={onOpenInSheets} disabled={!stats} title="Opens the selected interval" className="-ml-2">
+      <ToolButton data-lab-part="sheets" onClick={onOpenInSheets} disabled={!stats} title="Opens the selected interval" className="-ml-2">
         Open in {SHEETS_NAME}
       </ToolButton>
     </section>

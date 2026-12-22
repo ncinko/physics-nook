@@ -84,6 +84,7 @@ export default function PlotFrame(props: PlotFrameProps) {
   const close = () => setMenu(null);
 
   const onPlot = channels.filter((entry) => shown.includes(entry.id));
+  const shows = (quantity: string) => onPlot.some((entry) => entry.quantity === quantity);
   const title =
     onPlot.length === 1 ? onPlot[0].name : [...new Set(onPlot.map((entry) => entry.quantity))].join(', ');
 
@@ -91,6 +92,7 @@ export default function PlotFrame(props: PlotFrameProps) {
     <section
       ref={frameRef}
       aria-label={`Plot ${number}`}
+      data-lab-part={['Position', 'Velocity'].filter(shows).map((name) => `plot-${name.toLowerCase()}`).join(' ') || undefined}
       style={{ '--plot-height': `${props.height}px`, '--plot-share': props.height } as CSSProperties}
       className={`sensor-lab-frame flex flex-col rounded-[var(--radius-control)] border bg-[var(--surface-plot)] ${
         analyzing ? 'border-[var(--accent-blue)] ring-1 ring-[var(--accent-blue)]' : 'border-[var(--grid-line)]'
@@ -114,6 +116,7 @@ export default function PlotFrame(props: PlotFrameProps) {
           ) : null}
           <ToolButton
             aria-pressed={analyzing}
+            data-lab-part={shows('Velocity') ? 'analyze-velocity' : undefined}
             disabled={props.analyzeBlocked !== null}
             title={props.analyzeBlocked ?? 'Statistics and curve fits for this graph'}
             onClick={props.onAnalyze}

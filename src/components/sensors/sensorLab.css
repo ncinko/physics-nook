@@ -150,3 +150,175 @@
     opacity: 1;
   }
 }
+
+/* The guided lab: beside the graphs where there is room, above them where there is not. */
+.sensor-lab-main,
+.sensor-lab-work {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Clipping instead of hiding lets the guide stay in view while the page scrolls. */
+.simulation-shell:has(.sensor-lab-guide):not(:fullscreen, .is-fallback-fullscreen) {
+  overflow: clip;
+}
+
+.sensor-lab-guide {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  border-bottom: 1px solid var(--grid-line);
+  background: var(--surface-elevated);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.sensor-lab-guide > header {
+  display: flex;
+  align-items: center;
+  padding: 0.375rem 0.5rem 0.375rem 1rem;
+}
+
+.sensor-lab-guide-bar {
+  flex: none;
+  height: 3px;
+  background: var(--grid-line);
+}
+
+.sensor-lab-guide-bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent-blue);
+  transition: width 0.2s;
+}
+
+.sensor-lab-guide-body {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  padding: 1rem;
+}
+
+.sensor-lab-guide-body p {
+  margin: 0;
+}
+
+.sensor-lab-guide > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 1rem;
+  border-top: 1px solid var(--grid-line);
+}
+
+.sensor-lab-guide-button {
+  border-color: var(--grid-line);
+}
+
+.sensor-lab-guide-button.is-main {
+  border-color: var(--accent-blue);
+  background: var(--accent-blue);
+  color: var(--bg-primary);
+}
+
+.sensor-lab-guide-hint {
+  padding-left: 0.625rem;
+  border-left: 3px solid var(--accent-blue);
+}
+
+.sensor-lab-guide-problem {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.5rem 0.625rem;
+  border-left: 3px solid var(--accent-red);
+  background: var(--sim-bg);
+}
+
+.sensor-lab-guide-problem svg {
+  color: var(--accent-red);
+}
+
+.sensor-lab-guide-done {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0.5rem 0.625rem;
+  border-left: 3px solid var(--accent-green);
+  background: var(--sim-bg);
+}
+
+.sensor-lab-guide-ask {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.625rem;
+  border: 1px solid var(--grid-line);
+  border-radius: var(--radius-control);
+}
+
+.sensor-lab-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--grid-line);
+  border-radius: var(--radius-control);
+  background: var(--surface-plot);
+  text-align: left;
+}
+
+.sensor-lab-choice:not(:disabled):hover {
+  border-color: var(--accent-blue);
+}
+
+.sensor-lab-choice:disabled:not(.is-right) {
+  opacity: 0.55;
+}
+
+.sensor-lab-choice.is-right {
+  border-color: var(--accent-green);
+}
+
+.sensor-lab-root [data-lab-guide] {
+  outline: 3px solid var(--accent-blue);
+  outline-offset: 2px;
+}
+
+@media (min-width: 64rem) {
+  .sensor-lab-main {
+    flex-direction: row;
+  }
+
+  .sensor-lab-guide {
+    position: sticky;
+    top: 4.5rem;
+    align-self: flex-start;
+    width: 20rem;
+    max-height: calc(100vh - 5.5rem);
+    border-right: 1px solid var(--grid-line);
+    border-bottom-right-radius: var(--radius-control);
+  }
+
+  .sensor-lab-guide-body {
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .simulation-shell:is(:fullscreen, .is-fallback-fullscreen) .sensor-lab-guide {
+    position: static;
+    align-self: stretch;
+    max-height: none;
+    border-bottom: 0;
+    border-radius: 0;
+  }
+}
+
+/* On a small full screen the guide and the graphs scroll together. */
+@media (max-width: 63.99rem) {
+  .simulation-shell:is(:fullscreen, .is-fallback-fullscreen) .sensor-lab-main:has(.sensor-lab-guide) {
+    display: block;
+    overflow-y: auto;
+  }
+}

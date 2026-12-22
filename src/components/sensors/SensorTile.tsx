@@ -43,6 +43,7 @@ export default function SensorTile({
       <button
         ref={tileRef}
         type="button"
+        data-lab-part={channel.quantity === 'Position' ? 'reading' : undefined}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={`${channel.name}: ${value} ${channel.unit}. Settings`}

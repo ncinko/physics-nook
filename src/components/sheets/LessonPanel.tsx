@@ -6,6 +6,7 @@ import type { LessonRun } from '../../lib/sheets/lessons/run';
 import type { Lesson, Step } from '../../lib/sheets/lessons/types';
 import { SHORTCUTS, comboLabel, shortcutLabel } from '../../lib/sheets/shortcuts';
 import type { ShortcutId } from '../../lib/sheets/shortcuts';
+import Words from '../shared/Words';
 import { isMac } from './useSession';
 
 /** Long enough to see that the step is done. */
@@ -14,15 +15,7 @@ const HINTS = ['Hint', 'How do I do it?', 'Show me'];
 
 export const useLesson = (run: LessonRun | null): number => useSyncExternalStore(run?.subscribe ?? (() => () => {}), () => run?.version ?? 0);
 
-/** `code` and [[keys]] inside a text. */
-function Words({ text }: { text: string }) {
-  return text.split(/(`[^`]+`|\[\[[^\]]+\]\])/).map((part, i) => {
-    if (part.startsWith('`')) return <code key={i}>{part.slice(1, -1)}</code>;
-    if (!part.startsWith('[[')) return part;
-    const key = part.slice(2, -2);
-    return <kbd key={i}>{SHORTCUTS.some(({ id }) => id === key) ? shortcutLabel(key as ShortcutId, isMac()) : comboLabel(key, isMac())}</kbd>;
-  });
-}
+const keyLabel = (key: string): string => (SHORTCUTS.some(({ id }) => id === key) ? shortcutLabel(key as ShortcutId, isMac()) : comboLabel(key, isMac()));
 
 function StepLink({ link: { href, label, download } }: { link: NonNullable<Step['link']> }) {
   return <a href={href} {...(download ? { download } : { target: '_blank', rel: 'noopener' })}>{label}</a>;
@@ -78,9 +71,9 @@ export default function LessonPanel({ run, onRestart, onUseSample, onHide, onDon
       <>
         <h3>{step.title}</h3>
         {index === 0 ? <p className="ns-hint ns-lesson-small">This lesson is easier on a computer, with a keyboard and mouse.</p> : null}
-        {step.body.map((text) => <p key={text}><Words text={text} /></p>)}
+        {step.body.map((text) => <p key={text}><Words keyLabel={keyLabel} text={text} /></p>)}
         {step.link && !step.after ? <StepLink link={step.link} /> : null}
-        {isDone ? null : step.hints?.slice(0, hints).map((text) => <p key={text} className="ns-lesson-hint ns-lesson-new"><Words text={text} /></p>)}
+        {isDone ? null : step.hints?.slice(0, hints).map((text) => <p key={text} className="ns-lesson-hint ns-lesson-new"><Words keyLabel={keyLabel} text={text} /></p>)}
         {step.hints && !isDone && phase !== 'already' ? (
           <div className="ns-lesson-help">
             {hints < 3
@@ -89,13 +82,13 @@ export default function LessonPanel({ run, onRestart, onUseSample, onHide, onDon
           </div>
         ) : null}
         <div aria-live="polite" className="ns-lesson-state">
-          {problem ? <p className="ns-lesson-problem ns-lesson-new"><CircleAlert aria-hidden="true" size={16} /><span><Words text={problem} /></span></p> : null}
+          {problem ? <p className="ns-lesson-problem ns-lesson-new"><CircleAlert aria-hidden="true" size={16} /><span><Words keyLabel={keyLabel} text={problem} /></span></p> : null}
           {!isDone && result.progress ? <p className="ns-hint">{result.progress}</p> : null}
           {phase === 'already' ? <p className="ns-hint">This step is already done. Go on when you are ready.</p> : null}
           {isDone ? (
             <div className="ns-lesson-done ns-lesson-new">
               <strong><Check aria-hidden="true" size={16} /> {outcomes[step.id] === 'done' ? 'Done' : 'Done for you'}</strong>
-              {step.after ? <p><Words text={step.after} /></p> : null}
+              {step.after ? <p><Words keyLabel={keyLabel} text={step.after} /></p> : null}
               {step.link && step.after ? <StepLink link={step.link} /> : null}
             </div>
           ) : null}
@@ -116,7 +109,7 @@ export default function LessonPanel({ run, onRestart, onUseSample, onHide, onDon
               : null))}
           </ul>
         ) : null}
-        {lesson.closing.map((text) => <p key={text}><Words text={text} /></p>)}
+        {lesson.closing.map((text) => <p key={text}><Words keyLabel={keyLabel} text={text} /></p>)}
         {nextLesson && onOpenLesson ? <button type="button" className="ns-button ns-button-main" onClick={() => onOpenLesson(nextLesson.id)}>Next: {nextLesson.title}</button> : null}
         {onKeep ? <button type="button" className="ns-button" title="Makes an ordinary spreadsheet out of this one" onClick={onKeep}>Keep a copy of this sheet</button> : null}
       </>

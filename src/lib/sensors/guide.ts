@@ -587,6 +587,11 @@ export class GuideRun {
 const without = (outcomes: Record<string, Outcome>, ...ids: string[]): Record<string, Outcome> =>
   Object.fromEntries(Object.entries(outcomes).filter(([id]) => !ids.includes(id)));
 
+// --- Opening it from a link ---------------------------------------------------------------
+
+/** For `/measurement/sensor-lab?guide=motion#sensor-lab`. */
+export const isGuideLink = (search: string): boolean => new URLSearchParams(search).get('guide') === 'motion';
+
 // --- Keeping the place --------------------------------------------------------------------
 
 export const GUIDE_STORAGE_KEY = 'physics-nook-sensor-lab-guide-v1';

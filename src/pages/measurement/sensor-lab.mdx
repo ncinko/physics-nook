@@ -1,30 +1,34 @@
 ---
 layout: ../../layouts/TextbookLayout.astro
 title: Sensor Lab
-description: Connect Vernier sensors, record any channel against time, and graph, fit, and export the data.
+description: Follow a guided lab with a Motion Detector and a cart, or record and graph any Vernier sensor.
 canonicalPath: /measurement/sensor-lab
 ---
 
 import SimulationBlock from '../../components/layout/SimulationBlock.astro';
 import ModuleHero from '../../components/modules/ModuleHero.astro';
 import InteractiveAnchor from '../../components/interactive/InteractiveAnchor.astro';
+import CartTrackDiagram from '../../components/sensors/CartTrackDiagram.astro';
 import SensorLab from '../../components/sensors/SensorLab';
 import { measurementPath } from '../../data/modules';
 
 <ModuleHero module={measurementPath} currentPath="/measurement/sensor-lab" />
 
-## What you need
+## Guided lab: walk and roll
 
-**Chrome or Edge.** Other web browsers cannot talk to a LabQuest.
-**Vernier LabQuest Mini** (or LabQuest 2 or 3) connected by USB, with your sensors plugged in.
+Record your own walk and a cart on a ramp. Then find the acceleration of the cart.
 
-**Plug in or swap sensors at any time;** each gets its own reading beside the graph; click it for Zero, units and calibration. **Motion Detectors and Photogates** plugged into the DIG 1 and DIG 2 ports connect now, alone or together. Close Logger Pro and Graphical Analysis first, since only one program can use the LabQuest at a time. **Analog sensors** on CH 1 to CH 3 are read using the calibration stored in the sensor, and can run alongside the digital ports; a Photogate is then sampled only as often as the analog sensors, so time gates without them. Force Plates and the magnetic field sensor have been checked; other 0-5 V sensors are expected to work and are untested. A Force Plate can also be calibrated with a known weight. If a force reading rises and falls slowly on its own, try running the laptop on battery. The sample rate is in the settings beside Collect. With a Motion Detector plugged in, readings update once a second until you collect, so that it is not clicking constantly. Use the simulated sensors to try everything below without hardware.
+You need:
 
-1. Click a graph's vertical axis title to choose what it shows, and an axis or its numbers to set the range. The options button on each graph shows points, lines or both. **Add plot** puts a second graph below, for instance velocity under position. Click a sensor's reading and press **Zero** with nothing applied to it.
-2. Click the settings beside **Collect** to choose the sample rate, how long to record and when to start. A trigger waits for the signal to cross a level, and the half second before it is kept.
-3. Press **Collect**, then **Stop** if you did not set a duration.
-4. Press **Analyze** on a graph, then drag the dashed handles to select an interval. The readouts and the line fit cover only that interval.
-5. Drag the gaps between graphs and readings to resize them. The button at the right of the toolbar hides the readings, and **View** has **Reset layout**.
+- a computer with Chrome or Edge
+- a Vernier LabQuest Mini, LabQuest 2 or LabQuest 3, with its USB cable
+- a Motion Detector
+- a dynamics track with a cart and a stop
+- books to raise one end of the track
+
+<CartTrackDiagram />
+
+[Start the guided lab](/measurement/sensor-lab?guide=motion#sensor-lab). It also works without equipment, with simulated sensors.
 
 <InteractiveAnchor id="sensor-lab" />
 
@@ -35,3 +39,28 @@ import { measurementPath } from '../../data/modules';
 >
   <SensorLab client:only="react" />
 </SimulationBlock>
+
+<details>
+<summary className="type-title cursor-pointer">Other sensors and settings</summary>
+
+### Sensors
+
+- **Connecting:** Close Logger Pro and Graphical Analysis first. Only one program can use the LabQuest at a time. You can plug in or swap sensors at any time.
+- **Motion Detectors and Photogates** go into DIG 1 and DIG 2, alone or together. With a Motion Detector, readings update once a second until you collect.
+- **Analog sensors** go into CH 1 to CH 3, and can run alongside the digital ports. A Photogate is then sampled only as often as the analog sensors, so time gates without them.
+- **Tested sensors:** Force Plates and the magnetic field sensor have been checked. Other 0–5 V sensors should work, but are untested.
+- **Zero, units and calibration:** Click a sensor's reading. Press **Zero** with nothing applied to the sensor. A Force Plate can also be calibrated with a known weight.
+- **Drifting force:** If a force reading rises and falls slowly on its own, try running the laptop on battery.
+
+### Recording
+
+- Click the settings beside **Collect** to choose the sample rate, how long to record and when to start.
+- A trigger waits for the signal to cross a level. The half second before it is kept.
+
+### Graphs
+
+- Click the vertical axis title to choose what a graph shows. Click an axis or its numbers to set the range.
+- Press **Analyze**, then drag the dashed lines to select an interval. The statistics and the fit cover only that interval.
+- Drag the gaps between graphs and readings to resize them. **View** has **Reset layout**.
+
+</details>

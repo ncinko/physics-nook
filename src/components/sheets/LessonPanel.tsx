@@ -110,6 +110,7 @@ export default function LessonPanel({ run, onRestart, onUseSample, onHide, onDon
           </ul>
         ) : null}
         {lesson.closing.map((text) => <p key={text}><Words keyLabel={keyLabel} text={text} /></p>)}
+        {lesson.link ? <p><StepLink link={lesson.link} /></p> : null}
         {nextLesson && onOpenLesson ? <button type="button" className="ns-button ns-button-main" onClick={() => onOpenLesson(nextLesson.id)}>Next: {nextLesson.title}</button> : null}
         {onKeep ? <button type="button" className="ns-button" title="Makes an ordinary spreadsheet out of this one" onClick={onKeep}>Keep a copy of this sheet</button> : null}
       </>

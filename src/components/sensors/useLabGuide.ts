@@ -3,6 +3,7 @@ import { useCallback, useEffect, useReducer, useRef, useState, type RefObject } 
 import {
   GUIDE_STORAGE_KEY,
   GuideRun,
+  isGuideLink,
   MOTION_GUIDE,
   NEW_GUIDE,
   readGuide,
@@ -76,6 +77,8 @@ interface Lab {
 
 export interface LabGuide {
   run: GuideRun | null;
+  /** Whether there is a place to go on from. */
+  hasPlace: () => boolean;
   start: () => void;
   restart: () => void;
   close: () => void;
@@ -108,12 +111,41 @@ export const useLabGuide = ({ rootRef, isLoaded, positionId, state, controls }: 
     }
   };
 
+  const start = () => {
+    const { progress } = saved();
+    if (progress.index === 0) controls.reset();
+    follow(progress.index >= MOTION_GUIDE.length ? { ...NEW_GUIDE, finished: true } : progress);
+  };
+  const openRef = useRef(() => {});
+  openRef.current = () => {
+    if (!run && state.elapsed === null) start();
+  };
+
   useEffect(() => {
-    // A guide that was open when the page closed goes on where it was.
     if (!isLoaded) return;
     const { isOpen, progress } = saved();
-    if (isOpen) follow(progress);
+    if (isGuideLink(window.location.search)) {
+      openRef.current();
+      // Loading the page again must not open a guide that was closed since.
+      const url = new URL(window.location.href);
+      url.searchParams.delete('guide');
+      window.history.replaceState(window.history.state, '', url);
+    } else if (isOpen) follow(progress); // It was open when the page closed.
   }, [isLoaded, follow]);
+
+  useEffect(() => {
+    // A link to the guide on this page would load the page again and drop the connection.
+    const onClick = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest('a') : null;
+      const isPlain = event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
+      if (!link || !isPlain || link.target || link.pathname !== window.location.pathname || !isGuideLink(link.search)) return;
+      event.preventDefault();
+      openRef.current();
+      document.getElementById(link.hash.slice(1))?.scrollIntoView();
+    };
+    document.addEventListener('click', onClick);
+    return () => document.removeEventListener('click', onClick);
+  }, []);
 
   const step = run?.step ?? null;
   const isReady = state.connection === 'ready';
@@ -172,11 +204,11 @@ export const useLabGuide = ({ rootRef, isLoaded, positionId, state, controls }: 
 
   return {
     run,
-    start: () => {
-      const { progress } = saved();
-      if (progress.index === 0) controls.reset();
-      follow(progress.index >= MOTION_GUIDE.length ? { ...NEW_GUIDE, finished: true } : progress);
+    hasPlace: () => {
+      const { index } = saved().progress;
+      return index > 0 && index < MOTION_GUIDE.length;
     },
+    start,
     restart: () => {
       controls.reset();
       follow({ ...NEW_GUIDE, finished: run?.progress.finished ?? false });

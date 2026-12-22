@@ -329,6 +329,7 @@ const withData = ({ t, position, labAcceleration }: LessonData): Lesson => {
     workbook,
     steps,
     closing: ['You can now calculate velocity and acceleration from position.', NEXT],
+    link: undefined,
   };
 };
 
@@ -393,4 +394,5 @@ export const motion: Lesson = {
     }),
   ],
   closing: ['You can now import sensor data, clean it, and calculate velocity and acceleration from position.', NEXT],
+  link: { href: '/measurement/sensor-lab?guide=motion#sensor-lab', label: 'Record your own cart in Sensor Lab' },
 };

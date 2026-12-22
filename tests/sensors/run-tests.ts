@@ -23,7 +23,8 @@ import {
 } from '../../src/lib/sensors/layout.ts';
 import { lineRuns, nextPlot, shownIds, toggled } from '../../src/lib/sensors/plots.ts';
 import { findRoll, walkProblem, windowProblem, withoutJumps } from '../../src/lib/sensors/motionRuns.ts';
-import { GuideRun, MOTION_GUIDE, NEW_GUIDE, NO_LAB, ROLL_ADVICE, WALK_ADVICE, WINDOW_ADVICE, readGuide, writeGuide, type LabState } from '../../src/lib/sensors/guide.ts';
+import { motion as motionLesson } from '../../src/lib/sheets/lessons/motion.ts';
+import { GuideRun, MOTION_GUIDE, NEW_GUIDE, NO_LAB, ROLL_ADVICE, WALK_ADVICE, WINDOW_ADVICE, isGuideLink, readGuide, writeGuide, type LabState } from '../../src/lib/sensors/guide.ts';
 import { RUN_SECONDS, sampleRun } from '../../src/lib/sensors/sampleRuns.ts';
 import { createMixedMerger } from '../../src/lib/sensors/mixedMerger.ts';
 import { createAnalogDecoder } from '../../src/lib/sensors/analogDecoder.ts';
@@ -485,11 +486,9 @@ near(simulatedSignal(BUMP_PERIOD_S + BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9)
   assert.equal(none.duration, '2');
 
   // A mixed set picks the channel of the quantity the lab graphs.
-  const ramp = resolveLab(findLab('cart-ramp')!, [gate('dig2'), motion]);
-  assert.equal(ramp.channelId, 'dig1');
-  assert.equal(ramp.fit, 'quadratic');
-  assert.deepEqual(ramp.missing, []);
-  assert.equal(ramp.triggerMode, 'immediate');
+  const mixed = resolveLab(marble, [motion, gate('dig2'), gate('ch1')]);
+  assert.equal(mixed.channelId, 'dig2');
+  assert.deepEqual(mixed.missing, []);
 }
 
 // --- derived channels and plot choices ----------------------------------------
@@ -918,6 +917,9 @@ const changed = (values: number[], at: (index: number) => number | null) => valu
   assert.equal(guide.progress.window, null);
   assert.equal(guide.progress.outcomes.select, undefined);
 
+  assert.ok(isGuideLink(new URL(motionLesson.link!.href, 'https://example.com').search));
+  assert.ok(isGuideLink('?guide=motion') && isGuideLink('?a=1&guide=motion'));
+  assert.ok(!isGuideLink('') && !isGuideLink('?guide=other'));
   assert.deepEqual(readGuide(writeGuide(true, guide.progress)), { isOpen: true, progress: guide.progress });
   for (const bad of [null, '', '{}', 'null', writeGuide(true, NEW_GUIDE).replace('connect', 'other')]) {
     assert.deepEqual(readGuide(bad), { isOpen: false, progress: NEW_GUIDE });

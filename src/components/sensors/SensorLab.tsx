@@ -1130,15 +1130,25 @@ export default function SensorLab() {
             hasGraphs ? '' : 'min-h-[24rem] flex-1 content-center justify-center'
           }`}
         >
+          {guide.run ? null : (
+            <Button onClick={guide.start} disabled={probing}>
+              {guide.hasPlace() ? 'Continue the guided lab' : 'Start the guided lab'}
+            </Button>
+          )}
           {supportsUsb ? (
-            <Button data-lab-part="connect" onClick={() => void connectLabQuest()} disabled={probing}>
+            <Button
+              data-lab-part="connect"
+              variant={guide.run ? 'primary' : 'secondary'}
+              onClick={() => void connectLabQuest()}
+              disabled={probing}
+            >
               <Cable aria-hidden="true" className="mr-1.5 inline h-4 w-4 align-text-bottom" />
               Connect LabQuest
             </Button>
           ) : null}
           <Button
             data-lab-part="simulated"
-            variant={supportsUsb ? 'secondary' : 'primary'}
+            variant={supportsUsb || !guide.run ? 'secondary' : 'primary'}
             onClick={() => void connectSimulated()}
             disabled={probing}
           >

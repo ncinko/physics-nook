@@ -73,4 +73,6 @@ export interface Lesson {
   steps: Step[];
   /** Said at the end. */
   closing: string[];
+  /** Another page, offered at the end. */
+  link?: { href: string; label: string };
 }

@@ -7,23 +7,9 @@ export const relativityModule: ModuleMeta = {
   navLabel: 'Relativity',
   summary:
     'Spacetime diagrams, Lorentz transformations, relativistic energy & momentum, and general relativity.',
-  audience: 'Self-learners building intuition before or alongside a formal course.',
-  prerequisites: [
-    'Comfort reading graphs and coordinate axes',
-    'Basic algebra with square roots and ratios',
-    'Familiarity with velocity, momentum, and energy in classical mechanics',
-  ],
-  learningObjectives: [
-    'Read spacetime diagrams and explain why simultaneity depends on the observer',
-    'Derive and use the Lorentz transformations for one-dimensional inertial motion',
-    'Connect beta, gamma, momentum, and energy in one-dimensional special relativity',
-    'Describe gravity geometrically through the equivalence principle and geodesics',
-  ],
-  status: 'flagship',
   navVisibility: 'menu',
   cardEyebrow: 'Relativity',
   accent: '#3b82f6',
-  heroImage: '/social/relativity-card.svg',
   featured: true,
   pages: [
     {
@@ -38,7 +24,7 @@ export const relativityModule: ModuleMeta = {
         description:
           'Start the relativity path with spacetime diagrams, worldlines, light cones, and relativity of simultaneity.',
         canonicalPath: '/relativity',
-        image: '/social/relativity-card.svg',
+        image: '/social/relativity-card.png',
       },
     },
     {
@@ -53,7 +39,7 @@ export const relativityModule: ModuleMeta = {
         description:
           'Derive the Lorentz transformations algebraically from the constancy of the speed of light and use them to compare events between inertial frames.',
         canonicalPath: '/relativity/lorentz-transformations',
-        image: '/social/relativity-card.svg',
+        image: '/social/relativity-card.png',
       },
     },
     {
@@ -68,7 +54,7 @@ export const relativityModule: ModuleMeta = {
         description:
           'Compare classical and relativistic momentum and energy with a guided one-dimensional explorer.',
         canonicalPath: '/relativity/momentum-energy',
-        image: '/social/relativity-card.svg',
+        image: '/social/relativity-card.png',
       },
     },
     {
@@ -83,7 +69,7 @@ export const relativityModule: ModuleMeta = {
         description:
           'Explore the equivalence principle, geodesics, and tidal gravity through an interactive introduction to general relativity.',
         canonicalPath: '/relativity/general-relativity',
-        image: '/social/relativity-card.svg',
+        image: '/social/relativity-card.png',
       },
     },
   ],

@@ -19,7 +19,6 @@ In `src/data/modules/<domain>.ts`, add an entry to that module's `pages` array
     title: 'Page Title',
     description: 'One sentence describing what the page teaches.',
     canonicalPath: '/<domain>/<page-slug>',
-    image: '/social/physics-nook-card.svg',
     // noindex: true, // only for hidden experiments — see docs/adding-content.md
   },
 },

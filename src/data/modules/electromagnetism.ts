@@ -7,28 +7,9 @@ export const electromagnetismModule: ModuleMeta = {
   navLabel: 'Electromagnetism',
   summary:
     'Coulomb’s law, electric fields, Gauss’ law and flux, electric potential, capacitance, circuits with Ohm’s law, and the magnetic force and field of moving charges.',
-  audience: 'Self-learners moving from mechanics into electricity and the field picture.',
-  prerequisites: [
-    'Vectors in two dimensions, including the cross product',
-    'Coulomb’s law and charge',
-    'Work and potential energy',
-    'Uniform circular motion',
-  ],
-  learningObjectives: [
-    'Define the electric field as force per unit charge and build it from point charges',
-    'Use superposition to combine fields and read field lines',
-    'Connect electric flux to enclosed charge and use symmetry to apply Gauss’ law',
-    'Connect electric potential energy, electric potential, and the field as its gradient',
-    'Relate capacitance to geometry and dielectrics and compute the energy stored in the field',
-    'Relate microscopic electron drift to Ohm’s law and circuit behavior',
-    'Use the Lorentz force to predict how a charge moves in a magnetic field',
-    'Find magnetic fields from currents with the Biot–Savart law and Ampère’s law',
-  ],
-  status: 'active',
   navVisibility: 'menu',
   cardEyebrow: 'Electromagnetism',
   accent: '#6366f1',
-  heroImage: '/social/physics-nook-card.svg',
   pages: [
     {
       id: 'electromagnetism-field',
@@ -42,7 +23,6 @@ export const electromagnetismModule: ModuleMeta = {
         description:
           'Learn the electric field as force per unit charge, build it from point charges, and explore superposition and field lines with interactive simulations.',
         canonicalPath: '/electromagnetism',
-        image: '/social/physics-nook-card.svg',
       },
     },
     {
@@ -57,7 +37,6 @@ export const electromagnetismModule: ModuleMeta = {
         description:
           'Explore electric flux and Gauss’ law with interactive surfaces and charges, then use spherical, cylindrical, and planar symmetry to calculate electric fields.',
         canonicalPath: '/electromagnetism/gauss-law',
-        image: '/social/physics-nook-card.svg',
       },
     },
     {
@@ -72,7 +51,6 @@ export const electromagnetismModule: ModuleMeta = {
         description:
           'Learn electric potential as potential energy per unit charge, visualize V(x,y) as a color map, and connect potential to the electric field.',
         canonicalPath: '/electromagnetism/potential',
-        image: '/social/physics-nook-card.svg',
       },
     },
     {
@@ -87,7 +65,6 @@ export const electromagnetismModule: ModuleMeta = {
         description:
           'Learn capacitance from the parallel-plate capacitor: C = ε₀A/d, the energy stored in the field, how dielectrics raise C, and how capacitors combine in series and parallel, with an interactive plate explorer.',
         canonicalPath: '/electromagnetism/capacitance',
-        image: '/social/physics-nook-card.svg',
       },
     },
     {
@@ -102,7 +79,6 @@ export const electromagnetismModule: ModuleMeta = {
         description:
           'Learn electric current from the microscopic Drude model of electron drift through the surface charge that guides the field around a circuit, up to Ohm’s law, power, and series–parallel behavior.',
         canonicalPath: '/electromagnetism/current',
-        image: '/social/physics-nook-card.svg',
       },
     },
     {
@@ -117,7 +93,6 @@ export const electromagnetismModule: ModuleMeta = {
         description:
           'Learn the Lorentz force F = qv × B, the right-hand rule, and why charged particles move in circles with radius mv/|q|B, with an interactive charged-particle simulation.',
         canonicalPath: '/electromagnetism/magnetic-force',
-        image: '/social/physics-nook-card.svg',
       },
     },
     {
@@ -132,7 +107,6 @@ export const electromagnetismModule: ModuleMeta = {
         description:
           'Learn the magnetic field of a current from the Biot–Savart law, the right-hand rule, and Ampère’s law, with interactive demos of a straight wire, an Amperian path, and 3D fields of loops, solenoids, and bar magnets.',
         canonicalPath: '/electromagnetism/magnetic-field',
-        image: '/social/physics-nook-card.svg',
       },
     },
   ],

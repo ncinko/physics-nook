@@ -1,7 +1,7 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import { publicInteractiveEntries as interactiveEntries } from '../data/publicInteractives';
 import {
-  interactiveEntries,
   interactiveKindLabels,
   interactiveModuleOrder,
   type InteractiveEntry,
@@ -41,7 +41,7 @@ const countByKind = (entries: InteractiveEntry[], kind: InteractiveKind) =>
   description="Open Physics Nook inline interactives, standalone tools, and immersive physics sandboxes from one compact catalog."
   canonicalPath="/interactives"
 >
-  <main class="pt-20">
+  <div>
     <section class="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:py-12">
       <div class="mb-8 flex flex-col gap-5 border-b border-[var(--grid-line)] pb-6 lg:flex-row lg:items-end lg:justify-between">
         <div class="max-w-3xl">
@@ -141,7 +141,7 @@ const countByKind = (entries: InteractiveEntry[], kind: InteractiveKind) =>
         No interactives match this filter.
       </p>
     </section>
-  </main>
+  </div>
 </BaseLayout>
 
 <script>

@@ -1,6 +1,5 @@
 import type { PageMeta } from '../site';
 
-export type ModuleStatus = 'flagship' | 'active';
 export type ModuleNavVisibility = 'menu' | 'hidden';
 
 export interface ModulePage {
@@ -18,14 +17,9 @@ export interface ModuleMeta {
   title: string;
   navLabel: string;
   summary: string;
-  audience: string;
-  prerequisites: string[];
-  learningObjectives: string[];
-  status: ModuleStatus;
   navVisibility: ModuleNavVisibility;
   cardEyebrow: string;
   accent: string;
-  heroImage: string;
   featured?: boolean;
   pages: ModulePage[];
 }

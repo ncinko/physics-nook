@@ -1,6 +1,6 @@
 import { exploreModuleGroups } from './modules';
 import { standalonePages } from './site';
-import { interactiveEntries } from './interactives';
+import { publicInteractiveEntries as interactiveEntries } from './publicInteractives';
 import { primaryNavItems } from './navigation';
 import { normalizePath } from '../utils/paths';
 

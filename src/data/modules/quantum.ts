@@ -7,23 +7,9 @@ export const quantumModule: ModuleMeta = {
   navLabel: 'Quantum',
   summary:
     'The photoelectric effect and double-slit interference, wavefunctions, quantized energy levels, and time evolution.',
-  audience: 'Self-learners building a first modern-physics intuition before a formal quantum course.',
-  prerequisites: [
-    'Core wave vocabulary such as wavelength, frequency, and interference',
-    'Basic energy relationships and algebra',
-    'Comfort reading graphs and simple probability statements',
-  ],
-  learningObjectives: [
-    'Use the photoelectric effect and double-slit interference to explain why classical pictures break down',
-    'Interpret a wavefunction through amplitudes, probabilities, normalization, and measurement',
-    'Connect boundary conditions and normalizable solutions to quantized energy levels in the infinite well, harmonic oscillator, and hydrogen atom',
-    'Use the time-dependent Schrodinger equation to explain phase evolution, spreading, scattering, and interference',
-  ],
-  status: 'active',
   navVisibility: 'hidden',
   cardEyebrow: 'Quantum',
   accent: '#0891b2',
-  heroImage: '/social/physics-nook-card.svg',
   pages: [
     {
       id: 'quantum-foundations',
@@ -37,7 +23,6 @@ export const quantumModule: ModuleMeta = {
         description:
           'Start the quantum path with the photoelectric effect, de Broglie wavelength, and inline labs for the photoelectric and double-slit experiments.',
         canonicalPath: '/quantum',
-        image: '/social/physics-nook-card.svg',
       },
     },
     {
@@ -52,7 +37,6 @@ export const quantumModule: ModuleMeta = {
         description:
           'Learn how wavefunctions encode amplitudes, normalization, and position measurements.',
         canonicalPath: '/quantum/wavefunctions',
-        image: '/social/physics-nook-card.svg',
       },
     },
     {
@@ -67,7 +51,6 @@ export const quantumModule: ModuleMeta = {
         description:
           'Explore the Schrodinger equation, the infinite well, the harmonic oscillator, and hydrogen radial states.',
         canonicalPath: '/quantum/quantization',
-        image: '/social/physics-nook-card.svg',
       },
     },
     {
@@ -82,7 +65,6 @@ export const quantumModule: ModuleMeta = {
         description:
           'Learn the time-dependent Schrodinger equation with wave-packet spreading, finite-barrier scattering, and a two-dimensional split-step simulator.',
         canonicalPath: '/quantum/time-evolution',
-        image: '/social/physics-nook-card.svg',
       },
     },
   ],

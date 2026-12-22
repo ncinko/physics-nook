@@ -7,25 +7,9 @@ export const astronomyModule: ModuleMeta = {
   navLabel: 'Astronomy',
   summary:
     "Frames of reference, lunar phases and eclipses, Kepler's laws, orbital motion, and gravity in the solar system.",
-  audience: 'Self-learners and curious skywatchers connecting what they see to why it happens.',
-  prerequisites: [
-    'Basic geometry',
-    'Comfort with ratios and powers of ten',
-    'Reading simple diagrams and tables',
-  ],
-  learningObjectives: [
-    'Separate what we observe from a moving Earth from what is physically happening',
-    'Explain lunar phases, the synodic month, tidal locking, and eclipse timing from geometry',
-    "Treat gravity as pointing toward Earth's center and weakening as 1/r², and see the ideal projectile parabola as a small piece of an orbital ellipse",
-    "Use Kepler's laws and the astronomical unit to reason about orbital size, period, and speed",
-    'Read retrograde motion as a frame effect rather than a real reversal',
-    'Connect heliocentric and parent-relative motion to a moving 3D model of the solar system',
-  ],
-  status: 'active',
   navVisibility: 'menu',
   cardEyebrow: 'Astronomy',
   accent: '#4f46e5',
-  heroImage: '/social/physics-nook-card.svg',
   pages: [
     {
       id: 'astronomy-overview',
@@ -39,7 +23,6 @@ export const astronomyModule: ModuleMeta = {
         description:
           'An introduction to reading the sky: the difference between where we stand and what we see, the scale of the system, and gravity. Then explore two 3D explorers.',
         canonicalPath: '/astronomy',
-        image: '/social/physics-nook-card.svg',
       },
     },
     {
@@ -53,7 +36,6 @@ export const astronomyModule: ModuleMeta = {
         description:
           'The geometry of lunar phases: illumination, waxing and waning, the synodic month, tidal locking, and eclipse alignment. Then walk the Earth–Moon–Sun system in 3D.',
         canonicalPath: '/astronomy/moon-phases',
-        image: '/social/physics-nook-card.svg',
       },
     },
     {
@@ -67,7 +49,6 @@ export const astronomyModule: ModuleMeta = {
         description:
           "Newton's mountain thought experiment with his original 1728 sketch: fire a cannon faster until the ball orbits, and see why the ideal projectile parabola is a small piece of an ellipse.",
         canonicalPath: '/astronomy/newtons-cannonball',
-        image: '/social/physics-nook-card.svg',
       },
     },
     {
@@ -81,7 +62,6 @@ export const astronomyModule: ModuleMeta = {
         description:
           "Kepler's laws, orbital scale in astronomical units, heliocentric versus parent-relative motion, and retrograde motion as a frame effect. Then fly a 3D solar system.",
         canonicalPath: '/astronomy/orbits',
-        image: '/social/physics-nook-card.svg',
       },
     },
   ],

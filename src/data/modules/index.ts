@@ -75,7 +75,7 @@ export const mechanicsPath = {
   href: kinematicsModule.href,
   navLabel: 'Mechanics',
   summary:
-    'One- and two-dimensional kinematics, forces, vectors, collisions, and energy conservation.',
+    'One- and two-dimensional motion, forces, free-body diagrams, friction, and energy conservation.',
   cardEyebrow: 'Mechanics',
   navVisibility: 'menu',
   pages: [
@@ -212,7 +212,6 @@ export const gamesPath = {
         description:
           'A shared N-body gravity sandbox where everyone can add masses to one persistent canvas.',
         canonicalPath: '/orbitals',
-        image: '/social/physics-nook-card.svg',
         noindex: true,
       },
     },

@@ -1,0 +1,76 @@
+# 2026 Year-End Review
+
+Reviewed December 22, 2026, against the published site. Counts describe the site on that date, before any fixes. The review covered long-term upkeep, room for the rest of introductory mechanics, consistent styling, a less generic look, and interactivity.
+
+**Overall:** the design rules in [design-baseline.md](../design-baseline.md) are sound, and the newer pages (Forces, Friction, Electromagnetism) follow them. The simulations from spring 2026 were never brought up to those rules, and nothing automatic caught the drift.
+
+## Findings
+
+### Bugs and gaps
+| Finding | Evidence |
+| --- | --- |
+| Lesson pages scroll sideways on desktop | `SimulationBlock` is `100vw` wide, which includes the scrollbar. Seen on Waves, Quantization, Resonance, Energy and 1D Kinematics |
+| Draft Rotation pages are publicly findable | 9 Rotation entries in `interactives.ts` appear in the catalog and site search, though the module is marked hidden |
+| `/collisions` is hidden from navigation but still in the sitemap | No `noindex` in `collisions.ts` |
+| Link previews probably show no image | The social cards are SVG, which most platforms don't accept |
+| Two long relativity lessons have no interactive | Momentum-Energy and Lorentz import one but never place it. `RelativisticMomentumEnergyExplorer` is finished and has never been shown |
+| Light and Dark themes fail contrast guidelines | Light on white: green 2.3, blue 3.7, red 3.8 (4.5 needed). White on Dark's blue buttons: 2.5. Paper passes everywhere |
+| Text lines are very long | About 120 characters; 60-80 is the usual advice. The typography plugin that would limit this is installed but never loaded |
+| No privacy note, contact or licence | Leaderboards store names and hashed IP addresses, and two astronomy tools look up approximate location. This matters for a site students use |
+| Tests never run automatically | There is no CI, so a broken push to `main` can go live |
+
+### Styling and the "vibe-coded" look
+Sources: [Krebs's count of 500 Show HN sites, via GIGAZINE](http://gigazine.net/gsc_news/en/20260423-design-slop), [Supercharge's 60 signs](https://supercharge.design/blog/60-signs-of-ai-slop-in-ui-design), [Hacker News thread](https://news.ycombinator.com/item?id=49290499).
+
+| Common complaint | On this site |
+| --- | --- |
+| Cards inside cards | Up to 3 deep on Waves, Resonance, Sound Synthesis and Quantization. 103 of 113 oversized corner styles are in quantum, waves, oscillations, relativity and thermodynamics |
+| Uppercase, spaced-out labels | About 20 on a typical lesson, 46 on 1D Kinematics, with ten different letter spacings |
+| Gradients and glows | Blue corner glows in many older simulations, the lesson header, and behind the homepage cards |
+| Thin border plus a large soft shadow | The lesson header (`ModuleHero`) |
+| Pill tags and badges | Every row of Interactives: three tags plus a coloured badge |
+| Boxed statistics | Wave speed / period / wave number cards, and similar |
+| Many em dashes | Rotation drafts: 13-16 lines each on four pages; most other lessons 0-4 |
+| Cream background | Supercharge lists it. **Keep Paper anyway:** it is your most readable theme. It does mean the rest should look less generic |
+
+What already sets the site apart: the Atkinson typeface, the hand-made animals (hedgehog, newt, bunny, chickens, Hamlet), and scenes drawn straight onto the page. The restyle leans on these.
+
+### Upkeep
+- Each module requires `audience`, `prerequisites`, `learningObjectives`, `status` and `heroImage`, and no page displays any of them.
+- `test:all` is a hand-kept list, so a new suite is easy to forget.
+- `tailwind.config.mjs` is never read, yet 70 `theme-*` classes depend on it and silently do nothing.
+- Every lesson loads the KaTeX script up front for its quiz; Energy also loads the 3D library before you reach the coaster.
+
+## Decisions
+
+- Mechanics stays one module, divided into named units. Labs are listed with their unit but are not steps in the lesson sequence.
+- The homepage keeps its three cards and gains one row of text links to the other modules. Interactives returns to the top bar.
+- Paper stays the default theme.
+- Foundations come first. New lessons are outlined below, not scheduled.
+
+## Rules for restyling a simulation
+
+1. One box per simulation: `SimulationBlock` is the box, and nothing inside it gets its own border and background except the plot.
+2. Controls use `ControlBar` / `Slider` from `shared/InlineControls.tsx`. Numbers use one `Readout`, not a card each.
+3. No decorative gradients, glows or lift on hover. No shadow on anything sitting flat on the page.
+4. At most one uppercase label per simulation; other headings are sentence case.
+5. Remove side text that repeats the lesson, or move it into the lesson.
+
+## Outline for the rest of mechanics
+| Unit | Lessons | Already available |
+| --- | --- | --- |
+| Motion | Circular motion | `CentripetalAccelerationExplorer`; text in `rotating-frames.mdx` |
+| Energy | Work and kinetic energy; potential energy and springs; conservation and power | `EnergyDropExplorer`, `AreaStrips` (work as area), coaster. Today's page has no work, springs or power |
+| Momentum | Impulse; collisions; center of mass | `/collisions` draft, collision scenes, Sensor Lab force and area tools |
+| Rotation | The five existing drafts | Need a prose edit, then removing `noindex` |
+
+## Open questions
+
+- An About section on Resources: who runs the site, a contact, what is stored, and a licence.
+- A narrower text column (about 75 characters), to be tried on one page first.
+
+## Later ideas
+
+- Links that open a simulation with preset values, for teachers.
+- "Open in Nook Sheets" from more simulations. It already works from Sensor Lab.
+- Astro 6 to 7 and TypeScript 6 to 7, each as its own piece of work.

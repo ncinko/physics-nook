@@ -15,10 +15,10 @@ const isVisible = (element: Element): boolean => {
 };
 
 const find = (root: Element, target: Target): Element[] => {
-  if ('cells' in target) return [];
   if ('part' in target) return [...root.querySelectorAll(PARTS[target.part])];
+  if (!target.action) return [];
   const found = [...root.querySelectorAll(`[data-action="${target.action}"]`)].filter(isVisible);
-  const steps = target.path.flatMap((name) => [...root.querySelectorAll(`[data-menu="${name}"]`)]).filter(isVisible);
+  const steps = (target.path ?? []).flatMap((name) => [...root.querySelectorAll(`[data-menu="${name}"]`)]).filter(isVisible);
   // With a button in the toolbar, the way through the menus is not needed until one is open.
   return found.length && !root.querySelector('.ns-menu') ? found : [...found, ...steps];
 };

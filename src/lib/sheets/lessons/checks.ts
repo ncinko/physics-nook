@@ -3,6 +3,7 @@
  * does so, never at the exact text of a formula, so any valid way passes.
  */
 import { cellKey, cellName, intersects, rangeName } from '../address.ts';
+import { displayText } from '../display.ts';
 import type { CellPos, CellRange } from '../address.ts';
 import { Engine } from '../engine.ts';
 import { tokenize } from '../parser.ts';
@@ -224,6 +225,30 @@ export const heading = (address: string, quantity: RegExp, unit: RegExp, example
   const inBrackets = /[([]([^)\]]*)[)\]]/.exec(text)?.[1];
   if (inBrackets !== undefined && unit.test(inBrackets.trim())) return DONE;
   return no(inBrackets === undefined ? `Add the unit in brackets, as in ${code(example)}. Without it nobody can tell what the numbers mean.` : `Check the unit in ${code(address)}. It should read like ${code(example)}.`);
+};
+
+/** A filled column stops at the end of the data: this cell, just below it, is still empty. */
+export const stopsBefore = (address: string): Check => ({ session }) => {
+  const { sheetId, range: { r1, c1 } } = locate(session.workbook, address);
+  if (session.engine.value(sheetId, r1, c1) === null) return DONE;
+  return no(`You filled past the last reading: ${code(address)} has no data beside it. Press [[undo]] and stop at row ${r1}.`);
+};
+
+/** Numbers are shown with this many decimal places. */
+export const decimals = (cells: string, places: number): Check => ({ session }) => {
+  const { sheetId, range } = locate(session.workbook, cells);
+  const sheet = session.workbook.sheets.find(({ id }) => id === sheetId);
+  const targets = cellsOf(range);
+  const shown = targets.map(({ row, col }) => {
+    const text = displayText(session.engine.value(sheetId, row, col), sheet?.cells.get(cellKey(row, col))?.style?.numberFormat);
+    return text.split('.')[1]?.length ?? 0;
+  });
+  const right = shown.filter((count) => count === places).length;
+  if (right === targets.length) return DONE;
+  const few = shown.findIndex((count) => count < places);
+  if (few >= 0) return no(`${code(cellName(targets[few].row, targets[few].col))} now shows ${shown[few] === 1 ? 'only 1 decimal place' : `only ${shown[few]} decimal places`}. Go back up to ${places} with the button beside it, Increase decimal places.`);
+  if (right) return no(`Only some of the cells changed. Select all of ${code(cells)} first, then click the button.`);
+  return no(undefined, shown.every((count) => count === shown[0]) ? `${shown[0]} decimal places now` : undefined);
 };
 
 /** These cells are selected, and nothing else. */

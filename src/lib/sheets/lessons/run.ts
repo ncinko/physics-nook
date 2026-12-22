@@ -138,7 +138,7 @@ export class LessonRun {
     if (step.check && !this.session.commitEdit()) this.session.cancelEdit();
     if (step.check && this.phase === 'open') {
       this.solve('skipped');
-    } else if (step.check && this.phase === 'already') this.finish('done');
+    } else if (step.check && this.phase === 'already') this.finish(this.progress.outcomes[step.id] ?? 'done');
     this.goTo(this.progress.index + 1);
   }
 

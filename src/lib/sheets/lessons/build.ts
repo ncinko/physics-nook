@@ -54,6 +54,13 @@ export const pick = (session: Session, text: string): void => {
   session.select(selectRange(range));
 };
 
+/** Drags the fill handle of a cell down to a row, counted from 1. */
+export const fillDown = (session: Session, from: string, lastRow: number): void => {
+  pick(session, from);
+  const { range } = locate(session.workbook, from);
+  session.fill(range, { ...range, r2: lastRow - 1 });
+};
+
 /** Types into cells, as a person would. */
 export const enter = (session: Session, entries: Entries): void => {
   session.transact('type', () => {

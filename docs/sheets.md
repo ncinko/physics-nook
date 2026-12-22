@@ -99,12 +99,12 @@ Lessons are data in `src/lib/sheets/lessons/`. Copy `cells.ts`, and add the new 
 - Each step has a title, a body, and usually a `target`, a `check`, three `hints` (nudge, how, show me) and `solve`, which does the step for the student. Skipping also uses `solve`, so later steps always find the sheet they expect.
 - In texts, put things to type in backquotes and keys in `[[Enter]]`. A shortcut id such as `[[fillDown]]` shows the keys of this computer.
 - `after` is shown when the step is done, and the lesson then waits for Next. Without it the lesson goes on by itself.
-- A target is `{ cells: 'C2:C6' }`, `{ action: 'chart', path: ['Insert'] }` (a toolbar button or menu item, and the menus that lead to it) or `{ part: 'formulaBar' }`.
+- A target is `{ cells: 'C2:C6' }`, `{ action: 'chart', path: ['Insert'] }` (a toolbar button or menu item, and the menus that lead to it) or `{ part: 'formulaBar' }`. Add an `action` to a `cells` target to mark both.
 
 The checks are in `checks.ts`:
 
 - `formulas({ cells, like, mistakes, wrong })` accepts any formula that gives the same results as `like`, also after the inputs change. It explains a missing `=`, units, typed numbers, a reference that needs `$`, a wrong range and early rounding by itself. List the mistakes of this step under `mistakes`.
-- `numbers`, `heading`, `selected` and `did` (a command, shortcut or menu item was used); `all` combines checks.
+- `numbers`, `heading`, `decimals` (how many are shown), `stopsBefore` (not filled past the data), `selected` and `did` (a command, shortcut or menu item was used); `all` combines checks.
 
 A step that is already true when it opens never completes by itself (`run.ts`). `tests/sheets/lesson.test.ts` goes through every lesson with `solve` and by skipping. Add another valid way and the listed mistakes with `tryOut`.
 

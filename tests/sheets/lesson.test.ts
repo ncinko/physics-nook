@@ -1,7 +1,8 @@
 /** Lessons: the checks, following a lesson, and every lesson the right way, another way and the wrong way. */
 import assert from 'node:assert/strict';
 import { enter, pick } from '../../src/lib/sheets/lessons/build.ts';
-import { all, did, formulas, heading, numbers, selected } from '../../src/lib/sheets/lessons/checks.ts';
+import { stepDecimals } from '../../src/lib/sheets/formatting.ts';
+import { all, decimals, did, formulas, heading, numbers, selected } from '../../src/lib/sheets/lessons/checks.ts';
 import { LESSONS, findLesson } from '../../src/lib/sheets/lessons/index.ts';
 import { TIMES } from '../../src/lib/sheets/lessons/pendulum.ts';
 import { LessonRun } from '../../src/lib/sheets/lessons/run.ts';
@@ -135,11 +136,32 @@ const following = (): void => {
   second.next();
   assert.equal(other.textAt(0, 1), '=A1*2', 'skipping does the step');
   assert.deepEqual(second.progress.outcomes, { double: 'skipped' });
+  second.back();
+  second.next();
+  assert.deepEqual(second.progress.outcomes, { double: 'skipped' }, 'looking at it again does not make it done');
   for (let i = 0; i < 5; i += 1) second.showHint();
   assert.equal(second.hints, 3);
   second.solve();
   assert.deepEqual(second.progress.outcomes, { double: 'skipped', pick: 'shown' });
   assert.equal(new LessonRun(tiny, other, { index: 99, outcomes: {}, finished: true }).step, null);
+};
+
+const showing = (): void => {
+  const check = decimals('A1:A2', 2);
+  const session = new Session(workbookOf({ A1: '=1/3', A2: '=2/7' }));
+  const now = (): CheckResult => check({ session, events: [] });
+  pick(session, 'A1:A2');
+  stepDecimals(session, -1);
+  assert.deepEqual(now(), { done: false, problem: undefined, progress: '9 decimal places now' });
+  while (!now().done) stepDecimals(session, -1);
+  assert.equal(session.shownAt(0, 0), '0.33');
+  stepDecimals(session, -1);
+  assert.match(now().problem!, /`A1` now shows only 1 decimal place/);
+  stepDecimals(session, 1);
+  assert.ok(now().done);
+  pick(session, 'A2');
+  stepDecimals(session, 1);
+  assert.match(now().problem!, /Only some of the cells changed/);
 };
 
 const everyLesson = (): void => {
@@ -196,7 +218,10 @@ const tryOut = (id: string, attempts: Record<string, [Record<string, string | nu
 
 const cellsLesson = (): void => {
   const last = TIMES.at(-1)!;
-  const mean = (first: number, second: number): number => (first + second) / 2;
+  const g = '=4*PI()^2*A2/C2^2';
+  const column = (col: string, lastRow: number, formula: (row: number) => string): Record<string, string> =>
+    Object.fromEntries(Array.from({ length: lastRow - 1 }, (_, i) => [`${col}${i + 2}`, formula(i + 2)]));
+  const gs = (lastRow: number): Record<string, string> => column('D', lastRow, (row) => `=4*PI()^2*A${row}/C${row}^2`);
   tryOut('cells', {
     reading: [[{ A6: '1 m', B6: last }, /With a unit in it/], [{ B6: `${last}s`, A6: 1 }, /With a unit in it/], [{ B6: 2 }, /Check the digits/], [{ B6: last }, null]],
     heading: [[{ C1: 'Period' }, /Add the unit/], [{ C1: 'T (s)' }, null]],
@@ -205,18 +230,30 @@ const cellsLesson = (): void => {
       [{ C2: '=B2*10' }, /That multiplies/], [{ C2: '=A2/10' }, /is the length/], [{ C2: '=0.1*B2' }, null],
     ],
     point: [[{ C3: '=B2/10' }, /time from row 2/], [{ C3: '=B3/10' }, null]],
+    drag: [
+      [{ C7: '=B7/10', C4: '=B4/10', C5: '=B5/10', C6: '=B6/10' }, /past the last reading.*stop at row 6/], [{ C6: 2.005, C7: '' }, /typed number/],
+      [{ C6: '=B5/10' }, /not right yet/], [{ C6: '=B6/10' }, null],
+    ],
     correct: [[{ B3: 12.56 }, /Check the digits/], [{ B3: TIMES[1] }, null]],
-    order: [[{ B9: '=B6+B8/2' }, /Without brackets/], [{ B9: '=B6+B8' }, /That is the sum/], [{ B9: mean(last, last + 0.12) }, /typed number/], [{ B9: '=AVERAGE(B6,B8)' }, null]],
     gravity: [
       [{ D2: '=4*PI()^2*A2/C2' }, /not squared/], [{ D2: '=4*PI()^2*A2/C2*C2' }, /from left to right/], [{ D2: '=4*PI()^2*A2/B2^2' }, /needs one period/],
       [{ D2: '=4*3.14^2*A2/C2^2' }, /π rounded too early/], [{ D2: '=4*PI()^2*0.2/C2^2' }, /if `A2` changed/], [{ D2: '=4*PI()^2*A2/0.9^2' }, /if `C2` changed/],
       [{ D2: '=A2*(2*PI()/(B2/10))^2' }, null],
+    ],
+    double: [
+      [{ ...gs(6), D4: '=4*PI()^2*A2/C4^2' }, /not right yet/], [{ D7: '=4*PI()^2*A7/C7^2', ...gs(6) }, /past the last reading/], [{ D3: '=ROUND(4*PI()^2*A3/C3^2,1)', D7: '' }, /rounds too early/], [gs(6), null],
+    ],
+    decimals: [[column('D', 6, (row) => `=ROUND(4*PI()^2*A${row}/C${row}^2,2)`), /rounds too early/]],
+    average: [
+      [{ D8: '=SUM(D2:D6)' }, /That is the sum/], [{ D8: '=AVERAGE(C2:C6)' }, /averages the periods/], [{ D8: '=AVERAGE(D2:D5)' }, /uses `D2:D5`/],
+      [{ D8: 9.76 }, /typed number/], [{ D8: 'AVERAGE(D2:D6)' }, /does not start with/], [{ D8: '=(D2+D3+D4+D5+D6)/5' }, null],
     ],
   });
 };
 
 export const runLessonTests = (): void => {
   checking();
+  showing();
   following();
   everyLesson();
   cellsLesson();

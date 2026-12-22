@@ -4,8 +4,8 @@ import type { Workbook } from '../workbook.ts';
 
 /** What a step points at. */
 export type Target =
-  /** "C2:C6"; on the first sheet unless it names another. */
-  | { cells: string }
+  /** "C2:C6"; on the first sheet unless it names another. With an `action`, both are marked. */
+  | { cells: string; action?: string; path?: string[] }
   /** A button or menu item, by its id in `actions.tsx`. `path` is the way there through the menus. */
   | { action: string; path: string[] }
   | { part: 'formulaBar' | 'nameBox' | 'tabs' | 'statistics' };

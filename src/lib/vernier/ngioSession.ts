@@ -21,10 +21,12 @@
 
 import {
   ALL_CHANNELS,
+  ANALOG_PORTS,
   NGIO_CMD_ID,
   NGIO_CHANNEL_ID,
   NGIO_EDGE_TICK_SECONDS,
   NGIO_INIT_PAYLOAD,
+  NGIO_LOCK,
   NGIO_STATUS,
   acknowledgementStatus,
   describeNgioStatus,
@@ -34,16 +36,24 @@ import {
   parseNgioPackets,
   parseSensorIdPayload,
   decodeMeasurementPayload,
+  decodeAnalogPayload,
   setChannelEnableMaskParams,
   setMeasurementPeriodParams,
   setSamplingModeParams,
+  type NgioAnalogBlob,
   type NgioEdgeEvent,
   type NgioPacket,
 } from './ngioPackets.ts';
 import { NGIO_SAMPLING_MODE } from './ngioPackets.ts';
+import {
+  analogSensorName,
+  parseSensorRecord,
+  SENSOR_RECORD_LENGTH,
+  type SensorRecord,
+} from './sensorRecord.ts';
 import { findSensor, isMotionSensor, isPhotogateSensor } from './sensorIds.ts';
 
-export type SessionProfileId = 'motion' | 'photogate' | 'digital' | 'probe';
+export type SessionProfileId = 'motion' | 'photogate' | 'lab' | 'probe';
 
 interface ProfileChannel {
   channel: number;
@@ -57,10 +67,11 @@ interface SessionProfile {
   /**
    * 'motion' pairs ping/echo into round trips; 'edges' passes edges through;
    * 'raw' decodes nothing — the probe only wants the bytes in the traffic log.
-   * 'digital' passes every edge through like 'edges', but its channels may hold
-   * different sensors, so the consumer pairs or interprets them per channel.
+   * 'lab' passes every edge through like 'edges', but its channels may hold
+   * different sensors, so the consumer pairs or interprets them per channel. An
+   * analog channel instead yields its readings.
    */
-  decode: 'motion' | 'edges' | 'digital' | 'raw';
+  decode: 'motion' | 'edges' | 'lab' | 'raw';
   /** Fail the handshake if every channel is empty (all channels optional). */
   requireAny?: boolean;
   fallbackName: string;
@@ -70,8 +81,13 @@ interface SessionProfile {
   configuring: string;
 }
 
-const portName = (channel: number): string =>
-  channel === NGIO_CHANNEL_ID.DIGITAL2 ? 'DIG 2' : 'DIG 1';
+const isAnalogChannel = (channel: number): boolean =>
+  channel >= NGIO_CHANNEL_ID.ANALOG1 && channel <= NGIO_CHANNEL_ID.ANALOG4;
+
+const portName = (channel: number): string => {
+  if (isAnalogChannel(channel)) return `CH ${channel}`;
+  return channel === NGIO_CHANNEL_ID.DIGITAL2 ? 'DIG 2' : 'DIG 1';
+};
 
 const nameOf = (sensorId: number): string => {
   const sensor = findSensor(sensorId);
@@ -108,24 +124,22 @@ const PROFILES: Record<SessionProfileId, SessionProfile> = {
     lookingFor: 'Looking for photogates on DIG 1 and DIG 2',
     configuring: 'Configuring the photogates',
   },
-  // Sensor Lab: any mix of Motion Detectors and Photogates on the two digital
-  // ports. Each port gets the sampling mode its own sensor needs, and the edges
-  // come through untouched for `sensors/digitalDecoder.ts` to read per port.
-  digital: {
+  // Sensor Lab: whatever is plugged in, and it may change while streaming. Any
+  // analog sensor is taken, since its own memory says how to read it; on the
+  // digital ports, Motion Detectors and Photogates. Nothing plugged in is a
+  // valid, idle session.
+  lab: {
     channels: [
+      ...ANALOG_PORTS.map((channel) => ({ channel, required: false })),
       { channel: NGIO_CHANNEL_ID.DIGITAL1, required: false },
       { channel: NGIO_CHANNEL_ID.DIGITAL2, required: false },
     ],
     accepts: (sensorId) => isMotionSensor(sensorId) || isPhotogateSensor(sensorId),
-    decode: 'digital',
-    requireAny: true,
-    fallbackName: 'Digital sensor',
-    describeMissing: () =>
-      'No Motion Detector or Photogate detected on DIG 1 or DIG 2. Plug one in and reconnect.',
-    describeWrong: (channel, sensorId) =>
-      `${portName(channel)} has ${nameOf(sensorId)} attached, which the Sensor Lab cannot read yet. ` +
-      'Use Hardware tools to probe it.',
-    lookingFor: 'Looking for sensors on DIG 1 and DIG 2',
+    decode: 'lab',
+    fallbackName: 'Sensor',
+    describeMissing: () => 'No sensor detected.',
+    describeWrong: () => 'Unreadable sensor.',
+    lookingFor: 'Looking for sensors on every port',
     configuring: 'Configuring the sensors',
   },
   // Hardware probe: identify whatever is on any port and stream it undecoded,
@@ -133,8 +147,7 @@ const PROFILES: Record<SessionProfileId, SessionProfile> = {
   // written from a measurement rather than a guess.
   probe: {
     channels: [
-      { channel: NGIO_CHANNEL_ID.ANALOG1, required: false },
-      { channel: NGIO_CHANNEL_ID.ANALOG2, required: false },
+      ...ANALOG_PORTS.map((channel) => ({ channel, required: false })),
       { channel: NGIO_CHANNEL_ID.DIGITAL1, required: false },
       { channel: NGIO_CHANNEL_ID.DIGITAL2, required: false },
     ],
@@ -142,7 +155,7 @@ const PROFILES: Record<SessionProfileId, SessionProfile> = {
     decode: 'raw',
     requireAny: true,
     fallbackName: 'Sensor',
-    describeMissing: () => 'No sensor detected on CH 1, CH 2, DIG 1 or DIG 2.',
+    describeMissing: () => 'No sensor detected on CH 1, CH 2, CH 3, DIG 1 or DIG 2.',
     describeWrong: () => 'Unexpected sensor.',
     lookingFor: 'Looking for sensors on every port',
     configuring: 'Configuring the detected sensors',
@@ -161,6 +174,8 @@ export type SessionPhase =
   | 'idle'
   | 'init'
   | 'identify-sensor'
+  | 'read-memory'
+  | 'analog-input'
   | 'enable-channel'
   | 'set-period'
   | 'set-sampling-mode'
@@ -200,6 +215,16 @@ export interface SessionState {
    * status alone.
    */
   retuning: boolean;
+  /** Sensor ID seen on every profile port at connect, 0 for an empty one. */
+  portIds: Record<number, number>;
+  /** Memory record of each active analog channel, null if it could not be read. */
+  channelRecords: Record<number, SensorRecord | null>;
+  /** Start of a reply still arriving: a memory read spans two USB transfers. */
+  partial: Uint8Array | null;
+  /** A port no longer holds what it did at connect. */
+  changed: boolean;
+  /** The sensor-ID check awaiting its reply while streaming. */
+  idPoll: { channel: number; counter: number } | null;
   /** Ping edge awaiting its echo, in capture-clock ticks. */
   pendingPingTicks: number | null;
   /** Timestamp of the first ping, so sample times start at zero. */
@@ -221,12 +246,16 @@ export interface StepResult {
   samples: RawSample[];
   /** Raw beam edges, from an 'edges' profile only. Ticks are not rebased. */
   edges: NgioEdgeEvent[];
+  /** Analog readings, from a 'lab' profile reading an analog channel. */
+  analog: NgioAnalogBlob[];
 }
 
 export type SessionEvent =
   | { type: 'report'; bytes: Uint8Array }
   | { type: 'stop' }
   | { type: 'timeout' }
+  /** While streaming, ask what is on the next port. */
+  | { type: 'poll' }
   /** Change the sample rate without tearing the session down. */
   | { type: 'set-period'; periodSeconds: number };
 
@@ -264,6 +293,11 @@ const createState = (options: SessionOptions = {}): SessionState => {
     sensorName: 'Unknown',
     sampleCount: 0,
     retuning: false,
+    portIds: {},
+    channelRecords: {},
+    partial: null,
+    changed: false,
+    idPoll: null,
     pendingPingTicks: null,
     originTicks: null,
     error: null,
@@ -277,12 +311,15 @@ const nothing = (state: SessionState): StepResult => ({
   writes: [],
   samples: [],
   edges: [],
+  analog: [],
 });
 
 /** Ordered list of the phases that each send exactly one command. */
 const PHASE_ORDER: SessionPhase[] = [
   'init',
   'identify-sensor',
+  'read-memory',
+  'analog-input',
   'enable-channel',
   'set-period',
   'set-sampling-mode',
@@ -301,6 +338,21 @@ const commandForPhase = (
         command: NGIO_CMD_ID.GET_SENSOR_ID,
         params: getSensorIdParams(profileOf(state).channels[state.identifyIndex].channel),
       };
+    case 'read-memory': {
+      const channel = state.activeChannels.filter(isAnalogChannel)[state.modeIndex];
+      if (channel === undefined) return null;
+      return {
+        command: NGIO_CMD_ID.READ_NV_MEM,
+        // Channel, 4-byte address, 2-byte count.
+        params: [channel, 0, 0, 0, 0, SENSOR_RECORD_LENGTH, 0],
+      };
+    }
+    case 'analog-input': {
+      const channel = state.activeChannels.filter(isAnalogChannel)[state.modeIndex];
+      if (channel === undefined) return null;
+      // Range 0 is what Graphical Analysis selects for 0-5 V sensors.
+      return { command: NGIO_CMD_ID.SET_ANALOG_INPUT, params: [channel, 0] };
+    }
     case 'enable-channel':
       return {
         command: NGIO_CMD_ID.SET_SENSOR_CHANNEL_ENABLE_MASK,
@@ -315,14 +367,16 @@ const commandForPhase = (
       const channel = state.activeChannels[state.modeIndex] ?? state.channel;
       const sensor = findSensor(state.channelSensorIds[channel] ?? state.sensorId);
       const decode = profileOf(state).decode;
-      const isAnalog = channel >= NGIO_CHANNEL_ID.ANALOG1 && channel <= NGIO_CHANNEL_ID.ANALOG4;
+      const isAnalog = isAnalogChannel(channel);
+      // The sensor table is for digital sensors and IDs overlap, so an analog
+      // port's mode never comes from it.
       const fallback =
         decode === 'edges' || (decode === 'raw' && !isAnalog)
           ? NGIO_SAMPLING_MODE.APERIODIC_EDGE_DETECT
-          : decode === 'raw'
+          : decode === 'raw' || isAnalog
             ? NGIO_SAMPLING_MODE.PERIODIC_LEVEL_SNAPSHOT
             : NGIO_SAMPLING_MODE.PERIODIC_MOTION_DETECT;
-      const mode = sensor ? sensor.samplingMode : fallback;
+      const mode = sensor && !isAnalog ? sensor.samplingMode : fallback;
       return {
         command: NGIO_CMD_ID.SET_SAMPLING_MODE,
         params: setSamplingModeParams(channel, mode),
@@ -365,6 +419,7 @@ const enterPhase = (state: SessionState, phase: SessionPhase): StepResult => {
     ],
     samples: [],
     edges: [],
+    analog: [],
   };
 };
 
@@ -416,6 +471,17 @@ const consumeEdges = (state: SessionState, payload: Uint8Array): StepResult => {
     writes: [],
     samples: [],
     edges,
+    analog: [],
+  };
+};
+
+/** Analog readings carry their packet counter, which is all the timing they have. */
+const consumeAnalog = (state: SessionState, counter: number, payload: Uint8Array): StepResult => {
+  const blob = decodeAnalogPayload(payload);
+  if (!blob) return nothing(state);
+  return {
+    ...nothing({ ...state, sampleCount: state.sampleCount + blob.rows.length }),
+    analog: [{ counter, ...blob }],
   };
 };
 
@@ -430,7 +496,12 @@ const consumeEdges = (state: SessionState, payload: Uint8Array): StepResult => {
 const consumeMeasurement = (state: SessionState, packet: NgioPacket): StepResult => {
   if (packet.kind !== 'measurement') return nothing(state);
   const decode = profileOf(state).decode;
-  if (decode === 'edges' || decode === 'digital') return consumeEdges(state, packet.payload);
+  // With both kinds plugged in the device sends them in separate packets, told
+  // apart by the payload's first byte: 0 for analog, 1 for digital edges.
+  if (decode === 'lab' && packet.payload[0] === 0) {
+    return consumeAnalog(state, packet.counter, packet.payload);
+  }
+  if (decode === 'edges' || decode === 'lab') return consumeEdges(state, packet.payload);
   // Raw: count the blob, keep the bytes in the transport's traffic log.
   if (profileOf(state).decode === 'raw') {
     return nothing({ ...state, sampleCount: state.sampleCount + 1 });
@@ -463,7 +534,7 @@ const consumeMeasurement = (state: SessionState, packet: NgioPacket): StepResult
     }
   }
 
-  return { state: current, writes: [], samples, edges: [] };
+  return { state: current, writes: [], samples, edges: [], analog: [] };
 };
 
 const consumeResponse = (state: SessionState, packet: NgioPacket): StepResult => {
@@ -473,8 +544,24 @@ const consumeResponse = (state: SessionState, packet: NgioPacket): StepResult =>
   // Graphical Analysis polling GET_SENSOR_ID throughout a run, and we change
   // the sample rate mid-stream. None of those replies may touch the phase or
   // the sample clock, which resetting `originTicks` here would silently do.
+  // The one exception is our own check that an analog sensor is still plugged
+  // in. Only a full reply counts: a one-byte one is a "busy", not an ID of zero.
   if (state.phase === 'streaming') {
-    return nothing(state);
+    const poll = state.idPoll;
+    if (
+      !poll ||
+      packet.command !== NGIO_CMD_ID.GET_SENSOR_ID ||
+      packet.requestCounter !== poll.counter ||
+      packet.payload.length < 4
+    ) {
+      return nothing(state);
+    }
+    const differs = parseSensorIdPayload(packet.payload) !== (state.portIds[poll.channel] ?? 0);
+    return nothing({
+      ...state,
+      idPoll: { ...poll, counter: -1 },
+      changed: state.changed || differs,
+    });
   }
 
   // Ignore anything that is not the reply we are waiting on. The device also
@@ -489,6 +576,19 @@ const consumeResponse = (state: SessionState, packet: NgioPacket): StepResult =>
 
   if (status === NGIO_STATUS.NOT_READY_FOR_NEW_CMD) {
     return retryPhase(state);
+  }
+
+  // One record per analog channel. A refusal just means no usable record.
+  if (state.phase === 'read-memory') {
+    const analog = state.activeChannels.filter(isAnalogChannel);
+    const channelRecords = {
+      ...state.channelRecords,
+      [analog[state.modeIndex]]: parseSensorRecord(packet.payload),
+    };
+    const read = { ...state, channelRecords };
+    return state.modeIndex + 1 < analog.length
+      ? enterPhase({ ...read, modeIndex: state.modeIndex + 1 }, 'read-memory')
+      : advanceTo({ ...read, modeIndex: 0 }, 'analog-input');
   }
 
   if (status !== null && status !== NGIO_STATUS.SUCCESS) {
@@ -511,15 +611,22 @@ const consumeResponse = (state: SessionState, packet: NgioPacket): StepResult =>
       return fail(state, profile.describeMissing(channel));
     }
 
-    if (sensorId !== 0 && !profile.accepts(sensorId)) {
+    const anyAnalog = profile.decode === 'lab' && isAnalogChannel(channel);
+    // Sensor Lab passes over what it cannot read rather than failing: the port
+    // is still watched, and something else may be plugged into it.
+    const skipped =
+      sensorId === 0 || (profile.decode === 'lab' && !anyAnalog && !profile.accepts(sensorId));
+
+    if (!skipped && !anyAnalog && !profile.accepts(sensorId)) {
       return fail(state, profile.describeWrong(channel, sensorId));
     }
 
     const identified: SessionState =
-      sensorId === 0
-        ? state
+      skipped
+        ? { ...state, portIds: { ...state.portIds, [channel]: sensorId } }
         : {
             ...state,
+            portIds: { ...state.portIds, [channel]: sensorId },
             activeChannels: [...state.activeChannels, channel],
             channelSensorIds: { ...state.channelSensorIds, [channel]: sensorId },
             // The first sensor found names the session.
@@ -539,10 +646,26 @@ const consumeResponse = (state: SessionState, packet: NgioPacket): StepResult =>
       return fail(identified, profile.describeMissing(channel));
     }
 
-    return advanceTo(identified, nextPhaseAfter(state.phase));
+    if (profile.decode === 'lab') {
+      if (identified.activeChannels.length === 0) {
+        // Nothing to measure: idle, watching the ports.
+        return nothing({ ...identified, phase: 'streaming', pendingCommand: null });
+      }
+      const hasAnalog = identified.activeChannels.some(isAnalogChannel);
+      return advanceTo(identified, hasAnalog ? 'read-memory' : 'enable-channel');
+    }
+
+    return advanceTo(identified, 'enable-channel');
   }
 
   // One sampling-mode command per active channel, each waiting on its reply.
+  if (state.phase === 'analog-input') {
+    const analog = state.activeChannels.filter(isAnalogChannel);
+    return state.modeIndex + 1 < analog.length
+      ? enterPhase({ ...state, modeIndex: state.modeIndex + 1 }, 'analog-input')
+      : advanceTo({ ...state, modeIndex: 0 }, 'enable-channel');
+  }
+
   if (state.phase === 'set-sampling-mode' && state.modeIndex + 1 < state.activeChannels.length) {
     return enterPhase({ ...state, modeIndex: state.modeIndex + 1 }, 'set-sampling-mode');
   }
@@ -562,7 +685,7 @@ const consumeResponse = (state: SessionState, packet: NgioPacket): StepResult =>
     });
   }
 
-  return advanceTo(state, nextPhase);
+  return advanceTo(state, nextPhase === 'read-memory' ? 'enable-channel' : nextPhase);
 };
 
 export const step = (state: SessionState, event: SessionEvent): StepResult => {
@@ -573,6 +696,23 @@ export const step = (state: SessionState, event: SessionEvent): StepResult => {
     // A stop that lands mid-retune abandons it; what follows is a stop, not a
     // rate change that will come back.
     return advanceTo({ ...state, retuning: false }, 'stopping');
+  }
+
+  if (event.type === 'poll') {
+    if (state.phase !== 'streaming' || state.profileId !== 'lab') return nothing(state);
+    const ports = profileOf(state).channels.map((entry) => entry.channel);
+    const channel = ports[(ports.indexOf(state.idPoll?.channel ?? -1) + 1) % ports.length];
+    const counter = nextRollingCounter(state.rollingCounter);
+    return {
+      ...nothing({ ...state, rollingCounter: counter, idPoll: { channel, counter } }),
+      writes: [
+        encodeCommand({
+          command: NGIO_CMD_ID.GET_SENSOR_ID,
+          rollingCounter: counter,
+          params: getSensorIdParams(channel),
+        }),
+      ],
+    };
   }
 
   if (event.type === 'set-period') {
@@ -605,12 +745,24 @@ export const step = (state: SessionState, event: SessionEvent): StepResult => {
 
   // One bulk transfer can carry several packets, and the device's 8-byte
   // length headers are skipped by the parser rather than modelled here.
-  const packets = parseNgioPackets(event.bytes);
+  let bytes = event.bytes;
+  let partial: Uint8Array | null = null;
+  if (state.phase === 'read-memory') {
+    // Each transfer is announced by an 8-byte header of its own; leave it out.
+    const isHeader = bytes.length === 8 && bytes[4] === 0x07 && bytes[7] === 0x47;
+    if (isHeader) return nothing(state);
+    if (state.partial) bytes = Uint8Array.from([...state.partial, ...bytes]);
+    if (bytes[0] === NGIO_LOCK.RESPONSE && bytes.length < bytes[1]) {
+      return nothing({ ...state, partial: bytes });
+    }
+  }
+  const packets = parseNgioPackets(bytes);
 
-  let current = state;
+  let current: SessionState = { ...state, partial };
   const writes: Uint8Array[] = [];
   const samples: RawSample[] = [];
   const edges: NgioEdgeEvent[] = [];
+  const analog: NgioAnalogBlob[] = [];
 
   for (const packet of packets) {
     if (current.phase === 'failed') break;
@@ -626,9 +778,10 @@ export const step = (state: SessionState, event: SessionEvent): StepResult => {
     writes.push(...result.writes);
     samples.push(...result.samples);
     edges.push(...result.edges);
+    analog.push(...result.analog);
   }
 
-  return { state: current, writes, samples, edges };
+  return { state: current, writes, samples, edges, analog };
 };
 
 /** Null until a photogate session has identified what is plugged in. */
@@ -646,6 +799,8 @@ export const describePhase = (state: SessionState): string => {
       return 'Waking the interface';
     case 'identify-sensor':
       return profileOf(state).lookingFor;
+    case 'read-memory':
+    case 'analog-input':
     case 'enable-channel':
     case 'set-period':
     case 'set-sampling-mode':
@@ -658,9 +813,12 @@ export const describePhase = (state: SessionState): string => {
       const wiring = photogateWiring(state);
       if (wiring === 'two-port') return 'Photogates ready on DIG 1 and DIG 2';
       if (wiring === 'one-port') return 'Photogate ready on DIG 1 (Gate B daisy-chained)';
-      if (state.profileId === 'digital') {
-        const names = state.activeChannels.map(
-          (channel) => `${nameOf(state.channelSensorIds[channel])} on ${portName(channel)}`,
+      if (state.profileId === 'lab') {
+        if (state.activeChannels.length === 0) return 'Connected. Plug in a sensor.';
+        const names = state.activeChannels.map((channel) =>
+          isAnalogChannel(channel)
+            ? `${analogSensorName(state.channelSensorIds[channel], state.channelRecords[channel] ?? null)} on ${portName(channel)}`
+            : `${nameOf(state.channelSensorIds[channel])} on ${portName(channel)}`,
         );
         return `Streaming: ${names.join(', ')}`;
       }

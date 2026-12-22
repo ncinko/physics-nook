@@ -15,6 +15,7 @@ import {
   type SensorSource,
   type SensorSourceStatus,
 } from './source.ts';
+import { IDLE_PERIOD_S } from './rates.ts';
 import type { SensorChannel, SensorSample } from './types.ts';
 
 export const SIMULATED_CHANNELS: SensorChannel[] = [
@@ -40,10 +41,31 @@ export const createSimulatedSource = (): SensorSource => {
   const channelEvents = createEmitter<SensorChannel[]>();
   let timer: ReturnType<typeof setInterval> | null = null;
   let connected = false;
+  let origin = 0;
+  let period = 0;
 
   const clear = () => {
     if (timer !== null) clearInterval(timer);
     timer = null;
+  };
+
+  const run = (periodSeconds: number) => {
+    clear();
+    period = periodSeconds;
+    timer = setInterval(
+      () => {
+        const t = (performance.now() - origin) / 1000;
+        const { force, position } = simulatedSignal(t);
+        samples.emit({
+          t,
+          channels: {
+            'sim-force': force + (Math.random() - 0.5) * 0.06,
+            'sim-position': position + (Math.random() - 0.5) * 0.004,
+          },
+        });
+      },
+      Math.max(5, periodSeconds * 1000),
+    );
   };
 
   return {
@@ -59,23 +81,15 @@ export const createSimulatedSource = (): SensorSource => {
     },
 
     start: async (periodSeconds) => {
-      clear();
-      const origin = performance.now();
-      timer = setInterval(
-        () => {
-          const t = (performance.now() - origin) / 1000;
-          const { force, position } = simulatedSignal(t);
-          samples.emit({
-            t,
-            channels: {
-              'sim-force': force + (Math.random() - 0.5) * 0.06,
-              'sim-position': position + (Math.random() - 0.5) * 0.004,
-            },
-          });
-        },
-        Math.max(5, periodSeconds * 1000),
-      );
+      origin = performance.now();
+      run(periodSeconds);
       statuses.emit({ kind: 'streaming', message: 'Streaming simulated data' });
+    },
+
+    // The clock keeps going across a change of rate.
+    collect: async (periodSeconds) => {
+      const next = periodSeconds ?? IDLE_PERIOD_S;
+      if (timer !== null && next !== period) run(next);
     },
 
     stop: async () => {

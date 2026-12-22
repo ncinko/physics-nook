@@ -9,6 +9,22 @@ import {
   seriesStats,
   smooth,
 } from '../../src/lib/sensors/analysis.ts';
+import { parseSensorRecord } from '../../src/lib/vernier/sensorRecord.ts';
+import { FORCE_PLATE_RECORD, MAGNET_RECORD } from '../vernier/sensor-records.ts';
+import { convertValue } from '../../src/lib/sensors/units.ts';
+import { rateChoices, wantedPeriod } from '../../src/lib/sensors/rates.ts';
+import { baseId, velocity, withDerived } from '../../src/lib/sensors/derived.ts';
+import {
+  DEFAULT_LAYOUT,
+  dragDivider,
+  parseLayout,
+  plotHeight,
+  withSensorsWidth,
+} from '../../src/lib/sensors/layout.ts';
+import { lineRuns, nextPlot, shownIds, toggled } from '../../src/lib/sensors/plots.ts';
+import { createMixedMerger } from '../../src/lib/sensors/mixedMerger.ts';
+import { createAnalogDecoder } from '../../src/lib/sensors/analogDecoder.ts';
+import { calibrateForce, readStoredGain } from '../../src/lib/sensors/forceCalibration.ts';
 import { createRecorder, nextRunLabel, tareOffset } from '../../src/lib/sensors/recording.ts';
 import { serializeSensorRuns } from '../../src/lib/sensors/export.ts';
 import { cell } from '../../src/lib/sensors/delimited.ts';
@@ -21,6 +37,7 @@ import {
 import { boundsOf, clampWindow, withBound, zoomRange } from '../../src/lib/sensors/axis.ts';
 import { nearestPoint, placeLabels } from '../../src/lib/sensors/hover.ts';
 import type { SensorChannel } from '../../src/lib/sensors/types.ts';
+import { SENSOR_LABS, findLab, resolveLab } from '../../src/lib/sensors/labs.ts';
 import {
   createDigitalDecoder,
   digitalChannels,
@@ -359,6 +376,193 @@ near(simulatedSignal(BUMP_PERIOD_S + BUMP_WIDTH_S / 2).force, BUMP_PEAK_N, 1e-9)
   {
     const decoder = createDigitalDecoder({ [DIG1]: GATE });
     assert.equal(decoder.push({ edge: 1, channel: DIG2, ticks: 10 }), null);
+  }
+}
+
+// --- pre-built labs ---------------------------------------------------------
+{
+  const ids = SENSOR_LABS.map((lab) => lab.id);
+  assert.equal(new Set(ids).size, ids.length, 'lab ids are unique');
+  const durations = ['manual', '2', '5', '10', '30'];
+  SENSOR_LABS.forEach((lab) => {
+    assert.ok(lab.steps.length > 0 && lab.setup.length > 0, `${lab.id} has instructions`);
+    assert.ok(lab.needs.includes(lab.recording.graph), `${lab.id} graphs a quantity it needs`);
+    assert.ok(durations.includes(lab.recording.duration), `${lab.id} duration is one the menu offers`);
+    assert.ok(Number.isFinite(lab.recording.trigger.level), `${lab.id} trigger level`);
+    assert.equal(findLab(lab.id), lab);
+  });
+  assert.equal(findLab('no-such-lab'), null);
+
+  const gate = (id: string): SensorChannel => ({ id, name: id, unit: 'blocked = 1', quantity: 'Beam' });
+  const motion: SensorChannel = { id: 'dig1', name: 'Motion', unit: 'm', quantity: 'Position' };
+  const marble = findLab('marble-drop')!;
+
+  // Two gates satisfy the marble drop, which graphs the first and triggers on it.
+  const ready = resolveLab(marble, [gate('dig1'), gate('dig2')]);
+  assert.deepEqual(ready.missing, []);
+  assert.equal(ready.channelId, 'dig1');
+  assert.equal(ready.triggerMode, 'rising');
+  assert.equal(ready.triggerLevel, '0.5');
+  assert.equal(ready.duration, '2');
+
+  // One gate is not enough, and the shortfall says how many.
+  assert.deepEqual(resolveLab(marble, [gate('dig1')]).missing, ['a Beam sensor']);
+  assert.deepEqual(resolveLab(marble, []).missing, ['2 more Beam sensors']);
+
+  // The lab still loads with nothing connected: settings apply, no channel is picked.
+  const none = resolveLab(marble, []);
+  assert.equal(none.channelId, null);
+  assert.equal(none.duration, '2');
+
+  // A mixed set picks the channel of the quantity the lab graphs.
+  const ramp = resolveLab(findLab('cart-ramp')!, [gate('dig2'), motion]);
+  assert.equal(ramp.channelId, 'dig1');
+  assert.equal(ramp.fit, 'quadratic');
+  assert.deepEqual(ramp.missing, []);
+  assert.equal(ramp.triggerMode, 'immediate');
+}
+
+// --- derived channels and plot choices ----------------------------------------
+{
+  const channels: SensorChannel[] = [
+    { id: 'ch1', name: 'Force Plate (CH 1)', unit: 'N', quantity: 'Force' },
+    { id: 'ch2', name: 'Force Plate (CH 2)', unit: 'N', quantity: 'Force' },
+    { id: 'dig1', name: 'Motion Detector (DIG 1)', unit: 'm', quantity: 'Position' },
+  ];
+  const all = withDerived(channels);
+  assert.deepEqual(all.slice(3).map((entry) => [entry.id, entry.name, entry.unit]), [
+    ['dig1:velocity', 'Velocity (DIG 1)', 'm/s'],
+  ]);
+  assert.equal(baseId('dig1:velocity'), 'dig1');
+
+  // Constant speed gives that speed, at the ends too and at slow sampling.
+  for (const step of [0.05, 1]) {
+    const t = Array.from({ length: 20 }, (_, i) => i * step);
+    velocity(t, t.map((time) => 2 - 0.5 * time)).forEach((v) => assert.ok(Math.abs(v + 0.5) < 1e-9, `${v}`));
+  }
+  const gap = velocity([0, 0.05, 0.1], [1, Number.NaN, 1.2]);
+  assert.ok(Number.isNaN(gap[1]));
+  assert.ok(Math.abs(gap[0] - 2) < 1e-9);
+  assert.ok(Number.isNaN(velocity([0], [1])[0]));
+
+  const first = { key: 1, show: null };
+  assert.deepEqual(shownIds(first, all, ''), ['ch1', 'ch2'], 'alike sensors share a graph');
+  assert.deepEqual(shownIds(first, all, 'dig1'), ['dig1']);
+  assert.deepEqual(shownIds({ key: 1, show: [] }, all, ''), [], 'an empty choice stays empty');
+  assert.deepEqual(shownIds({ key: 1, show: ['gone'] }, all, ''), ['ch1', 'ch2']);
+  assert.deepEqual(toggled(['ch1'], 'dig1'), ['ch1', 'dig1']);
+  assert.deepEqual(toggled(['ch1', 'dig1'], 'ch1'), ['dig1']);
+  assert.deepEqual(nextPlot([first], all, 'dig1'), { key: 2, show: ['ch1'] });
+  assert.deepEqual(nextPlot([first, { key: 2, show: ['dig1'] }], all, ''), { key: 3, show: ['dig1:velocity'] });
+}
+
+// --- sample rates -------------------------------------------------------------
+{
+  assert.equal(wantedPeriod(null, false), 0.05, 'live readouts stay quick');
+  assert.equal(wantedPeriod(null, true), 1, 'an idle Motion Detector clicks once a second');
+  assert.equal(wantedPeriod(0.02, true), 0.02, 'collecting uses the chosen rate');
+  assert.ok(rateChoices(false).includes(100));
+  assert.equal(Math.max(...rateChoices(true)), 50);
+}
+
+// --- analog and digital together ----------------------------------------------
+{
+  const merger = createMixedMerger([{ id: 'dig1', name: 'Motion', unit: 'm', quantity: 'Position' }]);
+  assert.equal(merger.pushAnalog({ t: 0, channels: { ch1: 5 } }), null);
+  merger.pushDigital({ t: 0, channels: { dig1: 2.26 } });
+  // A period's row carries the distance measured in that same period.
+  assert.deepEqual(merger.pushAnalog({ t: 0.05, channels: { ch1: 6 } }), {
+    t: 0,
+    channels: { ch1: 5, dig1: 2.26 },
+  });
+  const quiet = createMixedMerger([{ id: 'dig1', name: 'Gate', unit: '', quantity: 'Beam' }]);
+  quiet.pushAnalog({ t: 0, channels: {} });
+  assert.ok(Number.isNaN(quiet.pushAnalog({ t: 1, channels: {} })!.channels.dig1), 'nothing yet');
+}
+
+// --- analog sensors -----------------------------------------------------------
+{
+  const record = parseSensorRecord(FORCE_PLATE_RECORD)!;
+  const magnet = parseSensorRecord(MAGNET_RECORD)!;
+  const decoder = createAnalogDecoder({ 1: 51 }, { 1: record }, 0.25);
+  assert.deepEqual(decoder.channels, [
+    { id: 'ch1', name: 'Force Plate (CH 1)', unit: 'N', quantity: 'Force', scales: record.scales },
+  ]);
+
+  // Captured means: about 13118 empty, 22637 with a person of about 160 lb.
+  const [empty] = decoder.push({ counter: 254, channels: [1], rows: [[13118]] });
+  const [loaded] = decoder.push({ counter: 255, channels: [1], rows: [[22637]] });
+  assert.equal(empty.t, 0);
+  assert.equal(loaded.t, 0.25);
+  assert.ok(Math.abs(loaded.channels.ch1 - empty.channels.ch1 - 726) < 2);
+
+  // The counter wraps, and a lost blob still takes its time.
+  assert.equal(decoder.push({ counter: 0, channels: [1], rows: [[13100]] })[0].t, 0.5);
+  assert.equal(decoder.push({ counter: 2, channels: [1], rows: [[13100]] })[0].t, 1);
+
+  // Different sensors side by side, each by its own record, CH 3 included.
+  const mixed = createAnalogDecoder({ 1: 51, 3: 45 }, { 1: record, 3: magnet }, 0.05);
+  assert.deepEqual(
+    mixed.channels.map((entry) => [entry.id, entry.unit, entry.quantity]),
+    [['ch1', 'N', 'Force'], ['ch3', 'mT', 'Magnetic field']],
+  );
+  const [row] = mixed.push({ counter: 0, channels: [1, 3], rows: [[13107, 32290]] });
+  assert.ok(Math.abs(row.channels.ch1) < 0.1);
+  assert.ok(Math.abs(row.channels.ch3 - 0.066) < 0.005);
+
+  // With no readable record, a Force Plate uses the measured defaults and any
+  // other sensor shows volts.
+  const bare = createAnalogDecoder({ 1: 51, 2: 9 }, {}, 0.05);
+  assert.deepEqual(bare.channels.map((entry) => entry.unit), ['N', 'V']);
+  assert.ok(Math.abs(bare.push({ counter: 0, channels: [1, 2], rows: [[13100, 32768]] })[0].channels.ch2 - 2.5) < 1e-9);
+
+  // Switching units goes back through the voltage.
+  const [newtons, pounds] = record.scales;
+  assert.ok(Math.abs(convertValue(1000, newtons, pounds) - 224.81) < 0.01);
+  assert.ok(Math.abs(convertValue(convertValue(712, newtons, pounds), pounds, newtons) - 712) < 1e-3);
+
+  // Calibration composes with the gain in force and refuses bad input.
+  const first = calibrateForce(650, 70);
+  assert.ok(first.ok && Math.abs(first.gain - (70 * 9.80665) / 650) < 1e-9);
+  const again = calibrateForce(70 * 9.80665, 70, first.ok ? first.gain : 1);
+  assert.ok(first.ok && again.ok && Math.abs(again.gain - first.gain) < 1e-9);
+  assert.equal(calibrateForce(9.8, 1).ok, false, 'too light');
+  assert.equal(calibrateForce(0, 70).ok, false, 'empty plate');
+  assert.equal(calibrateForce(650, Number.NaN).ok, false);
+  assert.equal(readStoredGain(null), 1);
+  assert.equal(readStoredGain('junk'), 1);
+  assert.equal(readStoredGain('1.05'), 1.05);
+}
+
+// --- resizable layout ----------------------------------------------------------
+{
+  assert.ok(plotHeight(DEFAULT_LAYOUT, 0, 1) > plotHeight(DEFAULT_LAYOUT, 0, 2), 'a lone graph is taller');
+  assert.equal(plotHeight({ ...DEFAULT_LAYOUT, heights: [null, 300] }, 1, 2), 300);
+
+  // On the page only the graph above the divider changes; fullscreen trades.
+  assert.deepEqual(dragDivider([250, 250], 0, 60, false), [310, 250]);
+  assert.deepEqual(dragDivider([250, 250], 0, -500, false), [140, 250]);
+  assert.deepEqual(dragDivider([400, 400], 0, 100, true), [500, 300]);
+  assert.deepEqual(dragDivider([400, 400], 0, 900, true), [660, 140]);
+  assert.deepEqual(dragDivider([400, 400], 1, 50, true), [400, 400], 'nothing below to trade with');
+
+  assert.equal(withSensorsWidth(DEFAULT_LAYOUT, 9999).sensorsWidth, 480);
+  assert.equal(withSensorsWidth(DEFAULT_LAYOUT, 100).sensorsWidth, 140);
+  const closed = withSensorsWidth({ ...DEFAULT_LAYOUT, sensorsWidth: 260 }, 20);
+  assert.deepEqual([closed.sensorsShown, closed.sensorsWidth], [false, 260], 'closing keeps the width');
+
+  assert.deepEqual(parseLayout(JSON.stringify(closed)), closed);
+  const both = { ...DEFAULT_LAYOUT, marks: { points: true, lines: true } };
+  assert.deepEqual(parseLayout(JSON.stringify(both)), both);
+  assert.deepEqual(parseLayout('{"marks":{"points":false,"lines":false}}'), DEFAULT_LAYOUT, 'never neither');
+
+  const at = (...xs: number[]) => xs.map((x) => ({ x }));
+  assert.deepEqual(lineRuns(at()), []);
+  assert.deepEqual(lineRuns(at(1)), [at(1)]);
+  assert.deepEqual(lineRuns(at(0, 1, 2, 3)), [at(0, 1, 2, 3)]);
+  assert.deepEqual(lineRuns(at(0, 1, 2, 6, 7)), [at(0, 1, 2), at(6, 7)], 'a dropout breaks the line');
+  for (const junk of [null, 'junk', '3', '{"sensorsWidth":"x","heights":4}']) {
+    assert.deepEqual(parseLayout(junk), DEFAULT_LAYOUT);
   }
 }
 

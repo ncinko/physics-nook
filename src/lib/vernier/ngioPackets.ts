@@ -62,6 +62,13 @@ export const NGIO_CHANNEL_ID = {
   BUILT_IN_TEMP: 7,
 } as const;
 
+/** The analog ports this code reads: CH 1 to CH 3, as on a LabQuest Mini. */
+export const ANALOG_PORTS: readonly number[] = [
+  NGIO_CHANNEL_ID.ANALOG1,
+  NGIO_CHANNEL_ID.ANALOG2,
+  NGIO_CHANNEL_ID.ANALOG3,
+];
+
 export const NGIO_SAMPLING_MODE = {
   PERIODIC_LEVEL_SNAPSHOT: 0,
   APERIODIC_EDGE_DETECT: 1,
@@ -389,6 +396,38 @@ export const decodeMeasurementPayload = (payload: Uint8Array): NgioEdgeEvent[] =
   }
 
   return events;
+};
+
+/** The readings in one analog measurement blob. */
+export interface NgioAnalogBlob {
+  /** The packet's one-byte sequence counter. */
+  counter: number;
+  /** Channel numbers the blob carries, ascending. */
+  channels: number[];
+  /** One row per sample time, holding a reading for each of `channels`. */
+  rows: number[][];
+}
+
+/**
+ * Decodes an analog blob payload: `00 00 mask count`, then `count` rows of one
+ * 16-bit little-endian reading per channel in `mask`. Measured with mask 02
+ * (CH 1 alone) and 06 (CH 1 and CH 2), always with a count of 1. Readings within
+ * a row run in ascending channel order: tapping CH 1 and then CH 2 moved the
+ * first reading and then the second. Returns null for any other shape.
+ */
+export const decodeAnalogPayload = (payload: Uint8Array): Omit<NgioAnalogBlob, 'counter'> | null => {
+  if (payload.length < 6 || payload[0] !== 0 || payload[1] !== 0) return null;
+  const [mask, count] = [payload[2], payload[3]];
+  const channels = [1, 2, 3, 4].filter((channel) => mask & (1 << channel));
+  if (channels.length === 0 || payload.length !== 4 + 2 * channels.length * count) return null;
+
+  const rows = Array.from({ length: count }, (_, row) =>
+    channels.map((_channel, column) => {
+      const offset = 4 + 2 * (row * channels.length + column);
+      return payload[offset] | (payload[offset + 1] << 8);
+    }),
+  );
+  return { channels, rows };
 };
 
 export const toHex = (bytes: Uint8Array | readonly number[]): string =>

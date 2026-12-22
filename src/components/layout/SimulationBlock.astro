@@ -2,7 +2,11 @@
 interface Props {
   title?: string;
   description?: string;
-  width?: 'wide' | 'full';
+  /**
+   * 'reading' keeps the panel proportioned to the lesson text rather than the
+   * screen: 20% wider than the text column, however wide the monitor is.
+   */
+  width?: 'wide' | 'full' | 'reading';
   /** 'tall' for a simulation that needs vertical room at standard width. */
   height?: 'standard' | 'tall';
   showHeader?: boolean;
@@ -27,15 +31,23 @@ const {
 } = Astro.props;
 
 const breakoutClass =
-  width === 'full'
-    ? 'w-[calc(100vw-2rem)] max-w-none sm:w-screen'
-    : 'w-[calc(100vw-2rem)] max-w-7xl sm:w-screen';
+  width === 'wide'
+    ? 'w-[calc(100vw-2rem)] max-w-7xl sm:w-screen'
+    : 'w-[calc(100vw-2rem)] max-w-none sm:w-screen';
+
+// The lesson text column is max-w-4xl (56rem) less px-4 padding (2rem) = 54rem
+// (see TextbookLayout.astro); 54rem * 1.2 = 64.8rem. Written out rather than
+// computed so Tailwind sees a literal class name.
+const shellWidthClass = width === 'reading' ? 'mx-auto max-w-[64.8rem]' : '';
 ---
 
 <section class={`not-prose relative left-1/2 my-10 -translate-x-1/2 sm:px-6 lg:px-8 ${breakoutClass}`}>
   <div
     data-simulation-block
-    class="simulation-shell relative flex flex-col overflow-hidden rounded-[var(--radius-panel)] border border-theme-grid bg-[var(--sim-bg)] shadow-sm"
+    class:list={[
+      'simulation-shell relative flex flex-col overflow-hidden rounded-[var(--radius-panel)] border border-theme-grid bg-[var(--sim-bg)] shadow-sm',
+      shellWidthClass,
+    ]}
   >
     {showFullscreen && (
       <button

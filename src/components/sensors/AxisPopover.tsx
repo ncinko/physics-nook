@@ -1,61 +1,39 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { ZoomIn, ZoomOut } from 'lucide-react';
 import { Button } from '../shared/InlineControls';
+import Popover from './Popover';
+import { inputClass } from './toolbar';
 import { withBound, zoomRange, type AxisRange } from '../../lib/sensors/axis';
 
 const fmt = (value: number) => (Number.isFinite(value) ? value.toFixed(3) : '');
 
 interface AxisPopoverProps {
-  axis: 'x' | 'y';
   label: string;
   unit: string;
   range: AxisRange;
   manual: boolean;
   onChange: (range: AxisRange | null) => void;
   onClose: () => void;
-  className?: string;
+  anchor: () => Element | null;
+  side: 'above' | 'right';
 }
 
 /**
- * Range controls for one axis, opened from its label on the plot. Closes on
- * Escape, on a click anywhere outside, or on a second click of the label.
- * A half-typed number sits in a draft until Enter or blur commits it, so
- * typing a minus sign does not collapse the plot.
+ * Range controls for one axis, opened from the axis or its numbers. A half-typed
+ * number sits in a draft until Enter or blur commits it, so typing a minus sign
+ * does not collapse the plot.
  */
 export default function AxisPopover({
-  axis,
   label,
   unit,
   range,
   manual,
   onChange,
   onClose,
-  className = '',
+  anchor,
+  side,
 }: AxisPopoverProps) {
-  const rootRef = useRef<HTMLDivElement | null>(null);
   const [draft, setDraft] = useState<{ which: 'min' | 'max'; text: string } | null>(null);
-
-  useEffect(() => {
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Element | null;
-      if (rootRef.current?.contains(target)) return;
-      // The label toggles the popover itself; closing here would reopen it.
-      if (target?.closest(`[data-axis-label="${axis}"]`)) return;
-      onClose();
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      onClose();
-      document.querySelector<SVGGElement>(`[data-axis-label="${axis}"]`)?.focus();
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    rootRef.current?.querySelector('input')?.focus();
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [axis, onClose]);
 
   const commit = () => {
     if (draft) {
@@ -78,19 +56,14 @@ export default function AxisPopover({
         if (event.key === 'Enter') commit();
         if (event.key === 'Escape') setDraft(null);
       }}
-      className="w-20 rounded-md border border-[var(--grid-line)] bg-[var(--surface-plot)] px-2 py-1 text-right font-mono text-sm tabular-nums text-[var(--text-primary)]"
+      className={`${inputClass} w-20 text-right`}
     />
   );
 
   return (
-    <div
-      ref={rootRef}
-      role="dialog"
-      aria-label={`${label} axis range`}
-      className={`absolute z-10 flex flex-col gap-2 rounded-[var(--radius-control)] border border-[var(--grid-line)] bg-[var(--surface-elevated)] p-3 shadow-md ${className}`.trim()}
-    >
-      <p className="type-label m-0">
-        {label} range ({unit})
+    <Popover label={`${label} axis range`} anchor={anchor} side={side} onClose={onClose}>
+      <p className="m-0 font-semibold">
+        {label} range, {unit}
       </p>
       <div className="flex items-center gap-1.5 text-sm">
         {field('min')}
@@ -108,6 +81,6 @@ export default function AxisPopover({
           Autoscale
         </Button>
       </div>
-    </div>
+    </Popover>
   );
 }

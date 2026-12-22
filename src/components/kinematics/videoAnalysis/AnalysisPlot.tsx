@@ -3,6 +3,7 @@ import { niceTicks } from '../../../lib/kinematics/videoAnalysis';
 import { markerPath, type MarkerShape } from './trackColors';
 import { fixed } from '../../../utils/format';
 import { nearestPoint, placeLabels, type HoverCandidate } from '../../../lib/sensors/hover';
+import { lineRuns, type PlotMarks } from '../../../lib/sensors/plots';
 
 /**
  * The graph half of the lab: an SVG scatter with error bars, an optional fit
@@ -63,13 +64,18 @@ interface AnalysisPlotProps {
   /** Pinned points. Clicking a point toggles it when `onPinsChange` is given. */
   pins?: PlotPin[];
   onPinsChange?: (pins: PlotPin[]) => void;
-  /** Makes each axis label a button (opens the caller range controls). */
-  onAxisLabelClick?: (axis: 'x' | 'y') => void;
-  /** Appends "(zoomed)" to the label so a custom range is never silent. */
-  xCustom?: boolean;
-  yCustom?: boolean;
+  /** Makes each axis line and its numbers a button (opens range controls). */
+  onAxisClick?: (axis: 'x' | 'y') => void;
+  /** Makes the vertical axis title a button (chooses what is plotted). */
+  onYLabelClick?: () => void;
+  /** Draw the data as points (default), joined by lines, or both. */
+  marks?: PlotMarks;
+  /** Size of the drawing in plot units. Default 720 by 380. */
+  viewWidth?: number;
+  plotHeight?: number;
 }
 
+const POINTS_ONLY: PlotMarks = { points: true, lines: false };
 const VIEW_WIDTH = 720;
 const PLOT_HEIGHT = 380;
 const RESIDUAL_HEIGHT = 120;
@@ -104,9 +110,11 @@ export function AnalysisPlot({
   formatHover,
   pins = [],
   onPinsChange,
-  onAxisLabelClick,
-  xCustom = false,
-  yCustom = false,
+  onAxisClick,
+  onYLabelClick,
+  marks = POINTS_ONLY,
+  viewWidth = VIEW_WIDTH,
+  plotHeight = PLOT_HEIGHT,
 }: AnalysisPlotProps) {
   const clipId = useId();
   const [hovered, setHovered] = useState<HoverCandidate | null>(null);
@@ -119,32 +127,30 @@ export function AnalysisPlot({
   };
   const draggingRef = useRef<'min' | 'max' | null>(null);
 
-  const labelClass =
-    'outline-none [&:hover>text]:underline [&:focus-visible>text]:underline' +
-    (onAxisLabelClick ? ' cursor-pointer' : '');
-  const labelButtonProps = (axis: 'x' | 'y') =>
-    onAxisLabelClick
-      ? {
-          role: 'button' as const,
-          tabIndex: 0,
-          'aria-label': `Set ${axis === 'x' ? 'horizontal' : 'vertical'} axis range`,
-          onClick: () => onAxisLabelClick(axis),
-          onPointerDown: (event: ReactPointerEvent<SVGGElement>) => event.stopPropagation(),
-          onKeyDown: (event: KeyboardEvent<SVGGElement>) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault();
-              onAxisLabelClick(axis);
-            }
-          },
-        }
-      : {};
+  /** Attributes that turn an SVG group into a button. */
+  const asButton = (name: string, press: () => void) => ({
+    role: 'button' as const,
+    tabIndex: 0,
+    'aria-label': name,
+    onClick: press,
+    onPointerDown: (event: ReactPointerEvent<SVGGElement>) => event.stopPropagation(),
+    onKeyDown: (event: KeyboardEvent<SVGGElement>) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        press();
+      }
+    },
+  });
+  // Tints the strip under the pointer. A class, so a saved image never has it.
+  const axisClass =
+    'cursor-pointer outline-none [&:hover>rect]:fill-[var(--accent-blue)] [&:focus-visible>rect]:fill-[var(--accent-blue)]';
 
   const showResiduals = residuals !== null && residuals.length > 0;
-  const viewHeight = PLOT_HEIGHT + (showResiduals ? RESIDUAL_HEIGHT : 0);
+  const viewHeight = plotHeight + (showResiduals ? RESIDUAL_HEIGHT : 0);
   const plotLeft = PAD_LEFT;
-  const plotRight = VIEW_WIDTH - PAD_RIGHT;
+  const plotRight = viewWidth - PAD_RIGHT;
   const plotTop = PAD_TOP;
-  const plotBottom = PLOT_HEIGHT - PAD_BOTTOM;
+  const plotBottom = plotHeight - PAD_BOTTOM;
 
   const flat = series.flatMap((entry) => entry.points);
   const empty = flat.length === 0;
@@ -198,14 +204,14 @@ export function AnalysisPlot({
   const xData = (pixel: number) =>
     xMin + ((pixel - plotLeft) / (plotRight - plotLeft)) * (xMax - xMin);
 
-  const xTicks = niceTicks(xMin, xMax, 6);
-  const yTicks = niceTicks(yMin, yMax, 6);
+  const xTicks = niceTicks(xMin, xMax, viewWidth < 480 ? 4 : 6);
+  const yTicks = niceTicks(yMin, yMax, plotHeight < 200 ? 3 : 6);
 
   const residualExtent = showResiduals
     ? Math.max(...residuals.map((point) => Math.abs(point.y)), 1e-9)
     : 1;
-  const residualTop = PLOT_HEIGHT + 12;
-  const residualBottom = PLOT_HEIGHT + RESIDUAL_HEIGHT - 34;
+  const residualTop = plotHeight + 12;
+  const residualBottom = plotHeight + RESIDUAL_HEIGHT - 34;
   const residualZero = (residualTop + residualBottom) / 2;
   const residualPix = (value: number) =>
     residualZero - (value / residualExtent) * ((residualBottom - residualTop) / 2);
@@ -355,7 +361,7 @@ export function AnalysisPlot({
   return (
     <svg
       ref={attachSvg}
-      viewBox={`0 0 ${VIEW_WIDTH} ${viewHeight}`}
+      viewBox={`0 0 ${viewWidth} ${viewHeight}`}
       role="img"
       aria-label={summary}
       className="block h-auto w-full touch-none select-none"
@@ -382,6 +388,7 @@ export function AnalysisPlot({
             textAnchor="end"
             fill="var(--text-muted)"
             fontSize="12"
+            pointerEvents={onAxisClick ? 'none' : undefined}
           >
             {axisFormat(tick)}
           </text>
@@ -404,6 +411,7 @@ export function AnalysisPlot({
             textAnchor="middle"
             fill="var(--text-muted)"
             fontSize="12"
+            pointerEvents={onAxisClick ? 'none' : undefined}
           >
             {axisFormat(tick)}
           </text>
@@ -413,28 +421,50 @@ export function AnalysisPlot({
       <line x1={plotLeft} y1={plotTop} x2={plotLeft} y2={plotBottom} stroke="var(--grid-line)" />
       <line x1={plotLeft} y1={plotBottom} x2={plotRight} y2={plotBottom} stroke="var(--grid-line)" />
 
-      <g data-axis-label="x" {...labelButtonProps('x')} className={labelClass}>
-        {onAxisLabelClick && (
-          <rect x={(plotLeft + plotRight) / 2 - 100} y={plotBottom + 24} width={200} height={20} fill="transparent" />
-        )}
-        <text
-          x={(plotLeft + plotRight) / 2}
-          y={plotBottom + 38}
-          textAnchor="middle"
-          fill="var(--text-primary)"
-          fontSize="13"
-          fontWeight={600}
-        >
-          {xCustom ? `${xLabel} (zoomed)` : xLabel}
-        </text>
-      </g>
+      {onAxisClick && (
+        <>
+          <g {...asButton('Set horizontal axis range', () => onAxisClick('x'))} className={axisClass}>
+            <rect
+              x={plotLeft}
+              y={plotBottom - 5}
+              width={plotRight - plotLeft}
+              height={28}
+              fill="transparent"
+              fillOpacity={0.12}
+            />
+          </g>
+          <g {...asButton('Set vertical axis range', () => onAxisClick('y'))} className={axisClass}>
+            <rect
+              x={26}
+              y={plotTop}
+              width={plotLeft - 21}
+              height={plotBottom - plotTop}
+              fill="transparent"
+              fillOpacity={0.12}
+            />
+          </g>
+        </>
+      )}
+      <text
+        x={(plotLeft + plotRight) / 2}
+        y={plotBottom + 38}
+        textAnchor="middle"
+        fill="var(--text-primary)"
+        fontSize="13"
+        fontWeight={600}
+      >
+        {xLabel}
+      </text>
       <g
-        data-axis-label="y"
-        {...labelButtonProps('y')}
-        className={labelClass}
+        {...(onYLabelClick ? asButton('Choose what is plotted', onYLabelClick) : {})}
+        className={
+          onYLabelClick
+            ? 'cursor-pointer outline-none [&:hover>text]:underline [&:focus-visible>text]:underline'
+            : undefined
+        }
         transform={`rotate(-90 16 ${(plotTop + plotBottom) / 2})`}
       >
-        {onAxisLabelClick && (
+        {onYLabelClick && (
           <rect x={16 - 100} y={(plotTop + plotBottom) / 2 - 14} width={200} height={20} fill="transparent" />
         )}
         <text
@@ -445,7 +475,7 @@ export function AnalysisPlot({
           fontSize="13"
           fontWeight={600}
         >
-          {yCustom ? `${yLabel} (zoomed)` : yLabel}
+          {yLabel}
         </text>
       </g>
 
@@ -496,7 +526,23 @@ export function AnalysisPlot({
           fill={entry.color}
           opacity={entry.faded ? 0.3 : undefined}
         >
-          {entry.points.map((point, index) => {
+          {marks.lines &&
+            lineRuns(entry.points)
+              // With points off, a reading on its own would have no line to be part of.
+              .filter((run) => run.length > 1 || !marks.points)
+              .map((run) => (
+                <polyline
+                  key={`line-${run[0].x}`}
+                  points={(run.length > 1 ? run : [run[0], run[0]])
+                    .map((point) => `${xPix(point.x)},${yPix(point.y)}`)
+                    .join(' ')}
+                  fill="none"
+                  strokeWidth={run.length > 1 ? 2 : 6}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                />
+              ))}
+          {(marks.points ? entry.points : []).map((point, index) => {
             const cx = xPix(point.x);
             const cy = yPix(point.y);
             const ey = point.sigmaY ?? 0;
@@ -541,7 +587,7 @@ export function AnalysisPlot({
                     opacity={0.8}
                   />
                 )}
-                <path d={markerPath(entry.shape, cx, cy, 3.6)} strokeWidth={1} />
+                <path d={markerPath(entry.shape, cx, cy, marks.lines ? 2.4 : 3.6)} strokeWidth={1} />
               </g>
             );
           })}

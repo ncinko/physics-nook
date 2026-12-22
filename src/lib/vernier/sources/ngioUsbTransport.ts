@@ -36,6 +36,7 @@ import {
   findVernierDevice,
   webUsbFilters,
 } from '../deviceIds.ts';
+import { NGIO_CMD_ID, encodeCommand } from '../ngioPackets.ts';
 import {
   DEFAULT_PERIOD_SECONDS,
   describePhase,
@@ -114,6 +115,30 @@ const RESPONSE_TIMEOUT_MS = 1500;
 const DISCONNECT_STOP_TIMEOUT_MS = 250;
 
 /**
+ * A LabQuest whose last session ended without a stop (the computer slept, the
+ * tab was closed) goes on streaming and may not answer INIT; seen on a LabQuest
+ * Mini. Leaving the page now sends a stop. When one is stuck anyway, the two
+ * ways of retrying alternate, and the diagnostics record which one woke it:
+ *
+ * - `reset`: reset and claim again without closing, leaving the earlier read
+ *   pending. This is what a second transport does, and the hardware probe has
+ *   woken an interface that a page had given up on.
+ * - `reopen`: close (abandoning any hung transfer), open, and send a stop
+ *   before the INIT.
+ *
+ * The later attempts wait longer, in case it is only slow. After the last one
+ * the user is asked to replug the cable.
+ */
+const WAKE_STEPS = [
+  { method: 'reset', waitMs: 1500 },
+  { method: 'reopen', waitMs: 1500 },
+  { method: 'reset', waitMs: 4000 },
+  { method: 'reopen', waitMs: 4000 },
+] as const;
+const CLOSE_TIMEOUT_MS = 1000;
+const STOP_SETTLE_MS = 100;
+
+/**
  * Receive buffer for each bulk read, matching the 30000 Vernier's own WebUSB
  * transport uses.
  *
@@ -172,6 +197,8 @@ export interface NgioUsbTransport {
   connect: () => Promise<void>;
   start: (options?: StartOptions) => Promise<void>;
   setPeriod: (periodSeconds: number) => Promise<void>;
+  /** Asks, mid-stream, whether an analog sensor is still plugged in. */
+  poll: () => void;
   stop: () => Promise<void>;
   disconnect: () => Promise<void>;
   onStatus: (listener: (status: SourceStatus) => void) => () => void;
@@ -196,6 +223,11 @@ export const createNgioUsbTransport = ({
   let session: SessionState | null = null;
   let reading = false;
   let watchdog: ReturnType<typeof setTimeout> | null = null;
+  /** Bumped on every close, so a read loop or reopen left over from before stops. */
+  let generation = 0;
+  let wakeAttempts = 0;
+  /** How long the current INIT has before the next attempt. */
+  let initWaitMs = RESPONSE_TIMEOUT_MS;
   /**
    * Counted so the diagnostics can distinguish the three ways a probe fails:
    * writes rejected, writes accepted but device mute, or device answering in a
@@ -231,12 +263,39 @@ export const createNgioUsbTransport = ({
 
   const armWatchdog = () => {
     clearWatchdog();
+    // Slow sampling leaves long, normal gaps between measurements.
+    const patience =
+      session?.phase === 'streaming'
+        ? Math.max(RESPONSE_TIMEOUT_MS, session.periodSeconds * 3000)
+        : session?.phase === 'init'
+          ? initWaitMs
+          : RESPONSE_TIMEOUT_MS;
     watchdog = setTimeout(() => {
       if (!session) return;
+      const waking = session.phase === 'init';
+      if (waking && wakeAttempts < WAKE_STEPS.length) {
+        wakeAttempts += 1;
+        void wake(session.periodSeconds);
+        return;
+      }
       const result = step(session, { type: 'timeout' });
       session = result.state;
-      fail(result.state.error ?? 'The interface stopped responding.');
-    }, RESPONSE_TIMEOUT_MS);
+      fail(
+        waking
+          ? 'The interface did not wake up. Unplug its USB cable, plug it back in, and connect again.'
+          : (result.state.error ?? 'The interface stopped responding.'),
+      );
+    }, patience);
+  };
+
+  /**
+   * Closing or reloading the tab runs no cleanup, and a LabQuest left streaming
+   * may ignore the next visit. The write is issued at once and not awaited.
+   */
+  const stopOnLeave = () => {
+    if (!session || !device?.opened) return;
+    const packet = encodeCommand({ command: NGIO_CMD_ID.STOP_MEASUREMENTS, rollingCounter: 0 });
+    void write(packet).catch(() => {});
   };
 
   /**
@@ -263,7 +322,8 @@ export const createNgioUsbTransport = ({
   };
 
   const handleSessionReport = (bytes: Uint8Array) => {
-    if (!session) return;
+    // Data still arriving after a failure must not replace the failure message.
+    if (!session || session.phase === 'failed') return;
 
     const result = step(session, { type: 'report', bytes });
     const previousPhase = session.phase;
@@ -277,6 +337,10 @@ export const createNgioUsbTransport = ({
     if (session.phase === 'failed') {
       fail(session.error ?? 'The interface rejected the connection.');
       return;
+    }
+
+    if (previousPhase === 'init' && session.phase !== 'init' && wakeAttempts > 0) {
+      notes.push(`Woke on attempt ${wakeAttempts} (${WAKE_STEPS[wakeAttempts - 1].method}).`);
     }
 
     if (session.phase === 'streaming') {
@@ -318,11 +382,23 @@ export const createNgioUsbTransport = ({
    * Bulk endpoints have no event to subscribe to; the read loop polls from the
    * moment the interface is claimed until disconnect.
    */
-  const readLoop = async () => {
-    while (reading && device) {
+  const readLoop = async (mine: number) => {
+    while (reading && device && mine === generation) {
       try {
         const result = await device.transferIn(inEndpoint, BULK_RECEIVE_BUFSIZE);
         if (!reading) break;
+        if (mine !== generation) {
+          // A read left pending across a reset. What it brought still counts.
+          const late = result.data;
+          if (late && late.byteLength > 0) {
+            notes.push(`An earlier read returned ${late.byteLength} bytes.`);
+            const bytes = new Uint8Array(late.buffer, late.byteOffset, late.byteLength);
+            traffic.push('rx', bytes);
+            framesReceived += 1;
+            handleSessionReport(bytes);
+          }
+          break;
+        }
 
         // Never swallow a non-ok status. Discarding these silently is what
         // made a stalled pipe indistinguishable from a mute device.
@@ -346,13 +422,133 @@ export const createNgioUsbTransport = ({
         framesReceived += 1;
         handleSessionReport(bytes);
       } catch (error) {
-        if (reading) {
+        if (reading && mine !== generation) {
+          notes.push(`An earlier read ended: ${String(error)}`);
+        } else if (reading) {
           notes.push(`transferIn threw: ${String(error)}`);
           fail('Lost the USB connection to the interface.');
         }
         break;
       }
     }
+  };
+
+  /** Opens, resets and claims the device, then starts reading from it. */
+  const openDevice = async (chosen: UsbDevice): Promise<boolean> => {
+    const mine = generation;
+    try {
+      if (!chosen.opened) await chosen.open();
+      await chosen.selectConfiguration(1);
+
+      // Vernier's own transport resets every device except the LabQuest 3
+      // before claiming it, and tolerates the reset failing. Windows often
+      // rejects it; a Mini left mid-session by Logger Pro needs it.
+      if (chosen.productId !== 0x0015) {
+        await chosen.reset().catch((error: unknown) => {
+          notes.push(`device.reset() failed (expected on Windows): ${String(error)}`);
+        });
+      }
+
+      const usbInterface = pickInterface(chosen.configuration);
+      if (!usbInterface) {
+        fail('The interface exposes no USB interface to claim.');
+        return false;
+      }
+
+      interfaceNumber = usbInterface.interfaceNumber;
+      await chosen.claimInterface(interfaceNumber);
+
+      const incoming = pickEndpoint(usbInterface, 'in');
+      const outgoing = pickEndpoint(usbInterface, 'out');
+
+      if (!incoming || !outgoing) {
+        fail('Could not find the USB endpoints to talk to the interface.');
+        return false;
+      }
+
+      inEndpoint = incoming.endpointNumber;
+      outEndpoint = outgoing.endpointNumber;
+      // A pipe left halted by an earlier session stays halted until cleared.
+      await chosen.clearHalt('in', inEndpoint).catch(() => {});
+      await chosen.clearHalt('out', outEndpoint).catch(() => {});
+      notes.push(
+        `Claimed interface ${interfaceNumber}; ${incoming.type} IN ${inEndpoint}, ${outgoing.type} OUT ${outEndpoint}.`,
+      );
+    } catch (error) {
+      notes.push(`claim failed: ${String(error)}`);
+      fail(
+        'The browser could not claim the interface. Close Logger Pro, Graphical Analysis, or ' +
+          'any other tab holding the LabQuest, then try again.',
+      );
+      return false;
+    }
+
+    // Disconnected while this was opening: leave nothing held.
+    if (mine !== generation) {
+      await chosen.close().catch(() => {});
+      return false;
+    }
+
+    reading = true;
+    if (typeof window !== 'undefined') window.addEventListener('pagehide', stopOnLeave);
+    void readLoop(mine);
+    return true;
+  };
+
+  /**
+   * Sends INIT. The watchdog is armed first and the write is not awaited: a
+   * write to a device that is not listening can hang, and must still time out.
+   * A rejected write is already noted by `write`, and times out the same way.
+   */
+  const beginSession = (periodSeconds: number, stopFirst = false) => {
+    const opened = startSession({ profile, periodSeconds });
+    session = opened.state;
+    setStatus({ kind: 'connecting', message: describePhase(session), sensorName: null });
+    armWatchdog();
+
+    const mine = generation;
+    const sendInit = () => {
+      if (mine !== generation) return;
+      opened.writes.forEach((packet) => {
+        void write(packet).catch(() => {});
+      });
+    };
+
+    if (!stopFirst) {
+      sendInit();
+      return;
+    }
+    // Its reply, if any, is ignored: the session is waiting for INIT's.
+    const stopPacket = encodeCommand({ command: NGIO_CMD_ID.STOP_MEASUREMENTS, rollingCounter: 0 });
+    void write(stopPacket).catch(() => {});
+    setTimeout(sendInit, STOP_SETTLE_MS);
+  };
+
+  /** One rung of `WAKE_STEPS`, then start the session over. */
+  const wake = async (periodSeconds: number) => {
+    const chosen = device;
+    if (!chosen) return;
+    const { method, waitMs } = WAKE_STEPS[wakeAttempts - 1];
+    notes.push(`No reply to INIT; attempt ${wakeAttempts} (${method}).`);
+    setStatus({ kind: 'connecting', message: 'No reply. Resetting the interface', sensorName: null });
+
+    session = null;
+    generation += 1;
+    const mine = generation;
+    if (method === 'reopen') {
+      reading = false;
+      await Promise.race([
+        chosen
+          .releaseInterface(interfaceNumber)
+          .catch(() => {})
+          .then(() => chosen.close())
+          .catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, CLOSE_TIMEOUT_MS)),
+      ]);
+    }
+    if (mine !== generation) return;
+    initWaitMs = waitMs;
+    if (await openDevice(chosen)) beginSession(periodSeconds, method === 'reopen');
   };
 
   return {
@@ -393,52 +589,7 @@ export const createNgioUsbTransport = ({
         return;
       }
 
-      try {
-        if (!chosen.opened) await chosen.open();
-        await chosen.selectConfiguration(1);
-
-        // Vernier's own transport resets every device except the LabQuest 3
-        // before claiming it, and tolerates the reset failing. Windows often
-        // rejects it; a Mini left mid-session by Logger Pro needs it.
-        if (known.productId !== 0x0015) {
-          await chosen.reset().catch((error: unknown) => {
-            notes.push(`device.reset() failed (expected on Windows): ${String(error)}`);
-          });
-        }
-
-        const usbInterface = pickInterface(chosen.configuration);
-        if (!usbInterface) {
-          fail('The interface exposes no USB interface to claim.');
-          return;
-        }
-
-        interfaceNumber = usbInterface.interfaceNumber;
-        await chosen.claimInterface(interfaceNumber);
-
-        const incoming = pickEndpoint(usbInterface, 'in');
-        const outgoing = pickEndpoint(usbInterface, 'out');
-
-        if (!incoming || !outgoing) {
-          fail('Could not find the USB endpoints to talk to the interface.');
-          return;
-        }
-
-        inEndpoint = incoming.endpointNumber;
-        outEndpoint = outgoing.endpointNumber;
-        notes.push(
-          `Claimed interface ${interfaceNumber}; ${incoming.type} IN ${inEndpoint}, ${outgoing.type} OUT ${outEndpoint}.`,
-        );
-      } catch (error) {
-        notes.push(`claim failed: ${String(error)}`);
-        fail(
-          'The browser could not claim the interface. Close Logger Pro, Graphical Analysis, or ' +
-            'any other tab holding the LabQuest, then try again.',
-        );
-        return;
-      }
-
-      reading = true;
-      void readLoop();
+      if (!(await openDevice(chosen))) return;
 
       setStatus({ kind: 'ready', message: 'Interface ready', sensorName: null });
     },
@@ -449,14 +600,9 @@ export const createNgioUsbTransport = ({
         return;
       }
 
-      const opened = startSession({ profile, periodSeconds });
-      session = opened.state;
-      setStatus({ kind: 'connecting', message: describePhase(session), sensorName: null });
-
-      for (const packet of opened.writes) {
-        await write(packet);
-      }
-      armWatchdog();
+      wakeAttempts = 0;
+      initWaitMs = RESPONSE_TIMEOUT_MS;
+      beginSession(periodSeconds);
     },
 
     setPeriod: async (periodSeconds: number) => {
@@ -470,6 +616,15 @@ export const createNgioUsbTransport = ({
       // needs the same watchdog. Without it a device that goes quiet part way
       // through leaves the stream stopped and nothing ever says so.
       if (result.writes.length > 0) armWatchdog();
+    },
+
+    poll: () => {
+      if (!session) return;
+      const result = step(session, { type: 'poll' });
+      session = result.state;
+      result.writes.forEach((packet) => {
+        void write(packet).catch(() => {});
+      });
     },
 
     stop: async () => {
@@ -512,7 +667,9 @@ export const createNgioUsbTransport = ({
         ]);
       }
 
+      if (typeof window !== 'undefined') window.removeEventListener('pagehide', stopOnLeave);
       reading = false;
+      generation += 1;
       if (device?.opened) {
         await device.releaseInterface(interfaceNumber).catch(() => {});
         await device.close().catch(() => {});

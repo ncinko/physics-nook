@@ -10,7 +10,7 @@
  * unit conversion, and nothing in the transport or session layers.
  */
 
-import { NGIO_CHANNEL_ID, NGIO_EDGE_TICK_SECONDS, NGIO_SAMPLING_MODE } from './ngioPackets.ts';
+import { ANALOG_PORTS, NGIO_CHANNEL_ID, NGIO_EDGE_TICK_SECONDS, NGIO_SAMPLING_MODE } from './ngioPackets.ts';
 
 export type SensorKind = 'motion' | 'photogate' | 'analog' | 'digital-count' | 'unsupported';
 
@@ -75,11 +75,35 @@ export const MOTION_DETECTOR_RANGE = { minMeters: 0.15, maxMeters: 6.0 } as cons
  */
 export const PHOTOGATE_SENSOR_IDS = [4] as const;
 
+/**
+ * Force Plate (FP-BTA), ID read from real hardware. These constants are for the
+ * -800 / +3500 N range; the other range is not supported.
+ *
+ * PROVISIONAL, from a few captures of one plate: the empty reading wandered
+ * between about 13086 and 13118, and the slope comes from a person of roughly
+ * known weight (a 1 kg step agreed within 4%). Zero and the known-weight
+ * calibration in Sensor Lab correct both.
+ */
+export const FORCE_PLATE_SENSOR_ID = 51;
+export const FORCE_PLATE_EMPTY_RAW = 13100;
+export const FORCE_PLATE_NEWTONS_PER_COUNT = 0.0748;
+
+export const isForceSensor = (sensorId: number): boolean => sensorId === FORCE_PLATE_SENSOR_ID;
+
 const motionToMeters = (raw: number, context: SensorContext): number =>
   ((raw * NGIO_EDGE_TICK_SECONDS * speedOfSound(context.airTemperatureC)) / 2) *
   context.distanceScale;
 
 export const VERNIER_SENSORS: readonly VernierSensor[] = [
+  {
+    sensorId: FORCE_PLATE_SENSOR_ID,
+    name: 'Force Plate',
+    kind: 'analog',
+    unit: 'N',
+    channels: ANALOG_PORTS,
+    samplingMode: NGIO_SAMPLING_MODE.PERIODIC_LEVEL_SNAPSHOT,
+    toPhysical: (raw) => (raw - FORCE_PLATE_EMPTY_RAW) * FORCE_PLATE_NEWTONS_PER_COUNT,
+  },
   {
     sensorId: 2,
     name: 'Motion Detector',

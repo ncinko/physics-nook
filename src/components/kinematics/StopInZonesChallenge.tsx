@@ -159,28 +159,27 @@ const buttonClass =
 
 /**
  * One colour per quantity, matching the graph explorers earlier in the lesson:
- * position blue, velocity green, acceleration purple. Blue and purple come from
- * the theme tokens so they follow light, dark, and paper; velocity keeps the
- * same fixed green the explorers use, which is legible against all three.
+ * position blue, velocity green, acceleration purple. All three come from the
+ * theme tokens, so they stay legible in light, dark, and paper.
  */
 interface QuantityColor {
-  token?: string;
+  token: string;
   fallback: string;
 }
 
 const QUANTITY_COLORS = {
   position: { token: '--accent-blue', fallback: '#3b82f6' },
-  velocity: { fallback: '#16a34a' },
+  velocity: { token: '--accent-green', fallback: '#16a34a' },
   acceleration: { token: '--accent-purple', fallback: '#7e57c2' },
 } satisfies Record<'position' | 'velocity' | 'acceleration', QuantityColor>;
 
 /** For SVG and CSS, where the browser resolves the token itself. */
 const styleColor = ({ token, fallback }: QuantityColor) =>
-  token ? `var(${token}, ${fallback})` : fallback;
+  `var(${token}, ${fallback})`;
 
 /** For canvas, which needs a concrete colour at draw time. */
 const canvasColor = ({ token, fallback }: QuantityColor) =>
-  token ? getCssColor(token, fallback) : fallback;
+  getCssColor(token, fallback);
 
 // The velocity and acceleration labels ride along above the hedgehog, and text
 // sliding across the screen at speed is unpleasant to track, so they fade out
@@ -1253,7 +1252,7 @@ function drawStage(
     ctx.fillStyle = 'rgba(148, 163, 184, 0.18)';
     roundedRect(ctx, x, y, barWidth, 12, 6);
     ctx.fill();
-    ctx.fillStyle = inside && slow ? '#16a34a' : '#94a3b8';
+    ctx.fillStyle = inside && slow ? getCssColor('--accent-green', '#16a34a') : '#94a3b8';
     roundedRect(ctx, x, y, barWidth * dwellFrac, 12, 6);
     ctx.fill();
   }
@@ -1324,7 +1323,7 @@ function drawZone(
   const pad = 16;
 
   ctx.fillStyle = 'rgba(59, 130, 246, 0.14)';
-  ctx.strokeStyle = '#3b82f6';
+  ctx.strokeStyle = getCssColor('--accent-blue', '#3b82f6');
   ctx.lineWidth = 2;
 
   const drawSegment = (x1: number, x2: number) => {

@@ -149,7 +149,7 @@ export function Segmented<T extends string | number>({ label, value, onChange, o
               'inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold transition-colors',
               'focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-current',
               active
-                ? 'bg-[var(--accent-blue)] text-white'
+                ? 'bg-[var(--accent-blue)] text-[var(--on-accent)]'
                 : 'bg-[var(--surface-elevated)] text-[var(--text-primary)] hover:text-[var(--accent-blue)]',
             ].join(' ')}
           >

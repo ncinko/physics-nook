@@ -27,11 +27,11 @@ const PLOT_HEIGHT = GRID_UNIT * (FIELD_BOUNDS.maxY - FIELD_BOUNDS.minY);
 const VIEW_HEIGHT = PLOT_HEIGHT + GRID_MARGIN * 2;
 
 const COLORS = {
-  path: '#2563eb',
+  path: 'var(--accent-blue)',
   carrot: '#ea580c',
   carrotLeaf: '#16a34a',
-  success: '#16a34a',
-  muted: '#64748b',
+  success: 'var(--accent-green)',
+  muted: 'var(--text-muted)',
 };
 
 const toScreen = (point: Vector2): Vector2 => ({
@@ -298,7 +298,7 @@ export function BunnyField() {
             style={{
               color: COLORS.success,
               borderColor: COLORS.success,
-              background: 'color-mix(in srgb, #16a34a 12%, var(--bg-primary))',
+              background: 'color-mix(in srgb, var(--accent-green) 12%, var(--bg-primary))',
             }}
           >
             Munch! Press <strong>Space</strong> (or "New carrot") to send another one out into the
@@ -363,7 +363,7 @@ function ControlButton({
       disabled={disabled}
       className={`rounded-lg border px-3 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
         primary
-          ? 'border-[var(--accent-blue)] bg-[var(--accent-blue)] text-white'
+          ? 'border-[var(--accent-blue)] bg-[var(--accent-blue)] text-[var(--on-accent)]'
           : 'border-[var(--grid-line)] bg-[var(--bg-primary)] text-[var(--text-primary)] hover:border-[var(--accent-blue)]'
       }`}
     >

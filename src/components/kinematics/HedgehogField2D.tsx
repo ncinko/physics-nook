@@ -48,7 +48,7 @@ const SPRITE_SCALE = 1.5;
 
 // One quantity, one colour, matching the 1D graph explorers.
 const POSITION_COLOR = 'var(--accent-blue)';
-const VELOCITY_COLOR = '#16a34a';
+const VELOCITY_COLOR = 'var(--accent-green)';
 const ACCELERATION_COLOR = 'var(--accent-purple)';
 
 const SPEED_PHRASE = {

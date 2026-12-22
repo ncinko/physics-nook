@@ -26,7 +26,7 @@ const COLOR_BY_KIND: Record<ForceKind, string> = {
   tension: FORCE_COLORS.tension,
   friction: FORCE_COLORS.friction,
   applied: FORCE_COLORS.applied,
-  bogus: '#64748b',
+  bogus: 'var(--text-muted)',
 };
 
 /**
@@ -185,7 +185,7 @@ export default function FreeBodyDiagramBuilder() {
               color={COLOR_BY_KIND[candidate.kind]}
               label={candidate.arrowLabel || '?'}
               labelBounds={VIEW}
-              opacity={checked && evaluation.extra.includes(candidate.id) ? 0.55 : 1}
+              opacity={checked && evaluation.extra.includes(candidate.id) ? 0.75 : 1}
             />
           ))}
         </svg>

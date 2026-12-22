@@ -350,7 +350,7 @@ const FlexibleWall = ({
             <path
               d={springPath(outer, inner, 5, 4.5)}
               fill="none"
-              stroke={local > 1 ? '#0891b2' : '#94a3b8'}
+              stroke={local > 1 ? 'var(--accent-cyan)' : 'var(--text-muted)'}
               strokeWidth={local > 1 ? 2.4 : 1.8}
               strokeLinecap="round"
               opacity={0.48 + Math.min(local / 28, 0.42)}

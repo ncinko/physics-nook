@@ -50,13 +50,13 @@
 
 /* Keep the existing stronger feedback colors in Light. */
 [data-theme='light'] .checkpoint-option[data-result='correct'] {
-  --checkpoint-light-border: var(--color-green-500);
+  --checkpoint-light-border: var(--color-green-700);
   --checkpoint-light-bg: var(--color-green-100);
   --checkpoint-light-text: var(--color-green-950);
 }
 
 [data-theme='light'] .checkpoint-option[data-result='incorrect'] {
-  --checkpoint-light-border: var(--color-red-500);
+  --checkpoint-light-border: var(--color-red-600);
   --checkpoint-light-bg: var(--color-red-100);
   --checkpoint-light-text: var(--color-red-950);
 }

@@ -270,8 +270,8 @@ export default function PointChargeUnitVectorDemo() {
     const uy = Em > 0 ? E.Ey / Em : 0;
     const eEnd = { x: probe.x + EL * ux, y: probe.y + EL * uy };
 
-    drawArrow(ctx, probe.x, probe.y, eEnd.x, eEnd.y, "#fb8c00", 3.25);
-    drawLabel(ctx, "E", eEnd.x, eEnd.y, E.Ex, E.Ey, "#fb8c00", 16);
+    drawArrow(ctx, probe.x, probe.y, eEnd.x, eEnd.y, c.net, 3.25);
+    drawLabel(ctx, "E", eEnd.x, eEnd.y, E.Ex, E.Ey, c.net, 16);
 
     // Probe handle
     ctx.beginPath();

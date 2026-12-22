@@ -39,7 +39,7 @@ export function InterpretationToggle({
           'px-3 py-1.5 text-sm font-semibold transition-colors',
           'focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent-blue)]',
           active
-            ? 'bg-[var(--accent-blue)] text-white'
+            ? 'bg-[var(--accent-blue)] text-[var(--on-accent)]'
             : 'bg-[var(--bg-primary)] text-[var(--text-muted)] hover:text-[var(--accent-blue)]',
         ].join(' ')}
       >

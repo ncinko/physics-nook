@@ -438,7 +438,7 @@ export default function KeplerLaws() {
             >
               <span
                 className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-sm font-bold ${
-                  isOpen ? 'bg-[var(--accent-blue)] text-white' : 'bg-[var(--sim-bg)] text-[var(--text-muted)]'
+                  isOpen ? 'bg-[var(--accent-blue)] text-[var(--on-accent)]' : 'bg-[var(--sim-bg)] text-[var(--text-muted)]'
                 }`}
               >
                 {law.n}

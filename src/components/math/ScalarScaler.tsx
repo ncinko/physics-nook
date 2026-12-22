@@ -20,9 +20,9 @@ const SCALAR_MAX = 2;
 const SCALAR_STEP = 0.5;
 
 const COLORS = {
-  base: '#2563eb',
-  scaled: '#7c3aed',
-  muted: '#64748b',
+  base: 'var(--accent-blue)',
+  scaled: 'var(--accent-purple)',
+  muted: 'var(--text-muted)',
 };
 
 const ZERO: Vector2 = { x: 0, y: 0 };
@@ -269,17 +269,19 @@ function Arrow({
   const labelX = screenEnd.x - uy * 18 * labelSide + ux * 6;
   const labelY = screenEnd.y + ux * 18 * labelSide + uy * 6 + 4;
   return (
-    <g opacity={opacity}>
-      <line
-        x1={screenStart.x}
-        y1={screenStart.y}
-        x2={shaftEnd.x}
-        y2={shaftEnd.y}
-        stroke={color}
-        strokeWidth={width}
-        strokeLinecap="round"
-      />
-      <polygon points={`${screenEnd.x},${screenEnd.y} ${left.x},${left.y} ${right.x},${right.y}`} fill={color} />
+    <g>
+      <g opacity={opacity}>
+        <line
+          x1={screenStart.x}
+          y1={screenStart.y}
+          x2={shaftEnd.x}
+          y2={shaftEnd.y}
+          stroke={color}
+          strokeWidth={width}
+          strokeLinecap="round"
+        />
+        <polygon points={`${screenEnd.x},${screenEnd.y} ${left.x},${left.y} ${right.x},${right.y}`} fill={color} />
+      </g>
       <text x={labelX} y={labelY} textAnchor="middle" fill={color} fontSize="13" fontWeight="800">
         {label}
       </text>

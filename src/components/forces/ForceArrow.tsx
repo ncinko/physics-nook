@@ -5,15 +5,15 @@ import { add, clamp, clampMagnitude, magnitude, normalize, scale, subtract, type
 // on the introductory page exactly.
 
 export const FORCE_COLORS = {
-  applied: '#2563eb',
-  spring: '#db2777',
-  normal: '#0891b2',
-  gravity: '#dc2626',
-  friction: '#d97706',
-  net: '#7c3aed',
-  contact: '#0f766e',
-  velocity: '#64748b',
-  tension: '#db2777',
+  applied: 'var(--accent-blue)',
+  spring: 'var(--accent-pink)',
+  normal: 'var(--accent-cyan)',
+  gravity: 'var(--accent-red)',
+  friction: 'var(--accent-amber)',
+  net: 'var(--accent-purple)',
+  contact: 'var(--accent-cyan)',
+  velocity: 'var(--text-muted)',
+  tension: 'var(--accent-pink)',
 };
 
 const DEFAULT_LABEL_BOUNDS = { width: 760, height: 360 };

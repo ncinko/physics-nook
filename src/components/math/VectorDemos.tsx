@@ -21,11 +21,11 @@ const PLOT_HEIGHT = GRID_UNIT * (GRID_MAX_Y - GRID_MIN_Y);
 const VIEW_HEIGHT = PLOT_HEIGHT + GRID_MARGIN * 2;
 
 const COLORS = {
-  a: '#2563eb',
-  b: '#dc2626',
-  result: '#16a34a',
-  scaled: '#7c3aed',
-  muted: '#64748b',
+  a: 'var(--accent-blue)',
+  b: 'var(--accent-red)',
+  result: 'var(--accent-green)',
+  scaled: 'var(--accent-purple)',
+  muted: 'var(--text-muted)',
   carrot: '#ea580c',
   carrotLeaf: '#16a34a',
 };
@@ -308,7 +308,7 @@ export function VectorAdditionDemo() {
           type="button"
           onClick={hop}
           disabled={phase === 'hopping'}
-          className="rounded-lg border border-[var(--accent-blue)] bg-[var(--accent-blue)] px-3 py-2 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-40"
+          className="rounded-lg border border-[var(--accent-blue)] bg-[var(--accent-blue)] px-3 py-2 text-sm font-semibold text-[var(--on-accent)] transition disabled:cursor-not-allowed disabled:opacity-40"
         >
           {phase === 'landed' ? 'Hop again' : 'Hop!'}
         </button>
@@ -330,7 +330,7 @@ export function VectorAdditionDemo() {
           style={{
             color: COLORS.result,
             borderColor: COLORS.result,
-            background: 'color-mix(in srgb, #16a34a 12%, var(--bg-primary))',
+            background: 'color-mix(in srgb, var(--accent-green) 12%, var(--bg-primary))',
           }}
         >
           Munch! Hop 1 then hop 2 — or hop 2 then hop 1 — both reach the carrot, equivalent to one
@@ -466,9 +466,9 @@ function ComponentLegs({ vector }: { vector: Vector2 }) {
   const tip = toScreen(vector);
 
   return (
-    <g opacity="0.75">
-      <line x1={origin.x} y1={origin.y} x2={xTip.x} y2={xTip.y} stroke={COLORS.result} strokeWidth="2" strokeDasharray="6 5" />
-      <line x1={xTip.x} y1={xTip.y} x2={tip.x} y2={tip.y} stroke={COLORS.b} strokeWidth="2" strokeDasharray="6 5" />
+    <g>
+      <line x1={origin.x} y1={origin.y} x2={xTip.x} y2={xTip.y} stroke={COLORS.result} strokeWidth="2" strokeDasharray="6 5" opacity="0.75" />
+      <line x1={xTip.x} y1={xTip.y} x2={tip.x} y2={tip.y} stroke={COLORS.b} strokeWidth="2" strokeDasharray="6 5" opacity="0.75" />
       <text x={(origin.x + xTip.x) / 2 - 14} y={origin.y - 8} fill={COLORS.result} fontSize="13" fontWeight="700">
         a<tspan fontSize="9" dy="3">x</tspan>
       </text>

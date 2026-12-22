@@ -1615,7 +1615,7 @@ export default function AdditiveSynthLab() {
                 <button
                   key={key.id}
                   {...pianoKey(key)}
-                  className="flex min-w-0 items-end justify-center rounded-b-md border border-[#8a8a8a] bg-white pb-2 text-xs font-semibold text-[#444] transition-colors data-held:bg-[var(--accent-blue)] data-held:text-white"
+                  className="flex min-w-0 items-end justify-center rounded-b-md border border-[#8a8a8a] bg-white pb-2 text-xs font-semibold text-[#444] transition-colors data-held:bg-[var(--accent-blue)] data-held:text-[var(--on-accent)]"
                   style={{ width: `${whiteKeyShare}%` }}
                 >
                   {key.label.startsWith('C') || pianoWidth / displayedWhiteKeys.length > 26 ? key.label : ''}

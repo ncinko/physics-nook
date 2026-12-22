@@ -1173,7 +1173,7 @@ export default function EquivalenceElevatorFieldSection({ children }: Props) {
           <line x1={INTERIOR.x + 12} y1={INTERIOR.y + INTERIOR.height} x2={INTERIOR.x + INTERIOR.width - 12} y2={INTERIOR.y + INTERIOR.height} stroke="rgba(148,163,184,0.52)" strokeWidth="4" strokeLinecap="round" />
           <line x1={SLIDER.x} y1={SLIDER.y} x2={SLIDER.x} y2={SLIDER.y + SLIDER.height} stroke="rgba(71,85,105,0.34)" strokeWidth="5" strokeLinecap="round" style={{ cursor: 'grab' }} />
           <line x1={SLIDER.x - 10} y1={zeroY} x2={SLIDER.x + 10} y2={zeroY} stroke="rgba(15,23,42,0.42)" strokeWidth="2" strokeLinecap="round" />
-          <text x={SLIDER.x + 14} y={zeroY + 4} fill="rgba(15,23,42,0.62)" fontSize="10" fontWeight="700">0</text>
+          <text x={SLIDER.x + 14} y={zeroY + 4} fill="var(--text-muted)" fontSize="10" fontWeight="700">0</text>
           <circle cx={SLIDER.x} cy={sY} r={SLIDER.thumbR + 4} fill="rgba(255,255,255,0.42)" />
           <circle cx={SLIDER.x} cy={sY} r={SLIDER.thumbR} fill="rgba(59,130,246,0.94)" style={{ cursor: 'grab' }} />
           {appleSvg(cabAppleRef.current.x, cabAppleRef.current.y, 'cab-apple', 1, cabAppleRef.current.angle, CAB_APPLE_VARIANT)}

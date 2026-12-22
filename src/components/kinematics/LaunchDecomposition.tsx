@@ -24,7 +24,7 @@ const ZOOM = Math.min((VIEW_W - ORIGIN_X - 24) / LAUNCH_SPEED_MAX, (ORIGIN_Y - 2
 const TICKS = [0, 10, 20, 30, 40, 50, 60];
 
 // Velocity keeps the green it has everywhere else in the kinematics pages.
-const VELOCITY_GREEN = '#16a34a';
+const VELOCITY_GREEN = 'var(--accent-green)';
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
 const sx = (vx: number) => round(ORIGIN_X + vx * ZOOM);

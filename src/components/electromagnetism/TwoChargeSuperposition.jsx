@@ -267,8 +267,8 @@ export default function TwoChargeSuperposition() {
     drawLabel(ctx, "E₂", e2End.x, e2End.y, E2.Ex, E2.Ey, c.muted, 15);
 
     const eSumEnd = arrowEnd(Esum);
-    drawArrow(ctx, probe.x, probe.y, eSumEnd.x, eSumEnd.y, "#fb8c00", 3.25);
-    drawLabel(ctx, "E", eSumEnd.x, eSumEnd.y, Esum.Ex, Esum.Ey, "#fb8c00", 16);
+    drawArrow(ctx, probe.x, probe.y, eSumEnd.x, eSumEnd.y, c.net, 3.25);
+    drawLabel(ctx, "E", eSumEnd.x, eSumEnd.y, Esum.Ex, Esum.Ey, c.net, 16);
 
     // Probe handle
     ctx.beginPath();
@@ -387,8 +387,8 @@ export default function TwoChargeSuperposition() {
 
       <p style={{ marginTop: 8, maxWidth: 800, marginInline: "auto" }}>
         Drag the charges and the{" "}
-        <span style={{ color: "#22c55e" }}><b>probe point</b></span>. The {" "}
-        <span style={{ color: "#fb8c00" }}><b>net field</b></span> is the tip-to-tail sum of the individual fields.
+        <span style={{ color: "var(--accent-green)" }}><b>probe point</b></span>. The {" "}
+        <span style={{ color: "var(--accent-amber)" }}><b>net field</b></span> is the tip-to-tail sum of the individual fields.
       </p>
 
       {/* Readout (grouped panel) */}

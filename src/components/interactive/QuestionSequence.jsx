@@ -136,7 +136,7 @@ export default function QuestionSequence({ questions = [], eyebrow = 'Concept Ch
           <button
             type="button"
             onClick={handleNext}
-            className="rounded-full bg-[var(--accent-blue)] px-5 py-2 text-sm font-semibold text-white transition-[filter] duration-200 hover:brightness-110"
+            className="rounded-full bg-[var(--accent-blue)] px-5 py-2 text-sm font-semibold text-[var(--on-accent)] transition-[filter] duration-200 hover:brightness-110"
           >
             Next question
           </button>

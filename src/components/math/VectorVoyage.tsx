@@ -30,13 +30,13 @@ const PLOT_HEIGHT = GRID_UNIT * (GRID_MAX_Y - GRID_MIN_Y);
 const VIEW_HEIGHT = PLOT_HEIGHT + GRID_MARGIN * 2;
 
 const COLORS = {
-  path: '#2563eb',
-  start: '#475569',
-  target: '#d97706',
+  path: 'var(--accent-blue)',
+  start: 'var(--text-muted)',
+  target: 'var(--accent-amber)',
   hedge: '#15803d',
-  success: '#16a34a',
-  invalid: '#dc2626',
-  muted: '#64748b',
+  success: 'var(--accent-green)',
+  invalid: 'var(--accent-red)',
+  muted: 'var(--text-muted)',
   carrotLeaf: '#16a34a',
   burrow: '#92400e',
 };
@@ -213,7 +213,7 @@ export function VectorVoyage() {
               type="button"
               onClick={() => setLevelIndex(index)}
               aria-pressed={index === levelIndex}
-              className="rounded-md px-3 py-1.5 text-sm font-semibold text-[var(--text-muted)] aria-pressed:bg-[var(--accent-blue)] aria-pressed:text-white"
+              className="rounded-md px-3 py-1.5 text-sm font-semibold text-[var(--text-muted)] aria-pressed:bg-[var(--accent-blue)] aria-pressed:text-[var(--on-accent)]"
             >
               {index + 1}
             </button>
@@ -291,7 +291,7 @@ export function VectorVoyage() {
             style={{
               color: COLORS.success,
               borderColor: COLORS.success,
-              background: 'color-mix(in srgb, #16a34a 12%, var(--bg-primary))',
+              background: 'color-mix(in srgb, var(--accent-green) 12%, var(--bg-primary))',
             }}
           >
             Munch! Those {moves.length} {moves.length === 1 ? 'hop' : 'hops'} sum to a single
@@ -342,7 +342,7 @@ function ControlButton({
       disabled={disabled}
       className={`rounded-lg border px-3 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
         primary
-          ? 'border-[var(--accent-blue)] bg-[var(--accent-blue)] text-white'
+          ? 'border-[var(--accent-blue)] bg-[var(--accent-blue)] text-[var(--on-accent)]'
           : 'border-[var(--grid-line)] bg-[var(--bg-primary)] text-[var(--text-primary)] hover:border-[var(--accent-blue)]'
       }`}
     >

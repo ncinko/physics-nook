@@ -84,7 +84,7 @@ const INLINE_MAX_SIDE = 480;
 
 // One quantity, one colour, matching the 2D hedgehog and the 1D explorers.
 const POSITION_COLOR = 'var(--accent-blue)';
-const VELOCITY_COLOR = '#16a34a';
+const VELOCITY_COLOR = 'var(--accent-green)';
 const ACCELERATION_COLOR = 'var(--accent-purple)';
 
 /** A board vector as grid-square components, with y flipped to point up. */
@@ -617,12 +617,12 @@ export default function Kinematics2DSandbox() {
     const text = getCssColor('--text-primary', '#111827');
     const muted = getCssColor('--text-muted', '#4b5563');
     const red = getCssColor('--accent-red', '#ef4444');
-    const velocity = VELOCITY_COLOR;
+    const velocity = getCssColor('--accent-green', '#16a34a');
     const acceleration = getCssColor('--accent-purple', '#7e57c2');
     // Pickups stay clear of the vector colours: velocity is green and
     // acceleration purple, so plain targets are neutral and clocks are cyan.
-    const amber = '#d97706';
-    const cyan = '#0891b2';
+    const amber = getCssColor('--accent-amber', '#d97706');
+    const cyan = getCssColor('--accent-cyan', '#0891b2');
 
     const runtime = runtimeRef.current;
     ctx.clearRect(0, 0, BOARD_SIZE, BOARD_SIZE);

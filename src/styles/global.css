@@ -19,6 +19,11 @@
     --terrain-contour: #101d23;
     --terrain-contour-light: #ffffff;
 
+    /* Text on a solid accent fill, such as a primary button. Dark's accents are
+       pale, so it swaps this for dark text. Accents themselves stay at 4.5:1 or
+       better on every surface of their theme, since they color text too. */
+    --on-accent: #ffffff;
+
     /* Two corner sizes: a boxed panel, and the controls inside one. */
     --radius-panel: 1rem;
     --radius-control: 0.5rem;
@@ -48,10 +53,13 @@
     --sim-bg: #f1f4f8;
     --surface-plot: #ffffff;
     --surface-elevated: rgba(255, 255, 255, 0.82);
-    --accent-red: #ef4444;
-    --accent-blue: #3b82f6;
-    --accent-green: #22c55e;
+    --accent-red: #c92a2a;
+    --accent-blue: #1d5fe0;
+    --accent-green: #147a3a;
     --accent-purple: #7e57c2;
+    --accent-amber: #9a5b00;
+    --accent-cyan: #0b7285;
+    --accent-pink: #be2360;
   }
 
   /* Dark Theme */
@@ -67,6 +75,10 @@
     --accent-blue: #60a5fa;
     --accent-green: #4ade80;
     --accent-purple: #a78bfa;
+    --accent-amber: #fbbf24;
+    --accent-cyan: #22d3ee;
+    --accent-pink: #f472b6;
+    --on-accent: #111827;
   }
 
   /* Paper (Default): warm reading surfaces with high-contrast text and accents. */
@@ -83,6 +95,9 @@
     --accent-blue: #285e87;
     --accent-green: #356b48;
     --accent-purple: #72508c;
+    --accent-amber: #8a5300;
+    --accent-cyan: #0b6477;
+    --accent-pink: #a3316b;
   }
 }
 
@@ -379,7 +394,7 @@ input[type="checkbox"] {
   border-radius: 0.6rem;
   border: 1px solid color-mix(in srgb, var(--accent-blue) 45%, var(--grid-line));
   background: var(--accent-blue);
-  color: #ffffff;
+  color: var(--on-accent);
   padding: 0.4rem 0.85rem;
   font-size: 0.875rem;
   font-weight: 600;

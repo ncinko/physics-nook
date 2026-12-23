@@ -52,7 +52,7 @@ What already sets the site apart: the Atkinson typeface, the hand-made animals (
 ## Decisions
 
 - Mechanics stays one module, divided into named units. Labs are listed with their unit but are not steps in the lesson sequence.
-- The homepage keeps its three cards and gains one row of text links to the other modules. Interactives returns to the top bar.
+- The homepage keeps its three cards and gains one row of text links to the other modules. Interactives stays out of the top bar; Resources and search lead to it.
 - Paper stays the default theme.
 - Foundations come first. New lessons are outlined below, not scheduled.
 - Lesson text runs in a column of about 75 characters; figures keep the full width.

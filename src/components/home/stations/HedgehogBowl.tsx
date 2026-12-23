@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 
 import {
+  BOWL_FROM,
+  BOWL_TO,
   ballOn,
   bowlPath,
   isAtRest,
@@ -13,12 +15,13 @@ import { HEDGEHOG_ROLL_RADIUS, HedgehogSprite } from '../../kinematics/HedgehogS
 import { arrowKeyStep } from '../../shared/KeyboardHandles';
 import { prefersReducedMotion } from '../../shared/useReducedMotion';
 import { usePixel, useSimLoop, useStageDrag, type Point } from '../homeSimHooks';
-import { FocusRing, Station } from './Station';
+import { FocusRing, INK, Station, lineAround } from './Station';
 
 // Mechanics: the line dips into a bowl. Lift the hedgehog and drop or throw it; it rolls
 // back and forth, losing energy, then uncurls once it has stopped.
 
 const BOWL = bowlPath();
+const LEVEL = lineAround(BOWL_FROM, BOWL_TO);
 const START_X = 58;
 const MAX_THROW = 450; // units/s
 const NUDGE = 70; // units/s for each press of an arrow key
@@ -110,9 +113,10 @@ export default function HedgehogBowl() {
   return (
     <Station
       stage={stage}
-      line={BOWL}
+      line={LEVEL}
       label="Mechanics. A hedgehog in a bowl; lifted and dropped, it curls up and rolls back and forth until it stops."
     >
+      <path d={BOWL} {...INK} />
       <g
         ref={body}
         role="button"

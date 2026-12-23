@@ -11,14 +11,19 @@ export const INK = {
   vectorEffect: 'non-scaling-stroke',
 } as const;
 
-/** Reaches just past both edges, so no gap shows where two pictures meet. */
-export const FLAT_LINE = `M-0.3 ${LINE_Y}H${STAGE_W + 0.3}`;
+// Just past the picture's edges, so no gap shows where two pictures meet.
+const LEFT = -1;
+const RIGHT = STAGE_W + 1;
+export const FLAT_LINE = `M${LEFT} ${LINE_Y}H${RIGHT}`;
+
+/** The line on both sides of a part, from x = `from` to x = `to`, that a picture draws itself. */
+export const lineAround = (from: number, to: number) => `M${LEFT} ${LINE_Y}H${from}M${to} ${LINE_Y}H${RIGHT}`;
 
 interface StationProps {
   /** What the picture is and what it does, for a reader who can't see it. */
   label: string;
   stage?: RefObject<SVGSVGElement | null>;
-  /** The line's path through this picture, or null when the picture draws its own. */
+  /** The level parts of the line. They snap to whole pixels, so the joins don't show. */
   line?: string | null;
   children?: ReactNode;
 }
@@ -34,9 +39,9 @@ export function Station({ label, stage, line = FLAT_LINE, children }: StationPro
       className="block w-full touch-manipulation overflow-visible select-none"
     >
       {/* Shown only at the ends of a row, where they carry the line to the screen edge. */}
-      <path className="home-line-lead-in" d={`M-2000 ${LINE_Y}H0`} {...INK} />
-      <path className="home-line-lead-out" d={`M${STAGE_W} ${LINE_Y}H${STAGE_W + 2000}`} {...INK} />
-      {line ? <path d={line} {...INK} /> : null}
+      <path className="home-line-lead-in" d={`M-2000 ${LINE_Y}H0`} {...INK} shapeRendering="crispEdges" />
+      <path className="home-line-lead-out" d={`M${STAGE_W} ${LINE_Y}H${STAGE_W + 2000}`} {...INK} shapeRendering="crispEdges" />
+      {line ? <path d={line} {...INK} shapeRendering="crispEdges" /> : null}
       {children}
     </svg>
   );

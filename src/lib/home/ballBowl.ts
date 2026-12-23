@@ -37,13 +37,17 @@ export function surfaceSlope(x: number): number {
   return Math.abs(u) >= 1 ? 0 : (-(DEPTH / 2) * Math.PI * Math.sin(Math.PI * u)) / HALF;
 }
 
+/** Where the line leaves the level and where it comes back to it. */
+export const BOWL_FROM = CENTRE - HALF;
+export const BOWL_TO = CENTRE + HALF;
+
 export function bowlPath(samples = 80): string {
-  let d = `M-0.3 ${LINE_Y}`;
-  for (let i = 0; i <= samples; i += 1) {
-    const x = CENTRE - HALF + (2 * HALF * i) / samples;
+  let d = `M${BOWL_FROM} ${LINE_Y}`;
+  for (let i = 1; i <= samples; i += 1) {
+    const x = BOWL_FROM + (2 * HALF * i) / samples;
     d += `L${x.toFixed(1)} ${surfaceY(x).toFixed(1)}`;
   }
-  return `${d}H${STAGE_W + 0.3}`;
+  return d;
 }
 
 /** Where a ball of this radius sits when it touches the line at x. */

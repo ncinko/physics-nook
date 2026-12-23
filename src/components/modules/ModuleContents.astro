@@ -1,0 +1,43 @@
+---
+import type { ModulePage, ModulePathGroup } from '../../data/modules';
+
+// Every lesson on the site as a plain link, module by module in teaching order.
+
+interface Props {
+  groups: ModulePathGroup[];
+}
+
+const { groups } = Astro.props;
+
+const linkClass =
+  'rounded-[var(--radius-control)] text-[color:var(--text-primary)] underline-offset-4 hover:text-[color:var(--accent-blue)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-primary)]';
+
+const sections = groups.map((group) => ({
+  title: group.navLabel,
+  units: group.units ?? [{ id: group.id, label: '', pages: group.pages as ModulePage[], labs: undefined }],
+}));
+---
+
+<section aria-labelledby="contents" data-contents>
+  <h2 id="contents" class="type-h2 m-0">Contents</h2>
+  <div class="mt-4 gap-x-8 border-t border-[var(--grid-line)] pt-6 sm:columns-2 lg:columns-4">
+    {sections.map(({ title, units }) => (
+      <section class="break-inside-avoid pb-8">
+        <h3 class="type-title m-0">{title}</h3>
+        {units.map(({ label, pages, labs }) => (
+          <div class={label ? 'mt-3 first-of-type:mt-1' : 'mt-1'}>
+            {label && <h4 class="type-supporting m-0">{label}</h4>}
+            <ul class="m-0 list-none p-0">
+              {pages.map((page) => (
+                <li class="m-0 p-0 py-1"><a href={page.href} class={linkClass}>{page.title}</a></li>
+              ))}
+              {labs?.map(({ page }) => (
+                <li class="m-0 p-0 py-1"><span class="type-supporting">Lab:</span> <a href={page.href} class={linkClass}>{page.title}</a></li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </section>
+    ))}
+  </div>
+</section>

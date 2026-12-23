@@ -9,7 +9,6 @@ export const kinematicsModule: ModuleMeta = {
     'Position, velocity, acceleration, graph slopes, vector components, and motion challenges.',
   navVisibility: 'hidden',
   cardEyebrow: 'Mechanics',
-  accent: '#0f766e',
   pages: [
     {
       id: 'kinematics-core',

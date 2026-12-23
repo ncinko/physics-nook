@@ -9,7 +9,6 @@ export const collisionsModule: ModuleMeta = {
     'Use one-dimensional collisions to compare momentum conservation with changing kinetic energy.',
   navVisibility: 'hidden',
   cardEyebrow: 'Core module',
-  accent: '#dc2626',
   pages: [
     {
       id: 'collisions-core',

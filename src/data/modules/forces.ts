@@ -9,7 +9,6 @@ export const forcesModule: ModuleMeta = {
     'Build force intuition with Newt the physics frog, from spring-like contacts to gravity and friction.',
   navVisibility: 'hidden',
   cardEyebrow: 'Mechanics',
-  accent: '#16a34a',
   pages: [
     {
       id: 'forces-core',

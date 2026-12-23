@@ -8,9 +8,10 @@
  * the remaining height differences are the leg extension and body bob, which is
  * the animation itself.
  *
- * One gait per sheet row, frames left to right. The braking row's fourth cell
- * carries the curled-up ball, which has no counterpart in the source art and is
- * generated from the sheet's own colours.
+ * One gait per sheet row, frames left to right. The last two rows are the
+ * curled-up ball, which has no counterpart in the source art and is drawn in the
+ * sheet's own colours. Its eight frames cover the first quarter of a turn; see
+ * `rollPose` for the rest.
  *
  * Every cell is surrounded by a transparent gutter. Each sprite is bottom-
  * aligned, so its feet sit on the cell's last row; packed edge to edge, those
@@ -20,12 +21,14 @@
  * sampling something transparent to land on.
  */
 
-export const HEDGEHOG_SHEET_SRC = '/sprites/hedgehog.png';
+// Browsers keep the sheet for hours. Raise the number when its layout changes, or a
+// returning reader gets the old picture cut up by the new measurements.
+export const HEDGEHOG_SHEET_SRC = '/sprites/hedgehog.png?v=2';
 
 export const HEDGEHOG_CELL_W = 56;
 export const HEDGEHOG_CELL_H = 46;
 export const HEDGEHOG_SHEET_COLS = 4;
-export const HEDGEHOG_SHEET_ROWS = 3;
+export const HEDGEHOG_SHEET_ROWS = 5;
 
 /** Transparent margin around every cell, in sprite pixels. */
 export const HEDGEHOG_GUTTER = 2;
@@ -35,6 +38,9 @@ const STRIDE_Y = HEDGEHOG_CELL_H + HEDGEHOG_GUTTER;
 
 export const HEDGEHOG_SHEET_W = HEDGEHOG_GUTTER + HEDGEHOG_SHEET_COLS * STRIDE_X;
 export const HEDGEHOG_SHEET_H = HEDGEHOG_GUTTER + HEDGEHOG_SHEET_ROWS * STRIDE_Y;
+
+const ROLL_FRAMES = ['roll1', 'roll2', 'roll3', 'roll4', 'roll5', 'roll6', 'roll7', 'roll8'] as const;
+export type HedgehogRollFrame = (typeof ROLL_FRAMES)[number];
 
 export type HedgehogFrameName =
   | 'walk1'
@@ -48,7 +54,7 @@ export type HedgehogFrameName =
   | 'brake1'
   | 'brake2'
   | 'brake3'
-  | 'roll';
+  | HedgehogRollFrame;
 
 export interface HedgehogCell {
   col: number;
@@ -67,7 +73,14 @@ export const HEDGEHOG_CELLS: Record<HedgehogFrameName, HedgehogCell> = {
   brake1: { col: 0, row: 2 },
   brake2: { col: 1, row: 2 },
   brake3: { col: 2, row: 2 },
-  roll: { col: 3, row: 2 },
+  roll1: { col: 0, row: 3 },
+  roll2: { col: 1, row: 3 },
+  roll3: { col: 2, row: 3 },
+  roll4: { col: 3, row: 3 },
+  roll5: { col: 0, row: 4 },
+  roll6: { col: 1, row: 4 },
+  roll7: { col: 2, row: 4 },
+  roll8: { col: 3, row: 4 },
 };
 
 /**
@@ -76,6 +89,21 @@ export const HEDGEHOG_CELLS: Record<HedgehogFrameName, HedgehogCell> = {
  * from the feet anchor up to its centre and the radius it rolls on.
  */
 export const HEDGEHOG_ROLL_RADIUS = 19;
+
+/**
+ * The ball turned clockwise by `angle` radians. The frames cover the first quarter
+ * of a turn, and `quarterTurns` right angles about the ball's centre give the rest,
+ * so the pixels always stay square to the screen.
+ */
+export function rollPose(angle: number): { frame: HedgehogRollFrame; quarterTurns: number } {
+  const stepsPerTurn = 4 * ROLL_FRAMES.length;
+  const step = Math.round((angle / (2 * Math.PI)) * stepsPerTurn);
+  const wrapped = ((step % stepsPerTurn) + stepsPerTurn) % stepsPerTurn;
+  return {
+    frame: ROLL_FRAMES[wrapped % ROLL_FRAMES.length]!,
+    quarterTurns: Math.floor(wrapped / ROLL_FRAMES.length),
+  };
+}
 
 /** The pose to hold when the hedgehog is stopped: all four feet planted. */
 export const HEDGEHOG_STAND_FRAME: HedgehogFrameName = 'walk1';

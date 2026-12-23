@@ -9,7 +9,6 @@ export const measurementModule: ModuleMeta = {
     'SI units, scientific notation, measurement uncertainty, error propagation, and fitting data.',
   navVisibility: 'menu',
   cardEyebrow: 'Lab skills',
-  accent: '#b45309',
   pages: [
     {
       id: 'measurement-si-units-scientific-notation',

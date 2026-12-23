@@ -9,7 +9,6 @@ export const oscillationsModule: ModuleMeta = {
     'Explore springs, pendulums, and coupled resonance through sinusoidal motion, restoring forces, and energy exchange.',
   navVisibility: 'menu',
   cardEyebrow: 'Core module',
-  accent: '#0f766e',
   pages: [
     {
       id: 'oscillations-core',

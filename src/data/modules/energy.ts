@@ -9,7 +9,6 @@ export const energyModule: ModuleMeta = {
     'Track kinetic, gravitational, and thermal energy with a cart moving along a curved track.',
   navVisibility: 'hidden',
   cardEyebrow: 'Next module',
-  accent: '#7c3aed',
   pages: [
     {
       id: 'energy-core',

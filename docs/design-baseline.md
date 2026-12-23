@@ -4,13 +4,13 @@ The published site at `https://physicsnook.com` is the visual source of truth. U
 
 ## Current Shape
 
-- Homepage: a single-screen immersive entry with the fixed compact nav, animated wave-field background, soft atmospheric light, three large module cards anchored near the bottom, and one row of text links to the other modules beneath them.
-- Navigation: warm ivory Paper surface by default, compact brand text, `Interactives` and `Resources` primary links, a search icon opening a command-palette search, three-segment circular theme button, and icon-only mobile menu.
+- Homepage: one ink line that crosses the page from edge to edge through every module, two rows of four on a computer and four rows of two on a phone. In each module the line becomes something to play with (a number line, a ruler, a bowl, an orbit, a string, a wire, the path of light, a wave packet), and under it stands the module's name, which is the link. Below is a Contents list of every lesson as plain text links; its heading shows at the bottom of the first screen. A reader who has opened a lesson before also gets a small "Continue" link above the line. There is no headline, slogan, or instruction, and no text in the pictures except the worm's length while it is being pulled.
+- Navigation: warm ivory Paper surface by default, compact brand text, a `Resources` link (Interactives is reached from Resources and search, not from the top bar), a search icon opening a command-palette search, three-segment circular theme button, and icon-only mobile menu.
 - Themes: Paper is the default for visitors without a saved preference; the button cycles Light → Dark → Paper. Paper uses warm ivory surfaces and charcoal text for reading, with the same layout and simulation color meanings. The selected wedge has a checkmark, and the user's chosen theme persists across pages and future visits.
 - Lesson pages: quiet textbook reading surfaces with generous top air, a compact lesson navigator, black-outlined cards, restrained blue active states, and prose in a centered column. The navigator (`ModuleHero`) is one panel holding the module label, the page title at 80% of the heading size, a row of clickable progress ticks with the current lesson in blue and an instant title tooltip on hover, and previous/next links styled like the bottom pager. In a module with units, the label names the unit ("Mechanics · Forces") and the ticks cover that unit only, so the panel stays the same size as the module grows. An icon-only "All lessons" toggle expands a plain list of text links, grouped by unit with each unit's labs on their own line; it stays collapsed by default so a long module never pushes the lesson below the fold. Pages with a topics panel begin their prose with a spaced introduction; the redundant opening title and its divider are visually hidden. The panel is a flat surface: no gradient and no shadow.
 - Interactives page: dense catalog layout, compact filters, and plain rows (title, description, kind) grouped by module and separated by rules. No tags, badges, or boxes; tags still feed the site search.
 - Resources page: quiet intro copy, a module card grid, and grouped external links — no dropdown menu, just one page.
-- Mobile: stacked module cards, compact header controls, no horizontal page overflow, and readable card/prose rhythm.
+- Mobile: the homepage line in four rows, stacked module cards on Resources, compact header controls, no horizontal page overflow, and readable card/prose rhythm.
 
 ## Surface Ladder
 
@@ -30,7 +30,7 @@ In Paper this reads as a warm recessed panel carrying light data surfaces: the v
 
 An unboxed diagram that sits directly in the reading flow stays transparent; see [adding-simulations.md](adding-simulations.md).
 
-Corners come from two tokens in the same file: `--radius-panel` (1rem) for a boxed panel such as `SimulationBlock`, and `--radius-control` (0.5rem) for buttons, answer options, and focus rings inside it. Pills and letter circles stay `rounded-full`. Write them as `rounded-[var(--radius-panel)]` rather than picking a Tailwind size. A control that sits inside another control's padding, such as a segmented filter button, uses `rounded-[calc(var(--radius-control)-0.25rem)]` so the corners stay concentric. The homepage's three module cards are the one deliberate exception: they keep their larger `2rem` hero corners.
+Corners come from two tokens in the same file: `--radius-panel` (1rem) for a boxed panel such as `SimulationBlock`, and `--radius-control` (0.5rem) for buttons, answer options, and focus rings inside it. Pills and letter circles stay `rounded-full`. Write them as `rounded-[var(--radius-panel)]` rather than picking a Tailwind size. A control that sits inside another control's padding, such as a segmented filter button, uses `rounded-[calc(var(--radius-control)-0.25rem)]` so the corners stay concentric.
 
 ## Inside a Simulation
 
@@ -66,11 +66,10 @@ The site uses one typeface, Atkinson Hyperlegible Next, self-hosted through `@fo
 - Blue text marks links, section labels, and the pager's next lesson. The exception is a color that carries meaning, like elastic blue and inelastic red.
 - Use weights 400, 600, and 700 only, and no negative letter-spacing.
 - A component section such as Problem Solving or a checkpoint is named by a label. Its example titles and questions use the title role and are the largest text inside it.
-- The homepage hero is exempt.
 
 ## Guardrails
 
-- Do not replace the homepage with a marketing landing page or add explanatory hero copy unless the product direction changes.
+- Do not replace the homepage with a marketing landing page, and do not add instructions or explanatory copy to it unless the product direction changes.
 - Do not restyle lesson pages into card-heavy dashboards; preserve the quiet textbook cadence.
 - Prefer existing theme tokens from `src/styles/global.css`, and pick the surface from the ladder above rather than inventing a shade.
 - Accents: red, blue, green, purple, amber, cyan and pink, as `--accent-*`. Use `var(--accent-green)` in SVG and CSS, and `getCssColor('--accent-green', …)` from `shared/themeColors.ts` in a canvas. A fixed hex color that reads well on Paper is usually too dim in Dark. Text on a solid accent fill uses `--on-accent`, never `text-white`. `tests/theme-contrast` holds every accent to 4.5:1 on every surface.

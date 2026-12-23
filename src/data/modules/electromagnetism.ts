@@ -9,7 +9,6 @@ export const electromagnetismModule: ModuleMeta = {
     'Coulomb’s law, electric fields, Gauss’ law and flux, electric potential, capacitance, circuits with Ohm’s law, and the magnetic force and field of moving charges.',
   navVisibility: 'menu',
   cardEyebrow: 'Electromagnetism',
-  accent: '#6366f1',
   pages: [
     {
       id: 'electromagnetism-field',

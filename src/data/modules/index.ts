@@ -43,10 +43,6 @@ export const modules: ModuleMeta[] = [
   astronomyModule,
 ];
 
-export const featuredModule = modules.find((module) => module.featured) ?? modules[0];
-
-export const secondaryModules = modules.filter((module) => module.slug !== featuredModule.slug);
-
 const gameSiteUrl =
   import.meta.env.PUBLIC_GAME_URL ??
   (import.meta.env.DEV ? 'http://127.0.0.1:5173' : 'https://game.physicsnook.com');

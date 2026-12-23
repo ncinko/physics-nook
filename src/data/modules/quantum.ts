@@ -9,7 +9,6 @@ export const quantumModule: ModuleMeta = {
     'The photoelectric effect and double-slit interference, wavefunctions, quantized energy levels, and time evolution.',
   navVisibility: 'hidden',
   cardEyebrow: 'Quantum',
-  accent: '#0891b2',
   pages: [
     {
       id: 'quantum-foundations',

@@ -22,7 +22,7 @@ export type HedgehogGaitFrame =
   | 'brake1'
   | 'brake2'
   | 'brake3'
-  | 'roll';
+  | 'roll1';
 
 export const WALK_CYCLE: readonly HedgehogGaitFrame[] = ['walk1', 'walk2', 'walk3', 'walk4'];
 export const RUN_CYCLE: readonly HedgehogGaitFrame[] = ['run1', 'run2', 'run3', 'run4'];
@@ -46,7 +46,7 @@ export const STAND_FRAME: HedgehogGaitFrame = 'walk1';
  * rolls. Only the stop-in-zones challenge ever gets here - the lesson's sample
  * motion tops out well below it - but that game reaches double figures easily.
  */
-export const ROLL_FRAME: HedgehogGaitFrame = 'roll';
+export const ROLL_FRAME: HedgehogGaitFrame = 'roll1';
 export const ROLL_SPEED = 10;
 
 /** Below this speed the hedgehog is treated as standing still. */

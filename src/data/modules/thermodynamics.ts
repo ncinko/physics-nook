@@ -9,7 +9,6 @@ export const thermodynamicsModule: ModuleMeta = {
     'Systems, heat, work, entropy, and information viewed through energy bookkeeping and statistical reasoning.',
   navVisibility: 'hidden',
   cardEyebrow: 'Thermodynamics',
-  accent: '#ea580c',
   pages: [
     {
       id: 'thermodynamics-foundations',

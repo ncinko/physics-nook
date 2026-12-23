@@ -9,7 +9,6 @@ export const mathModule: ModuleMeta = {
     'Vector interpretation, components, and operations for physics problem solving.',
   navVisibility: 'menu',
   cardEyebrow: 'Math tools',
-  accent: '#0f766e',
   pages: [
     {
       id: 'math-vectors',

@@ -8,6 +8,7 @@ import ProblemSolvingSection from '../../components/textbook/ProblemSolvingSecti
 import WorkedExampleCard from '../../components/textbook/WorkedExampleCard.astro';
 import QuestionSequence from '../../components/interactive/QuestionSequence.jsx';
 import EnergyDropExplorer from '../../components/energy/EnergyDropExplorer.jsx';
+import TossPrediction from '../../components/kinematics/TossPrediction';
 import CoasterBuilder3D from '../../components/coaster/CoasterBuilder3D.jsx';
 import ModuleHero from '../../components/modules/ModuleHero.astro';
 import { mechanicsPath } from '../../data/modules';
@@ -51,6 +52,12 @@ Drag the ball up to store gravitational potential energy, then let go. As it fal
 <EnergyDropExplorer client:visible />
 
 The diagram on the right is a convenient way to visualize the energy distribution of the system. Each colored block is one form of energy, drawn to scale.  The purple block is gravitational potential energy, the green block is kinetic energy, and they are *stacked* so the height of the whole column is the **total mechanical energy**.
+
+Now throw a ball instead of dropping it. A $0.50\,\text{kg}$ ball leaves your hand moving straight up and is caught two seconds later. The purple curve is its potential energy, measured from your hand. Sketch its kinetic energy, then run the throw (at half speed) to check.
+
+<InteractiveAnchor id="toss-energy" />
+
+<TossPrediction client:visible={{ rootMargin: '600px' }} quantity="kinetic" />
 
 ## Worked Examples
 

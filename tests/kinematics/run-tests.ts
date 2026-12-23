@@ -1,3 +1,4 @@
+import './toss.test.ts';
 import assert from 'node:assert/strict';
 import {
   STOP_ZONE_DEFAULTS,

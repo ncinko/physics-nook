@@ -33,6 +33,14 @@ Build controls and readouts from the shared primitives so every interactive them
 
 Colors come from CSS custom properties in `global.css` (`--text-primary`, `--grid-line`, `--accent-*`, and the surface ladder below). Use these tokens, not hardcoded hex. Write them as `bg-[var(--token)]`.
 
+## Predict, Then Run
+
+Where a lesson has a common misconception, ask for a prediction before showing the motion. `src/components/interactive/PredictGraph.tsx` lets the reader sketch a graph by moving a few points, then plays the motion and draws the real curve over the sketch. `src/components/kinematics/TossPrediction.tsx` is a complete example.
+
+- MDX cannot pass functions, so each prediction needs a small wrapper component that supplies the curve, the scene, and the feedback.
+- Write the feedback as a pure function in `src/lib/<domain>`: it takes the sketched values and names the most basic misreading it finds. Test one sketch for each message, and check any number the message quotes against the model.
+- Keep the question in the lesson text. The component adds only the graph, the scene, and the feedback.
+
 ## Scene Surfaces
 
 Treat a transparent, unboxed scene as the default for inline illustrations. Add a filled background, border, or shadow only when the surface carries useful meaning: for example, it defines a plot or data region, provides necessary contrast, or marks a direct-manipulation boundary. Do not put every animation on a panel merely to contain it visually; let simple diagrams and motion illustrations sit naturally in the reading flow.

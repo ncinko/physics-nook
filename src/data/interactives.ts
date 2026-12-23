@@ -275,6 +275,15 @@ export const interactiveEntries: InteractiveEntry[] = [
     tags: ['kinematics', 'graphs', 'acceleration', 'area'],
   },
   {
+    id: 'toss-velocity',
+    title: 'Predict a Toss: Velocity',
+    description: 'Sketch the velocity of a ball thrown straight up, then run the throw and compare.',
+    href: '/kinematics#toss-velocity',
+    module: 'Mechanics',
+    kind: 'inline',
+    tags: ['kinematics', 'graphs', 'velocity', 'free fall', 'prediction'],
+  },
+  {
     id: 'area-strips',
     title: 'Area Strips',
     description:
@@ -485,6 +494,15 @@ export const interactiveEntries: InteractiveEntry[] = [
     module: 'Mechanics',
     kind: 'inline',
     tags: ['energy', 'kinetic', 'potential'],
+  },
+  {
+    id: 'toss-energy',
+    title: 'Predict a Toss: Energy',
+    description: 'Sketch the kinetic energy of a ball thrown straight up from its potential energy, then run the throw and compare.',
+    href: '/energy#toss-energy',
+    module: 'Mechanics',
+    kind: 'inline',
+    tags: ['energy', 'conservation', 'graphs', 'prediction'],
   },
   {
     id: 'coaster-builder',

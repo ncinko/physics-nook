@@ -14,6 +14,7 @@ import VelocityExplorer from '../components/kinematics/VelocityExplorer';
 import AccelerationExplorer from '../components/kinematics/AccelerationExplorer';
 import AreaStrips from '../components/kinematics/AreaStrips';
 import MotionOpener from '../components/kinematics/MotionOpener';
+import TossPrediction from '../components/kinematics/TossPrediction';
 import StopInZonesChallenge from '../components/kinematics/StopInZonesChallenge';
 import MathHint from '../components/textbook/MathHint.astro';
 import InteractiveAnchor from '../components/interactive/InteractiveAnchor.astro';
@@ -132,6 +133,12 @@ Again, we often plot velocity against time.  The graphical interpretations repea
 <DerivationPanel title="How can negative acceleration speed something up?">
   Negative acceleration means the velocity is changing in the negative direction. If an object is already moving left with $v < 0$, then negative acceleration makes the velocity more negative and the object speeds up. If an object is moving right with $v > 0$, the same negative acceleration makes the object slow down until the velocity reaches zero.
 </DerivationPanel>
+
+Put these ideas together with a prediction. A ball is thrown straight up at $9.8\,\text{m/s}$ and caught at the same height two seconds later. Take up as positive. Sketch its velocity during the flight, then run the throw (at half speed) to check.
+
+<InteractiveAnchor id="toss-velocity" />
+
+<TossPrediction client:visible={{ rootMargin: '600px' }} quantity="velocity" />
 
 <InteractiveAnchor id="zone-challenge" />
 

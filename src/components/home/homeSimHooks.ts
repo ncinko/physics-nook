@@ -1,22 +1,121 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
 
-/** True while the element is on screen, so loops can idle off-screen. */
-export function useInView(ref: RefObject<Element | null>): boolean {
-  const [inView, setInView] = useState(true);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [ref]);
-  return inView;
+import { STAGE_W } from '../../lib/home/stage';
+import { prefersReducedMotion } from '../shared/useReducedMotion';
+
+type StageRef = RefObject<SVGSVGElement | null>;
+
+export interface Point {
+  x: number;
+  y: number;
 }
 
 /** Pointer position in SVG user units. */
-export function svgPoint(svg: SVGSVGElement, clientX: number, clientY: number) {
+export function svgPoint(svg: SVGSVGElement, clientX: number, clientY: number): Point {
   const matrix = svg.getScreenCTM();
   if (!matrix) return { x: 0, y: 0 };
   const point = new DOMPoint(clientX, clientY).matrixTransform(matrix.inverse());
   return { x: point.x, y: point.y };
+}
+
+/** One CSS pixel in the picture's own units, for art and touch areas that keep their size. */
+export function usePixel(stage: StageRef): number {
+  const [pixel, setPixel] = useState(1);
+  useEffect(() => {
+    if (!stage.current) return undefined;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry!.contentRect.width > 0) setPixel(STAGE_W / entry!.contentRect.width);
+    });
+    observer.observe(stage.current);
+    return () => observer.disconnect();
+  }, [stage]);
+  return pixel;
+}
+
+/**
+ * Calls `step` with the seconds since the last frame while the picture is on screen.
+ * When `step` returns false the picture has come to rest and the frames stop; the
+ * returned function starts them again. A picture starts by itself unless the reader
+ * asks for less motion, and then it waits to be touched.
+ */
+export function useSimLoop(stage: StageRef, step: (dt: number) => boolean): () => void {
+  const latest = useRef(step);
+  const awake = useRef(false);
+  const visible = useRef(true);
+  const raf = useRef(0);
+  const last = useRef<number | null>(null);
+
+  useEffect(() => {
+    latest.current = step;
+  });
+
+  const schedule = useCallback(() => {
+    if (raf.current || !awake.current || !visible.current) return;
+    raf.current = requestAnimationFrame((now) => {
+      raf.current = 0;
+      const dt = last.current === null ? 1 / 60 : Math.min((now - last.current) / 1000, 0.05);
+      last.current = now;
+      awake.current = latest.current(dt);
+      schedule();
+    });
+  }, []);
+
+  const wake = useCallback(() => {
+    if (!awake.current) last.current = null;
+    awake.current = true;
+    schedule();
+  }, [schedule]);
+
+  useEffect(() => {
+    if (!stage.current) return undefined;
+    const observer = new IntersectionObserver(([entry]) => {
+      visible.current = entry!.isIntersecting;
+      last.current = null;
+      schedule();
+    });
+    observer.observe(stage.current);
+    if (!prefersReducedMotion()) wake();
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(raf.current);
+      raf.current = 0;
+    };
+  }, [stage, schedule, wake]);
+
+  return wake;
+}
+
+/** Pointer handlers for something the reader drags, with positions in SVG user units. */
+export function useStageDrag(
+  stage: StageRef,
+  { start, move, end }: { start?: (at: Point) => void; move: (at: Point) => void; end?: () => void },
+) {
+  const [held, setHeld] = useState(false);
+  const pointer = useRef<number | null>(null);
+
+  const release = (event: PointerEvent<SVGElement>) => {
+    if (pointer.current !== event.pointerId) return;
+    pointer.current = null;
+    setHeld(false);
+    end?.();
+  };
+
+  return {
+    held,
+    handlers: {
+      onPointerDown: (event: PointerEvent<SVGElement>) => {
+        if (event.button !== 0 || pointer.current !== null || !stage.current) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        pointer.current = event.pointerId;
+        setHeld(true);
+        start?.(svgPoint(stage.current, event.clientX, event.clientY));
+      },
+      onPointerMove: (event: PointerEvent<SVGElement>) => {
+        if (pointer.current !== event.pointerId || !stage.current) return;
+        move(svgPoint(stage.current, event.clientX, event.clientY));
+      },
+      onPointerUp: release,
+      onPointerCancel: release,
+    },
+  };
 }

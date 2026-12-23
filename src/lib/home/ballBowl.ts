@@ -1,15 +1,13 @@
-// A ball in a U-shaped ramp for the landing-page mechanics miniature (screen units, y down).
+// A ball in a bowl that the home page's ink line dips into (screen units, y down).
 
-export const BOWL_W = 320;
-export const BOWL_H = 150;
-export const BALL_RADIUS = 9;
+import { LINE_Y, STAGE_W, clamp } from './stage.ts';
 
-const BOTTOM = 126; // surface height at the centre of the ramp
-const RISE = 92; // how far the ramp climbs by the side walls
-const HALF = 150; // half-width of the ramp
-const CENTRE = BOWL_W / 2;
+const CENTRE = STAGE_W / 2;
+const HALF = 132; // half-width of the bowl; the line is flat beyond it
+const DEPTH = 60;
+const WALL = 112; // the ball's centre stays this close to the middle, so it is always on a slope
 
-const GRAVITY = 420; // px/s^2
+const GRAVITY = 420; // units/s^2
 const RESTITUTION = 0.6;
 const BOUNCE_MIN_SPEED = 30; // slower impacts don't bounce
 const ROLL_DRAG = 0.35; // 1/s, applied while in contact
@@ -27,69 +25,76 @@ export interface BallState {
   angle: number;
 }
 
-/** Height (screen y) of the ramp surface at x. */
+/** Height (screen y) of the line at x: flat, then down into the bowl and back up. */
 export function surfaceY(x: number): number {
-  const u = (x - CENTRE) / HALF;
-  return BOTTOM - RISE * u * u;
+  const u = Math.min(1, Math.abs(x - CENTRE) / HALF);
+  return LINE_Y + (DEPTH / 2) * (1 + Math.cos(Math.PI * u));
 }
 
-/** dy/dx of the ramp surface at x. */
+/** dy/dx of the line at x. */
 export function surfaceSlope(x: number): number {
   const u = (x - CENTRE) / HALF;
-  return (-2 * RISE * u) / HALF;
+  return Math.abs(u) >= 1 ? 0 : (-(DEPTH / 2) * Math.PI * Math.sin(Math.PI * u)) / HALF;
 }
 
-export function rampPath(samples = 40): string {
-  let d = '';
+export function bowlPath(samples = 80): string {
+  let d = `M-0.3 ${LINE_Y}`;
   for (let i = 0; i <= samples; i += 1) {
-    const x = (BOWL_W * i) / samples;
-    d += `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${surfaceY(x).toFixed(1)}`;
+    const x = CENTRE - HALF + (2 * HALF * i) / samples;
+    d += `L${x.toFixed(1)} ${surfaceY(x).toFixed(1)}`;
   }
-  return d;
+  return `${d}H${STAGE_W + 0.3}`;
 }
 
-/** Height of the ball's lowest point above the ramp along the normal (negative = penetrating). */
-function gap(x: number, y: number): number {
+/** Where a ball of this radius sits when it touches the line at x. */
+export function ballOn(x: number, radius: number): BallState {
   const m = surfaceSlope(x);
-  return (surfaceY(x) - y) / Math.sqrt(1 + m * m) - BALL_RADIUS;
+  const len = Math.sqrt(1 + m * m);
+  return { x: x + (m / len) * radius, y: surfaceY(x) - radius / len, vx: 0, vy: 0, angle: 0 };
 }
 
-/** At rest means on the ramp, nearly stationary, and on a nearly flat part of it. A ball
+/** Height of the ball's lowest point above the line along the normal (negative = penetrating). */
+function gap(x: number, y: number, radius: number): number {
+  const m = surfaceSlope(x);
+  return (surfaceY(x) - y) / Math.sqrt(1 + m * m) - radius;
+}
+
+/** At rest means on the line, nearly stationary, and on a nearly flat part of it. A ball
  * passing through zero speed at the top of a swing is still on a slope, so it isn't resting. */
-export function isAtRest(ball: BallState): boolean {
+export function isAtRest(ball: BallState, radius: number): boolean {
   return (
     Math.hypot(ball.vx, ball.vy) < 3 &&
-    Math.abs(gap(ball.x, ball.y)) < 0.75 &&
+    Math.abs(gap(ball.x, ball.y, radius)) < 0.75 &&
     Math.abs(surfaceSlope(ball.x)) < REST_SLOPE
   );
 }
 
-/** Put the ball back on or above the ramp and inside the frame (used after a drag). */
-export function settleAboveRamp(ball: BallState): BallState {
-  const x = Math.min(BOWL_W - BALL_RADIUS, Math.max(BALL_RADIUS, ball.x));
-  const y = Math.min(surfaceY(x) - BALL_RADIUS, Math.max(BALL_RADIUS, ball.y));
-  return { ...ball, x, y };
+const withinWalls = (x: number) => clamp(x, CENTRE - WALL, CENTRE + WALL);
+
+/** Put the ball back on or above the line and inside the picture (used during a drag). */
+export function settleAboveBowl(ball: BallState, radius: number): BallState {
+  const x = withinWalls(ball.x);
+  const m = surfaceSlope(x);
+  const lowest = surfaceY(x) - radius * Math.sqrt(1 + m * m);
+  return { ...ball, x, y: Math.min(lowest, Math.max(radius, ball.y)) };
 }
 
-function substep(b: BallState, dt: number): BallState {
+function substep(b: BallState, dt: number, radius: number): BallState {
   let { x, y, vx, vy, angle } = b;
   vy += GRAVITY * dt;
   x += vx * dt;
   y += vy * dt;
 
-  if (x < BALL_RADIUS) {
-    x = BALL_RADIUS;
-    vx = Math.abs(vx) * RESTITUTION;
-  } else if (x > BOWL_W - BALL_RADIUS) {
-    x = BOWL_W - BALL_RADIUS;
-    vx = -Math.abs(vx) * RESTITUTION;
+  if (x !== withinWalls(x)) {
+    vx = (x < CENTRE ? 1 : -1) * Math.abs(vx) * RESTITUTION;
+    x = withinWalls(x);
   }
-  if (y < BALL_RADIUS) {
-    y = BALL_RADIUS;
+  if (y < radius) {
+    y = radius;
     vy = Math.abs(vy) * RESTITUTION;
   }
 
-  const g = gap(x, y);
+  const g = gap(x, y, radius);
   if (g < 0) {
     const m = surfaceSlope(x);
     const len = Math.sqrt(1 + m * m);
@@ -106,22 +111,22 @@ function substep(b: BallState, dt: number): BallState {
     const drag = Math.max(0, 1 - (Math.hypot(vx, vy) < SLOW_SPEED ? SLOW_DRAG : ROLL_DRAG) * dt);
     vx *= drag;
     vy *= drag;
-    // Rolling without slipping: spin follows the speed along the ramp.
+    // Rolling without slipping: spin follows the speed along the line.
     const tx = 1 / len;
     const ty = m / len;
-    angle += ((vx * tx + vy * ty) / BALL_RADIUS) * dt;
+    angle += ((vx * tx + vy * ty) / radius) * dt;
   } else {
-    angle += (vx / BALL_RADIUS) * dt * 0.1; // slow spin in flight
+    angle += (vx / radius) * dt * 0.1; // slow spin in flight
   }
   return { x, y, vx, vy, angle };
 }
 
-export function stepBall(ball: BallState, dt: number): BallState {
+export function stepBall(ball: BallState, dt: number, radius: number): BallState {
   let state = ball;
   let remaining = Math.min(dt, 0.05);
   while (remaining > 1e-9) {
     const h = Math.min(SUBSTEP, remaining);
-    state = substep(state, h);
+    state = substep(state, h, radius);
     remaining -= h;
   }
   return state;

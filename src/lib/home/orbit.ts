@@ -1,14 +1,12 @@
-// Keplerian orbit helpers for the landing-page astronomy miniature.
+// Keplerian orbit helpers for the home page's astronomy picture.
 
 export const TAU = Math.PI * 2;
-export const MAX_ECCENTRICITY = 0.8;
 
-export const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
-
-/** Solve M = E - e*sin(E) for the eccentric anomaly E (Newton-Raphson). */
+/** Solve M = E - e*sin(E) for the eccentric anomaly E (Newton-Raphson), with M from 0 to 2π. */
 export function solveEccentricAnomaly(meanAnomaly: number, e: number): number {
-  let E = meanAnomaly;
-  for (let i = 0; i < 8; i += 1) {
+  // Starting at M overshoots on a very stretched orbit; starting at π never does.
+  let E = e > 0.8 ? Math.PI : meanAnomaly;
+  for (let i = 0; i < 12; i += 1) {
     E -= (E - e * Math.sin(E) - meanAnomaly) / (1 - e * Math.cos(E));
   }
   return E;
@@ -21,15 +19,14 @@ export function orbitPoint(meanAnomaly: number, e: number, a: number, cx: number
 }
 
 /**
- * The miniature holds the semi-minor axis b fixed so the ellipse always fits its
- * frame; the semi-major axis then follows from the eccentricity: a = b / sqrt(1 - e^2).
+ * Eccentricity of an orbit with semi-major axis a and semi-minor axis b. The picture
+ * keeps b fixed, so the orbit always rests on the line and pulling it only makes it longer.
  */
-export function semiMajorAxis(e: number, b: number): number {
-  return b / Math.sqrt(1 - e * e);
+export function eccentricityOf(a: number, b: number): number {
+  return Math.sqrt(Math.max(0, 1 - (b * b) / (a * a)));
 }
 
-/** Eccentricity implied by dragging the empty focus to screen x (focus offset c = b*e/sqrt(1-e^2)). */
-export function eccentricityFromFocusX(x: number, cx: number, b: number): number {
-  const d = Math.max(0, (cx - x) / b);
-  return clamp(d / Math.sqrt(1 + d * d), 0, MAX_ECCENTRICITY);
+/** Kepler's third law: T² ∝ a³, scaled so a circle of radius b takes `circleSeconds`. */
+export function orbitPeriod(a: number, b: number, circleSeconds: number): number {
+  return circleSeconds * (a / b) ** 1.5;
 }

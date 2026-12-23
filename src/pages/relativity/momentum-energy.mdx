@@ -2,7 +2,10 @@
 layout: ../../layouts/TextbookLayout.astro
 ---
 
+import SimulationBlock from '../../components/layout/SimulationBlock.astro';
+import InteractiveAnchor from '../../components/interactive/InteractiveAnchor.astro';
 import QuestionSequence from '../../components/interactive/QuestionSequence.jsx';
+import RelativisticMomentumEnergyExplorer from '../../components/relativity/RelativisticMomentumEnergyExplorer.jsx';
 import ModuleHero from '../../components/modules/ModuleHero.astro';
 import ProblemSolvingSection from '../../components/textbook/ProblemSolvingSection.astro';
 import DerivationPanel from '../../components/textbook/DerivationPanel.astro';
@@ -116,6 +119,17 @@ $$
 
 
 This makes an important distinction clear: rest energy is present even at $v = 0$, while kinetic energy is the extra energy associated with motion.
+
+The graphs below compare these formulas with the classical ones. Momentum is in units of $mc$ and energy is in units of $mc^2$, so the same curves describe any mass. How fast must a particle move before the two versions of the momentum visibly disagree?
+
+<InteractiveAnchor id="momentum-energy-explorer" />
+
+<SimulationBlock
+  title="Relativistic Momentum and Energy"
+  description="Change the velocity and compare the relativistic momentum and energy with their classical versions."
+>
+  <RelativisticMomentumEnergyExplorer client:visible={{ rootMargin: '600px' }} />
+</SimulationBlock>
 
 <DerivationPanel
   title="How do we derive the relativistic energy formula?"

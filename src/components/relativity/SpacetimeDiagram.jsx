@@ -76,16 +76,17 @@ const describeInterval = ({ x, ct }) => {
     : 'It is spacelike: nothing could travel fast enough to connect it with the origin.';
 };
 
-export default function SpacetimeDiagram() {
-  const [beta, setBeta] = useState(0.5);
+/** `initialEvents` is a list of { name, x, ct }; the first one starts selected. */
+export default function SpacetimeDiagram({ initialBeta = 0.5, initialEvents = [] }) {
+  const [beta, setBeta] = useState(initialBeta);
   const [show, setShow] = useState({ restGrid: true, movingGrid: true, wholeGrid: false, ticks: true, light: true });
-  const [events, setEvents] = useState([]);
-  const [selectedId, setSelectedId] = useState(null);
+  const [events, setEvents] = useState(() => initialEvents.map((event, index) => ({ ...event, id: index + 1 })));
+  const [selectedId, setSelectedId] = useState(initialEvents.length > 0 ? 1 : null);
   const [scenario, setScenario] = useState('custom');
   const [bounds, setBounds] = useState(DEFAULT_BOUNDS);
   const [plotRef, size] = usePlotWidth(280, 680);
   const svgRef = useRef(null);
-  const nextIdRef = useRef(1);
+  const nextIdRef = useRef(initialEvents.length + 1);
   const dragRef = useRef(null);
 
   const gamma = 1 / Math.sqrt(1 - beta * beta);

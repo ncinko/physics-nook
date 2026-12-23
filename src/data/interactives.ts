@@ -505,6 +505,15 @@ export const interactiveEntries: InteractiveEntry[] = [
     tags: ['spacetime', 'light cones', 'relativity'],
   },
   {
+    id: 'momentum-energy-explorer',
+    title: 'Relativistic Momentum and Energy',
+    description: 'Compare relativistic momentum and energy with the classical formulas as a particle nears the speed of light.',
+    href: '/relativity/momentum-energy#momentum-energy-explorer',
+    module: 'Relativity',
+    kind: 'inline',
+    tags: ['momentum', 'energy', 'relativity'],
+  },
+  {
     id: 'equivalence-elevator',
     title: 'Equivalence Elevator',
     description: 'Compare a local gravitational field with an accelerating elevator scene.',

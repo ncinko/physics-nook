@@ -2,7 +2,10 @@
 layout: ../../layouts/TextbookLayout.astro
 ---
 
+import SimulationBlock from '../../components/layout/SimulationBlock.astro';
+import InteractiveAnchor from '../../components/interactive/InteractiveAnchor.astro';
 import QuestionSequence from '../../components/interactive/QuestionSequence.jsx';
+import SpacetimeDiagram from '../../components/relativity/SpacetimeDiagram.jsx';
 import ModuleHero from '../../components/modules/ModuleHero.astro';
 import ProblemSolvingSection from '../../components/textbook/ProblemSolvingSection.astro';
 import DerivationPanel from '../../components/textbook/DerivationPanel.astro';
@@ -255,7 +258,20 @@ y' = y,
 z' = z.
 $$
 
+The spacetime diagram carries out this same calculation for every event you place. It opens with $\beta = 0.60$ and one event at $x = 2$, $ct = 4$.
 
+1. Work out $x'$ and $ct'$ for that event with the equations above, then check them against the table.
+2. Which velocity puts the event at $x' = 0$? An observer moving at that velocity passes through the event.
+3. Add a second event with the same $ct$ and a larger $x$. Which one happens first in the moving frame? What if $\beta$ is negative?
+
+<InteractiveAnchor id="lorentz-diagram" />
+
+<SimulationBlock
+  title="Lorentz Transformation on a Spacetime Diagram"
+  description="Read an event's coordinates in both frames as the relative velocity changes."
+>
+  <SpacetimeDiagram client:visible={{ rootMargin: '600px' }} initialBeta={0.6} initialEvents={[{ name: 'E1', x: 2, ct: 4 }]} />
+</SimulationBlock>
 
 <ProblemSolvingSection>
   <WorkedExampleCard
@@ -530,7 +546,7 @@ $$
       question: 'Suppose $v > 0$ and two events satisfy $\\Delta t = 0$ with $\\Delta x > 0$ in frame $S$. What does the Lorentz transformation predict for $\\Delta t\'$?',
       options: [
         { id: 'C', text: 'It stays zero, because simultaneity is preserved between inertial frames.', isCorrect: false, explanation: 'Simultaneity is not preserved in special relativity. The whole point of the $-v\\Delta x/c^2$ term is to show that separated simultaneous events in one frame are generally not simultaneous in another.' },
-        { id: 'A', text: 'It is negative: $\\Delta t\' = -\\gamma v\\Delta x/c^2 < 0$, so the event at larger $x$ happens earlier in $S\'.', isCorrect: true, explanation: 'Exactly. With $\\Delta t = 0$, the transformation reduces to $\\Delta t\' = -\\gamma v\\Delta x/c^2$. For positive $v$ and positive $\\Delta x$, that quantity is negative.' },
+        { id: 'A', text: 'It is negative: $\\Delta t\' = -\\gamma v\\Delta x/c^2 < 0$, so the event at larger $x$ happens earlier in $S\'$.', isCorrect: true, explanation: 'Exactly. With $\\Delta t = 0$, the transformation reduces to $\\Delta t\' = -\\gamma v\\Delta x/c^2$. For positive $v$ and positive $\\Delta x$, that quantity is negative.' },
         { id: 'B', text: 'It is positive, because the moving frame always sees the farther event later.', isCorrect: false, explanation: 'There is no rule that the farther event must look later. The sign follows directly from the transformation, and here it comes out negative.' }
       ]
     }

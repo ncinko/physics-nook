@@ -59,6 +59,12 @@ Match the voice already established in pages like `src/pages/astronomy/orbits.md
 - Checkpoint questions (`QuestionSequence`) give every option — including the correct
   one — a short explanation, since that's what the reader sees after answering, not
   just a right/wrong flag. Keep incorrect options plausible, not silly.
+- A question can take a typed number instead: give it an `answer` (`value`, `unit`, and
+  optionally `tolerance`, 0.02 by default) and one `explanation` that works the problem.
+  Any unit that measures the same thing is accepted, so 135 kJ matches 135000 J. List the
+  likely wrong results in `mistakes`, each with a hint that does not give the answer
+  away. Leave out `unit` for a pure number. Known units are in
+  `src/lib/shared/numericAnswer.ts`.
 
 ## Verification
 

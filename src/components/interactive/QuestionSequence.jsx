@@ -1,72 +1,30 @@
-import React, { useEffect, useRef, useState } from 'react';
-import renderMathInElement from 'katex/contrib/auto-render';
+import React, { useState } from 'react';
+import MathText from './MathText.jsx';
+import NumericQuestion from './NumericQuestion.jsx';
 import './QuestionSequence.css';
 
+/**
+ * Questions answered one at a time. Each has `options` to choose from, or an
+ * `answer` ({ value, unit, tolerance, mistakes }) to type, with an `explanation`.
+ */
 export default function QuestionSequence({ questions = [], eyebrow = 'Concept Checkpoint' }) {
   const [questionIndex, setQuestionIndex] = useState(0);
   const [selectedOptionId, setSelectedOptionId] = useState(null);
-  const [hasSubmitted, setHasSubmitted] = useState(false);
-  const questionRef = useRef(null);
-  const optionRefs = useRef({});
-  const explanationRef = useRef(null);
+  const [numericSolved, setNumericSolved] = useState(false);
 
   const currentQuestion = questions[questionIndex] ?? null;
-  const selectedOption = currentQuestion?.options.find((option) => option.id === selectedOptionId) ?? null;
+  const selectedOption = currentQuestion?.options?.find((option) => option.id === selectedOptionId) ?? null;
   const isCorrect = Boolean(selectedOption?.isCorrect);
-  const isComplete = questions.length > 0 && questionIndex === questions.length - 1 && hasSubmitted && isCorrect;
-
-  const renderMath = (element) => {
-    if (!element) return;
-
-    renderMathInElement(element, {
-      delimiters: [
-        { left: '$$', right: '$$', display: true },
-        { left: '$', right: '$', display: false },
-        { left: '\\(', right: '\\)', display: false },
-        { left: '\\[', right: '\\]', display: true },
-      ],
-      throwOnError: false,
-    });
-  };
-
-  useEffect(() => {
-    if (!currentQuestion) return;
-
-    if (typeof currentQuestion.question === 'string') {
-      renderMath(questionRef.current);
-    }
-
-    currentQuestion.options.forEach((option) => {
-      if (typeof option.text === 'string') {
-        renderMath(optionRefs.current[option.id]);
-      }
-    });
-  }, [currentQuestion]);
-
-  useEffect(() => {
-    if (!hasSubmitted || !selectedOption || !explanationRef.current) return;
-    if (typeof selectedOption.explanation !== 'string') return;
-
-    renderMath(explanationRef.current);
-  }, [hasSubmitted, selectedOption]);
+  const canContinue = (isCorrect || numericSolved) && questionIndex < questions.length - 1;
 
   if (!currentQuestion) {
     return null;
   }
 
-  const handleSelect = (optionId) => {
-    setSelectedOptionId(optionId);
-    setHasSubmitted(true);
-  };
-
   const handleNext = () => {
-    if (!isCorrect) return;
-    if (questionIndex >= questions.length - 1) return;
-
     setQuestionIndex((index) => index + 1);
     setSelectedOptionId(null);
-    setHasSubmitted(false);
-    optionRefs.current = {};
+    setNumericSolved(false);
   };
 
   return (
@@ -80,22 +38,26 @@ export default function QuestionSequence({ questions = [], eyebrow = 'Concept Ch
         )}
       </p>
 
-      <div ref={questionRef} className="type-title mb-5">
-        {currentQuestion.question}
+      <div className="type-title mb-5">
+        <MathText>{currentQuestion.question}</MathText>
       </div>
 
+      {currentQuestion.answer ? (
+        <NumericQuestion key={currentQuestion.id} question={currentQuestion} onSolved={() => setNumericSolved(true)} />
+      ) : null}
+
       <div className="space-y-2">
-        {currentQuestion.options.map((option, index) => {
+        {currentQuestion.options?.map((option, index) => {
           const isSelected = option.id === selectedOptionId;
-          const isSelectedCorrect = hasSubmitted && isSelected && option.isCorrect;
+          const isSelectedCorrect = isSelected && option.isCorrect;
 
           return (
             <button
               key={option.id}
               type="button"
-              onClick={() => handleSelect(option.id)}
+              onClick={() => setSelectedOptionId(option.id)}
               aria-pressed={isSelected}
-              data-result={hasSubmitted && isSelected ? (isSelectedCorrect ? 'correct' : 'incorrect') : undefined}
+              data-result={isSelected ? (isSelectedCorrect ? 'correct' : 'incorrect') : undefined}
               className="checkpoint-option group flex w-full items-start gap-3 rounded-[var(--radius-control)] border p-3 text-left transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-blue)]"
             >
               <span
@@ -103,15 +65,10 @@ export default function QuestionSequence({ questions = [], eyebrow = 'Concept Ch
               >
                 {String.fromCharCode(65 + index)}
               </span>
-              <span
-                ref={(element) => {
-                  optionRefs.current[option.id] = element;
-                }}
-                className="flex-1 text-base leading-relaxed"
-              >
-                {option.text}
+              <span className="flex-1 text-base leading-relaxed">
+                <MathText>{option.text}</MathText>
               </span>
-              {hasSubmitted && isSelected && (
+              {isSelected && (
                 <svg
                   className="mt-1.5 h-5 w-5 shrink-0"
                   viewBox="0 0 24 24"
@@ -131,7 +88,7 @@ export default function QuestionSequence({ questions = [], eyebrow = 'Concept Ch
         })}
       </div>
 
-      {hasSubmitted && isCorrect && !isComplete && (
+      {canContinue && (
         <div className="mt-5 flex justify-end">
           <button
             type="button"
@@ -143,7 +100,7 @@ export default function QuestionSequence({ questions = [], eyebrow = 'Concept Ch
         </div>
       )}
 
-      {hasSubmitted && selectedOption && (
+      {selectedOption && (
         <div
           data-result={isCorrect ? 'correct' : 'incorrect'}
           className="explanation mt-5 border-l-2 pl-4"
@@ -151,8 +108,8 @@ export default function QuestionSequence({ questions = [], eyebrow = 'Concept Ch
           <p className="type-label mb-1">
             Explanation
           </p>
-          <div ref={explanationRef} className="text-sm leading-7 text-[color:var(--text-primary)]">
-            {selectedOption.explanation}
+          <div className="text-sm leading-7 text-[color:var(--text-primary)]">
+            <MathText>{selectedOption.explanation}</MathText>
           </div>
         </div>
       )}

@@ -549,6 +549,19 @@ The spacetime diagram carries out this same calculation for every event you plac
         { id: 'A', text: 'It is negative: $\\Delta t\' = -\\gamma v\\Delta x/c^2 < 0$, so the event at larger $x$ happens earlier in $S\'$.', isCorrect: true, explanation: 'Exactly. With $\\Delta t = 0$, the transformation reduces to $\\Delta t\' = -\\gamma v\\Delta x/c^2$. For positive $v$ and positive $\\Delta x$, that quantity is negative.' },
         { id: 'B', text: 'It is positive, because the moving frame always sees the farther event later.', isCorrect: false, explanation: 'There is no rule that the farther event must look later. The sign follows directly from the transformation, and here it comes out negative.' }
       ]
+    },
+    {
+      id: 'muon-lifetime-number',
+      question: 'A muon lives for $2.2\\,\\mu\\text{s}$ in its own rest frame. It moves past Earth with $\\beta = 0.98$. How long does it live in the Earth frame?',
+      answer: {
+        value: 11.06,
+        unit: 'μs',
+        mistakes: [
+          { value: 0.438, explanation: 'That is shorter than the lifetime in the rest frame. The muon’s own clock measures the least time, so multiply by $\\gamma$.' },
+          { value: 55.6, explanation: 'Check that you took the square root in $\\gamma = 1/\\sqrt{1-\\beta^2}$.' },
+        ],
+      },
+      explanation: 'Both events happen at the muon, so $\\Delta x\' = 0$ and $\\Delta t = \\gamma \\Delta t\'$. With $\\gamma = 1/\\sqrt{1 - 0.98^2} = 5.03$, the muon lives for $(5.03)(2.2\\,\\mu\\text{s}) = 11\\,\\mu\\text{s}$ in the Earth frame.'
     }
   ]}
 />

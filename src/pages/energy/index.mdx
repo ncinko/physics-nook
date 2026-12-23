@@ -165,6 +165,31 @@ The diagram on the right is a convenient way to visualize the energy distributio
         { id: 'B', text: 'A taller total stack, because the ball is now moving.', isCorrect: false, explanation: 'Motion does not add energy. Potential energy is converting into kinetic energy; the total stays the same.' },
         { id: 'C', text: 'All kinetic, because the ball is already falling.', isCorrect: false, explanation: 'Only at the ground is the energy fully kinetic. Halfway down, half of it is still stored as potential energy.' }
       ]
+    },
+    {
+      id: 'car-kinetic-energy-number',
+      question: 'A $1200\\,\\text{kg}$ car is moving at $15\\,\\text{m/s}$. What is its kinetic energy?',
+      answer: {
+        value: 135000,
+        unit: 'J',
+        mistakes: [
+          { value: 270000, explanation: 'Do not forget the factor of $\\tfrac{1}{2}$ in $K = \\tfrac{1}{2}mv^2$.' },
+          { value: 9000, explanation: 'The speed enters squared: $K = \\tfrac{1}{2}mv^2$.' },
+        ],
+      },
+      explanation: '$K = \\tfrac{1}{2}mv^2 = \\tfrac{1}{2}(1200)(15)^2 = 1.35 \\times 10^5\\,\\text{J}$, or $135\\,\\text{kJ}$.'
+    },
+    {
+      id: 'throw-height-number',
+      question: 'You throw a $0.50\\,\\text{kg}$ ball straight up, giving it $36\\,\\text{J}$ of kinetic energy. How high does it rise above your hand? Use $g = 9.8\\,\\text{m/s}^2$.',
+      answer: {
+        value: 7.35,
+        unit: 'm',
+        mistakes: [
+          { value: 72, explanation: 'Dividing the energy by the mass is not enough. $U = mgh$ also contains $g$.' },
+        ],
+      },
+      explanation: 'At the top the ball is momentarily at rest, so all $36\\,\\text{J}$ is potential energy: $h = \\frac{U}{mg} = \\frac{36}{(0.50)(9.8)} = 7.3\\,\\text{m}$.'
     }
   ]}
 />

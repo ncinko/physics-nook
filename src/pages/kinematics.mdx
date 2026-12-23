@@ -133,7 +133,6 @@ Again, we often plot velocity against time.  The graphical interpretations repea
   Negative acceleration means the velocity is changing in the negative direction. If an object is already moving left with $v < 0$, then negative acceleration makes the velocity more negative and the object speeds up. If an object is moving right with $v > 0$, the same negative acceleration makes the object slow down until the velocity reaches zero.
 </DerivationPanel>
 
-
 <InteractiveAnchor id="zone-challenge" />
 
 <SimulationBlock
@@ -524,6 +523,32 @@ If the interval does not start at $t = 0$, replace $t$ with $\Delta t$.
         { id: 'C', text: '$a = -2.0\\,\\text{m/s}^2$, because acceleration does not depend on the axis.', isCorrect: false, explanation: 'The acceleration itself does not depend on the axis, but the sign you write down does - the sign is what records the direction relative to your chosen positive way.' },
         { id: 'B', text: 'The problem cannot be solved with leftward as positive.', isCorrect: false, explanation: 'Either choice works. The only rule is that you stay with one convention for the whole problem.' }
       ]
+    },
+    {
+      id: 'average-velocity-number',
+      question: 'A hedgehog runs from $x = 2.0\\,\\text{m}$ to $x = -4.0\\,\\text{m}$ in $1.5\\,\\text{s}$. What is its average velocity?',
+      answer: {
+        value: -4,
+        unit: 'm/s',
+        mistakes: [
+          { value: 4, explanation: 'That is how fast the hedgehog ran. It moved in the negative direction, so its velocity has a sign too.' },
+          { value: -1.333, explanation: 'Displacement is final minus initial: $\\Delta x = -4.0 - 2.0 = -6.0\\,\\text{m}$.' },
+        ],
+      },
+      explanation: 'The displacement is $\\Delta x = -4.0 - 2.0 = -6.0\\,\\text{m}$, so $\\overline{v} = \\Delta x / \\Delta t = -6.0/1.5 = -4.0\\,\\text{m/s}$. The minus sign says the hedgehog ran to the left.'
+    },
+    {
+      id: 'drop-speed-number',
+      question: 'A ball is dropped from rest. How fast is it moving after it has fallen $5.0\\,\\text{m}$? Use $g = 9.8\\,\\text{m/s}^2$.',
+      answer: {
+        value: 9.9,
+        unit: 'm/s',
+        mistakes: [
+          { value: 98, explanation: 'That is $v^2$. Take the square root to get the speed.' },
+          { value: 7, explanation: 'Check the factor of 2 in $v^2 = v_0^2 + 2a\\Delta x$.' },
+        ],
+      },
+      explanation: 'No time is given, so use $v^2 = v_0^2 + 2a\\Delta x$ with $v_0 = 0$ and down as positive: $v = \\sqrt{2(9.8)(5.0)} = 9.9\\,\\text{m/s}$.'
     }
   ]}
 />

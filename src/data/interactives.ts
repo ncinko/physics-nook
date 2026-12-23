@@ -615,7 +615,7 @@ export const interactiveEntries: InteractiveEntry[] = [
   {
     id: 'wave-propagation',
     title: 'Wave Propagation Explorer',
-    description: 'Adjust amplitude, wavelength, and frequency for traveling waves.',
+    description: 'Change the amplitude and frequency of a traveling wave, or the wave speed of its medium, and see how the wavelength responds.',
     href: '/waves#wave-propagation',
     module: 'Waves',
     kind: 'standalone',

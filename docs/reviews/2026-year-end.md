@@ -25,7 +25,7 @@ Found later, while checking the first fixes:
 - Astro has security advisories that are only fixed in version 7. Most concern sites rendered on a server, which this one is not, but it is a reason to do that upgrade soon.
 
 - The Wave Propagation Explorer shaded its compressions a quarter wavelength away from where the particles were closest. Fixed with its restyle.
-- In the same simulation, lowering the wavelength or frequency lowers the wave speed, so the new wave falls behind the old one and leaves a flat gap between them. Raising either makes a jump instead. Not changed yet: it needs a decision about what the sliders should mean, such as fixing the speed as a property of the medium.
+- In the same simulation, lowering the wavelength or frequency lowered the wave speed, so the new wave fell behind the old one and left a flat gap between them. Raising either made a jump instead. Fixed: the wave speed is now a property of the medium, with its own slider, and the wavelength follows from the frequency.
 
 ### Styling and the "vibe-coded" look
 Sources: [Krebs's count of 500 Show HN sites, via GIGAZINE](http://gigazine.net/gsc_news/en/20260423-design-slop), [Supercharge's 60 signs](https://supercharge.design/blog/60-signs-of-ai-slop-in-ui-design), [Hacker News thread](https://news.ycombinator.com/item?id=49290499).
@@ -56,6 +56,8 @@ What already sets the site apart: the Atkinson typeface, the hand-made animals (
 - Paper stays the default theme.
 - Foundations come first. New lessons are outlined below, not scheduled.
 - Lesson text runs in a column of about 75 characters; figures keep the full width.
+- No About section on Resources for now.
+- `InclineFreeBody.tsx` is unused and stays in the repo. It would suit the Normal Force section of Forces.
 
 ## Rules for restyling a simulation
 
@@ -68,10 +70,6 @@ These are now in [design-baseline.md](../design-baseline.md#inside-a-simulation)
 | Energy | Work and kinetic energy; potential energy and springs; conservation and power | `EnergyDropExplorer`, `AreaStrips` (work as area), coaster. Today's page has no work, springs or power |
 | Momentum | Impulse; collisions; center of mass | `/collisions` draft, collision scenes, Sensor Lab force and area tools |
 | Rotation | The five existing drafts | Need a prose edit, then removing `noindex` |
-
-## Open questions
-
-- An About section on Resources: who runs the site, a contact, what is stored, and a licence.
 
 ## Later ideas
 

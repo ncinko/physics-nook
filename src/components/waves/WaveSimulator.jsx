@@ -3,11 +3,11 @@ import { ArrowLeft, ArrowRight } from 'lucide-react';
 
 import {
   DOMAIN_LENGTH,
-  changeWave,
+  changeSource,
   compressionCenters,
   displacementAt,
   startWave,
-  waveSpeed,
+  wavelengthOf,
 } from '../../lib/waves/travelingWave';
 import { ControlBar, PlayButton, Segmented, Slider } from '../shared/InlineControls';
 import { Readout } from '../shared/Readout';
@@ -15,7 +15,11 @@ import { Span } from '../shared/Span';
 import { usePlotWidth } from '../shared/usePlotWidth';
 import { useAutoplay } from '../shared/useReducedMotion';
 
-const INITIAL_SETTINGS = { amplitude: 0.7, wavelength: 2.6, frequency: 1.05 };
+const INITIAL_SETTINGS = { amplitude: 0.7, frequency: 1.2, speed: 3 };
+// Together these keep the wavelength between 1.25 m and 8 m, so that its marker,
+// which starts 2 m from the source's end, always fits.
+const FREQUENCY_RANGE = [0.5, 1.6];
+const SPEED_RANGE = [2, 4];
 
 const HEIGHT = 272;
 const MARGIN = { left: 40, right: 20 };
@@ -37,8 +41,8 @@ export default function WaveSimulator() {
   const [isPlaying, setIsPlaying] = useAutoplay();
   const [time, setTime] = useState(0);
   const [events, setEvents] = useState(() => startWave(INITIAL_SETTINGS, 1));
-  // `draft` follows the slider; `settings` is what the source is doing. The source
-  // changes once, when the slider is released, so one clean new wave sets off.
+  // `draft` follows the slider; `settings` is what the source and medium are doing.
+  // They change once, when the slider is released, so one clean new wave sets off.
   const [settings, setSettings] = useState(INITIAL_SETTINGS);
   const [draft, setDraft] = useState(INITIAL_SETTINGS);
   const [plotRef, width] = usePlotWidth();
@@ -62,7 +66,13 @@ export default function WaveSimulator() {
     const next = { ...settings, [name]: value };
     setSettings(next);
     setDraft(next);
-    setEvents(changeWave(events, next, time));
+    if (name === 'speed') {
+      // A different medium: start over with a wave that already fills it.
+      setTime(0);
+      setEvents(startWave(next, direction));
+    } else {
+      setEvents(changeSource(events, next, time));
+    }
   };
 
   const changeDirection = (next) => {
@@ -72,7 +82,7 @@ export default function WaveSimulator() {
     setEvents(startWave(settings, next));
   };
 
-  const slider = (name, label, unit, min, max) => (
+  const slider = (name, label, unit, [min, max]) => (
     <Slider
       label={label}
       unit={unit}
@@ -105,8 +115,10 @@ export default function WaveSimulator() {
     return `${i === 0 ? 'M' : 'L'} ${cx.toFixed(1)} ${cy.toFixed(1)}`;
   }).join(' ');
   const amplitudePx = settings.amplitude * TRANSVERSE_PX_PER_M;
-  const wavelengthStart = toX(2);
-  const wavelengthEnd = toX(2 + settings.wavelength);
+  // Measured from the source's side, where new waves arrive first.
+  const [wavelengthStart, wavelengthEnd] = (
+    direction === 1 ? [2, 2 + wavelengthOf(settings)] : [8 - wavelengthOf(settings), 8]
+  ).map(toX);
 
   return (
     <div className="space-y-4 p-4 text-[var(--text-primary)] sm:p-6">
@@ -220,15 +232,15 @@ export default function WaveSimulator() {
       </div>
 
       <ControlBar align="start" className="gap-x-8">
-        {slider('amplitude', <>Amplitude <i>A</i></>, 'm', 0.2, 1.2)}
-        {slider('wavelength', <>Wavelength <i>λ</i></>, 'm', 1.2, 4.6)}
-        {slider('frequency', <>Frequency <i>f</i></>, 'Hz', 0.4, 2.2)}
+        {slider('amplitude', <>Amplitude <i>A</i></>, 'm', [0.2, 1.2])}
+        {slider('frequency', <>Frequency <i>f</i></>, 'Hz', FREQUENCY_RANGE)}
+        {slider('speed', <>Wave speed <i>v</i></>, 'm/s', SPEED_RANGE)}
       </ControlBar>
 
       <Readout variant="inline" className="text-base">
-        <Readout.Value label={<>Wave speed <i>v</i></>} value={fixed(waveSpeed(draft))} unit="m/s" />
+        <Readout.Value label={<>Wavelength <i>λ</i></>} value={fixed(wavelengthOf(draft))} unit="m" />
         <Readout.Value label={<>Period <i>T</i></>} value={fixed(1 / draft.frequency)} unit="s" />
-        <Readout.Value label={<>Wave number <i>k</i></>} value={fixed((2 * Math.PI) / draft.wavelength)} unit="rad/m" />
+        <Readout.Value label={<>Wave number <i>k</i></>} value={fixed((2 * Math.PI) / wavelengthOf(draft))} unit="rad/m" />
       </Readout>
     </div>
   );

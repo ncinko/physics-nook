@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react';
 
-import { FROM, SPREAD_SECONDS, TO, chanceAt, measure, type Measured } from '../../../lib/home/freeParticle';
+import { FROM, SPREAD_SECONDS, TO, chanceAt, foundAt, measure, type Measured } from '../../../lib/home/freeParticle';
 import { LINE_Y, STAGE_H, STAGE_W } from '../../../lib/home/stage';
-import { useSimLoop } from '../homeSimHooks';
+import { svgPoint, useSimLoop } from '../homeSimHooks';
 import { INK, Station, lineAround } from './Station';
 
-// Quantum: the line is the chance of finding a particle at each place. Measure it and it is
-// found in one place; then the chance spreads out again.
+// Quantum: the line is the chance of finding a particle at each place. Point somewhere and
+// the particle is found there; then the chance spreads out again. The keyboard has no place
+// to point at, so it measures at random, with the chances the line shows.
 
 const LEVEL = lineAround(FROM, TO);
 const HEIGHT = 1500; // units of height for a chance of 1 per unit length
@@ -29,8 +30,8 @@ export default function QuantumPacket() {
     return true;
   });
 
-  const look = () => {
-    setParticle(measure(particle));
+  const find = (found: Measured) => {
+    setParticle(found);
     wake();
   };
 
@@ -46,11 +47,13 @@ export default function QuantumPacket() {
         tabIndex={0}
         aria-label="Measure where the particle is"
         className="group cursor-pointer outline-none"
-        onClick={look}
+        onClick={(event) => {
+          if (stage.current) find(foundAt(svgPoint(stage.current, event.clientX, event.clientY).x));
+        }}
         onKeyDown={(event) => {
           if (event.key !== 'Enter' && event.key !== ' ') return;
           event.preventDefault();
-          look();
+          find(measure(particle));
         }}
       >
         <path

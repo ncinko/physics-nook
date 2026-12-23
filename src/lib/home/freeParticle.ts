@@ -36,6 +36,12 @@ export function chanceAt({ at, age }: Measured, x: number): number {
   return re * re + im * im;
 }
 
+/** The particle just found at x, or as near to x as the walls allow. */
+export const foundAt = (x: number): Measured => ({
+  at: Math.min(TO - 2 * SIGMA, Math.max(FROM + 2 * SIGMA, x)),
+  age: 0,
+});
+
 /** Measure the particle: one place, picked with the chances the wave gives. */
 export function measure(state: Measured, random = Math.random): Measured {
   let total = 0;
@@ -46,5 +52,5 @@ export function measure(state: Measured, random = Math.random): Measured {
   }
   const pick = random() * total;
   const found = Math.max(0, upTo.findIndex((sum) => sum >= pick));
-  return { at: Math.min(TO - 2 * SIGMA, Math.max(FROM + 2 * SIGMA, FROM + 0.5 + found)), age: 0 };
+  return foundAt(FROM + 0.5 + found);
 }

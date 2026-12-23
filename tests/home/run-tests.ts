@@ -336,6 +336,14 @@ test('particle: the chances always add up to one, and the wave spreads', () => {
   assert.ok(particle.chanceAt({ at: 160, age: 5 }, 160) < particle.chanceAt({ at: 160, age: 0 }, 160) / 4);
 });
 
+test('particle: it can be found where the reader points, but not inside a wall', () => {
+  assert.deepEqual(particle.foundAt(200), { at: 200, age: 0 });
+  for (const x of [-50, 0, 320, 400]) {
+    const { at } = particle.foundAt(x);
+    assert.ok(at > particle.FROM && at < particle.TO);
+  }
+});
+
 test('particle: a measurement finds one place, likelier where the wave is higher', () => {
   const state = { at: 160, age: 2 };
   let seed = 7;

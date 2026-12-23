@@ -233,6 +233,39 @@
     color: var(--text-muted);
   }
 
+  /* Tables written in Markdown. Tables inside components style themselves. */
+  .prose-theme :where(table):not(:where(.not-prose, .not-prose *)) {
+    margin-block: 1.75rem;
+    border-collapse: collapse;
+    line-height: 1.5;
+  }
+
+  .prose-theme :where(th, td):not(:where(.not-prose, .not-prose *)) {
+    padding: 0.55rem 1.25rem 0.55rem 0;
+    border-bottom: 1px solid var(--grid-line);
+    text-align: left;
+    vertical-align: baseline;
+  }
+
+  .prose-theme :where(th, td):last-child:not(:where(.not-prose, .not-prose *)) {
+    padding-right: 0;
+  }
+
+  .prose-theme :where(th):not(:where(.not-prose, .not-prose *)) {
+    border-bottom-color: var(--text-muted);
+    font-weight: 600;
+  }
+
+  /* A table wider than a phone scrolls sideways in place. */
+  @media (max-width: 40rem) {
+    .prose-theme :where(table):not(:where(.not-prose, .not-prose *)) {
+      display: block;
+      width: fit-content;
+      max-width: 100%;
+      overflow-x: auto;
+    }
+  }
+
   /* Lessons read in a column of about 75 characters, centered under figures that
      keep the full width of the page. Anything that is mostly text joins the
      column: prose by itself, including prose handed to a scene that draws around

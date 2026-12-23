@@ -55,6 +55,7 @@ What already sets the site apart: the Atkinson typeface, the hand-made animals (
 - The homepage keeps its three cards and gains one row of text links to the other modules. Interactives returns to the top bar.
 - Paper stays the default theme.
 - Foundations come first. New lessons are outlined below, not scheduled.
+- Lesson text runs in a column of about 75 characters; figures keep the full width.
 
 ## Rules for restyling a simulation
 
@@ -71,7 +72,6 @@ These are now in [design-baseline.md](../design-baseline.md#inside-a-simulation)
 ## Open questions
 
 - An About section on Resources: who runs the site, a contact, what is stored, and a licence.
-- A narrower text column (about 75 characters), to be tried on one page first.
 
 ## Later ideas
 

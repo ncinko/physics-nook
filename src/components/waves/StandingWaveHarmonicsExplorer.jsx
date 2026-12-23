@@ -1,22 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  CircleGauge,
-  Music2,
-  Pause,
-  Play,
-  Ruler,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
+import { Music2 } from 'lucide-react';
 
-const STAGE = {
-  width: 960,
-  height: 360,
-  left: 88,
-  right: 872,
-  baselineY: 176,
-  amplitude: 72,
-};
+import { Button, ControlBar, PlayButton, Segmented, Slider, Toggle } from '../shared/InlineControls';
+import { Readout } from '../shared/Readout';
+import { Span } from '../shared/Span';
+import { usePlotWidth } from '../shared/usePlotWidth';
+import { useAutoplay } from '../shared/useReducedMotion';
+
+const HEIGHT = 300;
+const MARGIN = 40;
+const BASELINE_Y = 130;
+const AMPLITUDE = 72;
+const WALL_HALF_HEIGHT = 86;
 
 const SAMPLE_COUNT = 260;
 const MIN_LENGTH = 0.25;
@@ -28,39 +23,11 @@ const AUDIO_DURATION = 1.45;
 const AUDIO_ATTACK = 0.02;
 const AUDIO_DECAY = 0;
 const AUDIO_RELEASE = 0.28;
-const HARMONIC_ACCENT = '#0f766e';
 
-const BOUNDARY_MODES = {
-  fixed: {
-    key: 'fixed',
-    label: 'Fixed-fixed string',
-    shortLabel: 'String',
-    formulaLabel: 'lambda_n = 2L / n',
-    frequencyLabel: 'f_n = n v / 2L',
-    startCondition: 'node',
-    endCondition: 'node',
-    modeWord: 'harmonic',
-  },
-  openOpen: {
-    key: 'openOpen',
-    label: 'Open-open air column',
-    shortLabel: 'Open pipe',
-    formulaLabel: 'lambda_n = 2L / n',
-    frequencyLabel: 'f_n = n v / 2L',
-    startCondition: 'antinode',
-    endCondition: 'antinode',
-    modeWord: 'harmonic',
-  },
-  openClosed: {
-    key: 'openClosed',
-    label: 'Open-closed air column',
-    shortLabel: 'Closed pipe',
-    formulaLabel: 'lambda_m = 4L / (2m - 1)',
-    frequencyLabel: 'f_m = (2m - 1)v / 4L',
-    startCondition: 'node',
-    endCondition: 'antinode',
-    modeWord: 'mode',
-  },
+const BOUNDARIES = {
+  fixed: { label: 'String fixed at both ends', start: 'node', end: 'node' },
+  openOpen: { label: 'Pipe open at both ends', start: 'antinode', end: 'antinode' },
+  openClosed: { label: 'Pipe closed at one end', start: 'node', end: 'antinode' },
 };
 
 const INSTRUMENTS = [
@@ -111,10 +78,6 @@ function formatNumber(value, digits = 2) {
   return fixed === '-0.00' || fixed === '-0.0' ? fixed.slice(1) : fixed;
 }
 
-function stageXFromU(u) {
-  return STAGE.left + u * (STAGE.right - STAGE.left);
-}
-
 function getModeInfo(boundaryKey, modeIndex, length, speed) {
   if (boundaryKey === 'openClosed') {
     const harmonicNumber = 2 * modeIndex - 1;
@@ -125,8 +88,6 @@ function getModeInfo(boundaryKey, modeIndex, length, speed) {
       harmonicNumber,
       wavelength,
       frequency: speed / wavelength,
-      displayName: `Mode ${modeIndex}`,
-      detailName: `odd harmonic ${harmonicNumber}`,
     };
   }
 
@@ -137,8 +98,6 @@ function getModeInfo(boundaryKey, modeIndex, length, speed) {
     harmonicNumber: modeIndex,
     wavelength,
     frequency: speed / wavelength,
-    displayName: `Harmonic ${modeIndex}`,
-    detailName: `harmonic ${modeIndex}`,
   };
 }
 
@@ -177,67 +136,13 @@ function getMarkers(boundaryKey, modeIndex) {
   };
 }
 
-function buildWavePath(boundaryKey, modeIndex, time, length, speed, scale = 1) {
-  const modeInfo = getModeInfo(boundaryKey, modeIndex, length, speed);
-  const visualFrequency = clamp(modeInfo.frequency * 0.0016, 0.25, 2.4);
-  const motion = Math.cos(2 * Math.PI * visualFrequency * time);
-
+/** The curve scaled by `scale`: ±1 for its extremes, anything between for a moment. */
+function buildPath(boundaryKey, modeIndex, scale, toX) {
   return Array.from({ length: SAMPLE_COUNT + 1 }, (_, index) => {
     const u = index / SAMPLE_COUNT;
-    const x = stageXFromU(u);
-    const shape = getShapeValue(boundaryKey, modeIndex, u);
-    const y = STAGE.baselineY - STAGE.amplitude * scale * shape * motion;
-
-    return `${index === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${y.toFixed(2)}`;
+    const y = BASELINE_Y - AMPLITUDE * scale * getShapeValue(boundaryKey, modeIndex, u);
+    return `${index === 0 ? 'M' : 'L'} ${toX(u).toFixed(1)} ${y.toFixed(1)}`;
   }).join(' ');
-}
-
-function buildEnvelopePath(boundaryKey, modeIndex, sign = 1) {
-  return Array.from({ length: SAMPLE_COUNT + 1 }, (_, index) => {
-    const u = index / SAMPLE_COUNT;
-    const x = stageXFromU(u);
-    const shape = getShapeValue(boundaryKey, modeIndex, u);
-    const y = STAGE.baselineY - STAGE.amplitude * shape * sign;
-
-    return `${index === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${y.toFixed(2)}`;
-  }).join(' ');
-}
-
-function ControlSlider({ icon: Icon, label, value, valueLabel, min, max, step, onChange }) {
-  return (
-    <label className="block rounded-[1.3rem] border border-[var(--grid-line)] bg-[var(--bg-primary)] p-4 shadow-sm">
-      <span className="mb-3 flex items-center justify-between gap-4 text-sm">
-        <span className="flex items-center gap-2 font-semibold text-[color:var(--text-primary)]">
-          <Icon className="h-4 w-4" style={{ color: HARMONIC_ACCENT }} aria-hidden="true" />
-          {label}
-        </span>
-        <span className="font-mono text-[color:var(--text-muted)]">{valueLabel}</span>
-      </span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(event) => onChange(parseFloat(event.target.value))}
-        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-slate-200 accent-slate-700"
-      />
-    </label>
-  );
-}
-
-function MetricCard({ eyebrow, value, detail, color }) {
-  return (
-    <div className="rounded-[1.3rem] border border-[var(--grid-line)] bg-[var(--bg-primary)] p-4 shadow-sm">
-      <p className="m-0 text-xs font-semibold uppercase tracking-[0.18em]" style={{ color }}>
-        {eyebrow}
-      </p>
-      <p className="mt-3 mb-1 text-2xl font-semibold tracking-tight text-[color:var(--text-primary)]">
-        {value}
-      </p>
-      <p className="m-0 text-sm leading-6 text-[color:var(--text-muted)]">{detail}</p>
-    </div>
-  );
 }
 
 export default function StandingWaveHarmonicsExplorer() {
@@ -247,7 +152,7 @@ export default function StandingWaveHarmonicsExplorer() {
   const [length, setLength] = useState(initialInstrument.length);
   const [speed, setSpeed] = useState(initialInstrument.speed);
   const [modeIndex, setModeIndex] = useState(1);
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [isPlaying, setIsPlaying] = useAutoplay();
   const [isMuted, setIsMuted] = useState(true);
   const [time, setTime] = useState(0);
   const frameRef = useRef(null);
@@ -255,6 +160,7 @@ export default function StandingWaveHarmonicsExplorer() {
   const audioContextRef = useRef(null);
   const activeAudioRef = useRef(null);
   const soundIdRef = useRef(0);
+  const [plotRef, width] = usePlotWidth();
 
   const stopActiveAudio = useCallback((fadeOut = 0.05) => {
     const context = audioContextRef.current;
@@ -489,12 +395,13 @@ export default function StandingWaveHarmonicsExplorer() {
   }, [stopActiveAudio]);
 
   const instrument = INSTRUMENTS.find((entry) => entry.key === instrumentKey) ?? initialInstrument;
-  const boundary = BOUNDARY_MODES[boundaryKey];
+  const boundary = BOUNDARIES[boundaryKey];
   const modeInfo = getModeInfo(boundaryKey, modeIndex, length, speed);
   const markers = useMemo(() => getMarkers(boundaryKey, modeIndex), [boundaryKey, modeIndex]);
-  const livePath = buildWavePath(boundaryKey, modeIndex, time, length, speed);
-  const upperEnvelopePath = buildEnvelopePath(boundaryKey, modeIndex, 1);
-  const lowerEnvelopePath = buildEnvelopePath(boundaryKey, modeIndex, -1);
+  const toX = (u) => MARGIN + u * (width - 2 * MARGIN);
+  // Slowed down so that the eye can follow it, but still faster for a higher note.
+  const shownFrequency = clamp(modeInfo.frequency * 0.0016, 0.25, 2.4);
+  const motion = Math.cos(2 * Math.PI * shownFrequency * time);
   const harmonicRows = Array.from({ length: MAX_MODE }, (_, index) => {
     const rowMode = index + 1;
     const rowInfo = getModeInfo(boundaryKey, rowMode, length, speed);
@@ -506,8 +413,6 @@ export default function StandingWaveHarmonicsExplorer() {
       isSelected: rowMode === modeIndex,
     };
   });
-  const lengthLabel = `${formatNumber(length, 2)} m`;
-  const speedLabel = `${formatNumber(speed, 0)} m/s`;
   const selectedHarmonicStrength = harmonicRows[modeIndex - 1]?.strength ?? 1;
 
   const playSelectedHarmonic = (nextModeInfo = modeInfo, strength = selectedHarmonicStrength) => {
@@ -558,345 +463,138 @@ export default function StandingWaveHarmonicsExplorer() {
     setTime(0);
   };
 
+  const isString = boundaryKey === 'fixed';
+  const isOddOnly = boundaryKey === 'openClosed';
+
   return (
-    <div
-      className="grid h-full min-h-[44rem] grid-cols-1 gap-6 bg-[var(--sim-bg)] p-5 text-[color:var(--text-primary)] xl:grid-cols-[1.16fr_0.84fr]"
-      style={{ overflowAnchor: 'none' }}
-    >
-      <div className="space-y-5">
-        <div className="overflow-hidden rounded-[1.8rem] border border-[var(--grid-line)] bg-[color:var(--bg-primary)] bg-[image:radial-gradient(circle_at_top_right,rgba(59,130,246,0.16),transparent_34%),radial-gradient(circle_at_bottom_left,rgba(15,118,110,0.12),transparent_36%)] shadow-sm">
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--grid-line)] px-5 py-5">
-            <div>
-              <p className="m-0 text-xs font-semibold uppercase tracking-[0.18em]" style={{ color: HARMONIC_ACCENT }}>
-                {boundary.label}
-              </p>
-              <p className="mt-2 mb-0 max-w-xl text-sm leading-7 text-[color:var(--text-muted)]">
-                {boundary.formulaLabel}; {boundary.frequencyLabel}
-              </p>
-            </div>
+    <div className="space-y-4 p-4 text-[var(--text-primary)] sm:p-6">
+      <ControlBar align="start">
+        <Segmented
+          label="Instrument"
+          value={instrumentKey}
+          onChange={(key) => applyInstrument(INSTRUMENTS.find((entry) => entry.key === key))}
+          options={INSTRUMENTS.map((entry) => ({ value: entry.key, label: entry.label }))}
+        />
+        <PlayButton playing={isPlaying} onToggle={() => setIsPlaying((playing) => !playing)} />
+      </ControlBar>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setIsPlaying((playing) => !playing)}
-                className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-white shadow-sm transition-all duration-300 hover:-translate-y-0.5"
-                style={{ backgroundColor: HARMONIC_ACCENT }}
-              >
-                {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                {isPlaying ? 'Pause' : 'Play'}
-              </button>
-            </div>
-          </div>
-
-          <div className="px-4 py-5 sm:px-5">
+      <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <div className="space-y-4">
+          <div ref={plotRef}>
             <svg
-              viewBox={`0 0 ${STAGE.width} ${STAGE.height}`}
-              className="h-auto w-full"
+              viewBox={`0 0 ${width} ${HEIGHT}`}
+              className="block h-auto w-full rounded-[var(--radius-control)] bg-[var(--surface-plot)]"
               role="img"
-              aria-label="Standing wave pattern with nodes and antinodes"
+              aria-label={`${boundary.label}: standing wave with ${markers.nodes.length} nodes and ${markers.antinodes.length} antinodes`}
+              fontSize="14"
             >
-              <defs>
-                <linearGradient id="standing-wave-line" x1="0%" x2="100%" y1="0%" y2="0%">
-                  <stop offset="0%" stopColor="rgba(15,118,110,0.92)" />
-                  <stop offset="48%" stopColor="rgba(59,130,246,0.96)" />
-                  <stop offset="100%" stopColor="rgba(239,68,68,0.86)" />
-                </linearGradient>
-              </defs>
+              <text x={toX(0)} y="24" fill="var(--text-muted)" textAnchor="start">{boundary.start}</text>
+              <text x={toX(1)} y="24" fill="var(--text-muted)" textAnchor="end">{boundary.end}</text>
 
-              <rect x="0" y="0" width={STAGE.width} height={STAGE.height} rx="28" fill="var(--surface-plot)" />
+              <line x1={toX(0)} x2={toX(1)} y1={BASELINE_Y} y2={BASELINE_Y} stroke="var(--text-muted)" strokeDasharray="6 6" opacity="0.6" />
 
-              <line
-                x1={STAGE.left}
-                x2={STAGE.right}
-                y1={STAGE.baselineY}
-                y2={STAGE.baselineY}
-                stroke="rgba(71,85,105,0.32)"
-                strokeWidth="2"
-                strokeDasharray="8 8"
-              />
-
-              <rect
-                x={STAGE.left - 18}
-                y={STAGE.baselineY - 92}
-                width={STAGE.right - STAGE.left + 36}
-                height="184"
-                rx="30"
-                fill={boundaryKey === 'fixed' ? 'rgba(59,130,246,0.06)' : 'rgba(15,118,110,0.07)'}
-                stroke="rgba(148,163,184,0.32)"
-                strokeWidth="2"
-              />
-
-              {boundaryKey === 'fixed' ? (
-                <>
-                  <rect x={STAGE.left - 28} y={STAGE.baselineY - 70} width="14" height="140" rx="4" fill="rgba(71,85,105,0.78)" />
-                  <rect x={STAGE.right + 14} y={STAGE.baselineY - 70} width="14" height="140" rx="4" fill="rgba(71,85,105,0.78)" />
-                </>
-              ) : (
-                <>
-                  {boundaryKey === 'openClosed' && (
-                    <rect x={STAGE.left - 26} y={STAGE.baselineY - 72} width="18" height="144" rx="5" fill="rgba(71,85,105,0.78)" />
-                  )}
-                  <line
-                    x1={STAGE.left}
-                    x2={STAGE.right}
-                    y1={STAGE.baselineY - 70}
-                    y2={STAGE.baselineY - 70}
-                    stroke="rgba(71,85,105,0.5)"
-                    strokeWidth="4"
-                    strokeLinecap="round"
-                  />
-                  <line
-                    x1={STAGE.left}
-                    x2={STAGE.right}
-                    y1={STAGE.baselineY + 70}
-                    y2={STAGE.baselineY + 70}
-                    stroke="rgba(71,85,105,0.5)"
-                    strokeWidth="4"
-                    strokeLinecap="round"
-                  />
-                </>
-              )}
-
-              <path d={upperEnvelopePath} fill="none" stroke="rgba(37,99,235,0.18)" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-              <path d={lowerEnvelopePath} fill="none" stroke="rgba(239,68,68,0.14)" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-              <path d={livePath} fill="none" stroke="url(#standing-wave-line)" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-
-              {markers.nodes.map((u, index) => {
-                const x = stageXFromU(u);
-                return (
-                  <g key={`node-${index}`}>
-                    <line
-                      x1={x}
-                      x2={x}
-                      y1={STAGE.baselineY - 88}
-                      y2={STAGE.baselineY + 88}
-                      stroke="rgba(15,23,42,0.26)"
-                      strokeWidth="1.8"
-                      strokeDasharray="6 7"
-                    />
-                    <circle cx={x} cy={STAGE.baselineY} r="7" fill="rgba(15,23,42,0.92)" stroke="rgba(255,255,255,0.95)" strokeWidth="2.4" />
-                  </g>
-                );
-              })}
-
-              {markers.antinodes.map((u, index) => {
-                const x = stageXFromU(u);
-                const sign = getShapeValue(boundaryKey, modeIndex, u) >= 0 ? -1 : 1;
-                return (
-                  <g key={`antinode-${index}`}>
-                    <circle cx={x} cy={STAGE.baselineY + sign * STAGE.amplitude} r="8" fill="rgba(239,68,68,0.9)" stroke="rgba(255,255,255,0.95)" strokeWidth="2.4" />
-                    <line
-                      x1={x}
-                      x2={x}
-                      y1={STAGE.baselineY}
-                      y2={STAGE.baselineY + sign * STAGE.amplitude}
-                      stroke="rgba(239,68,68,0.24)"
-                      strokeWidth="2"
-                    />
-                  </g>
-                );
-              })}
-
-              <text x={STAGE.left} y="34" fill="rgba(15,23,42,0.78)" fontSize="14" fontWeight="700">
-                {boundary.startCondition} at x = 0
-              </text>
-              <text x={STAGE.right} y="34" textAnchor="end" fill="rgba(15,23,42,0.78)" fontSize="14" fontWeight="700">
-                {boundary.endCondition} at x = L
-              </text>
-
-              <g>
-                <line x1={STAGE.left} x2={STAGE.right} y1="320" y2="320" stroke={HARMONIC_ACCENT} strokeWidth="3" strokeLinecap="round" />
-                <path d={`M ${STAGE.left + 8} 312 L ${STAGE.left} 320 L ${STAGE.left + 8} 328`} fill="none" stroke={HARMONIC_ACCENT} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-                <path d={`M ${STAGE.right - 8} 312 L ${STAGE.right} 320 L ${STAGE.right - 8} 328`} fill="none" stroke={HARMONIC_ACCENT} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-                <text x={(STAGE.left + STAGE.right) / 2} y="310" textAnchor="middle" fill={HARMONIC_ACCENT} fontSize="15" fontWeight="700">
-                  L = {lengthLabel}
-                </text>
-              </g>
-            </svg>
-          </div>
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-3">
-          <MetricCard
-            eyebrow="Frequency"
-            value={`${formatNumber(modeInfo.frequency, modeInfo.frequency >= 100 ? 0 : 1)} Hz`}
-            detail={modeInfo.displayName}
-            color={HARMONIC_ACCENT}
-          />
-          <MetricCard
-            eyebrow="Wavelength"
-            value={`${formatNumber(modeInfo.wavelength, 2)} m`}
-            detail={modeInfo.detailName}
-            color={HARMONIC_ACCENT}
-          />
-          <MetricCard
-            eyebrow="Ends"
-            value={`${markers.nodes.length} N / ${markers.antinodes.length} A`}
-            detail="nodes and antinodes"
-            color={HARMONIC_ACCENT}
-          />
-        </div>
-
-        <div className="rounded-[1.8rem] border border-[var(--grid-line)] bg-[var(--bg-primary)] p-5 shadow-sm">
-          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="m-0 text-xs font-semibold uppercase tracking-[0.18em]" style={{ color: HARMONIC_ACCENT }}>
-                Harmonic ladder
-              </p>
-              <p className="mt-2 mb-0 text-sm text-[color:var(--text-muted)]">
-                {boundaryKey === 'openClosed' ? 'odd harmonics only' : 'all integer harmonics'}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={toggleMute}
-                aria-pressed={isMuted}
-                aria-label={isMuted ? 'Sound muted' : 'Mute sound'}
-                className="inline-flex items-center gap-2 rounded-full border border-[var(--grid-line)] bg-[var(--surface-elevated)] px-3 py-2 text-sm font-semibold text-[color:var(--text-primary)] shadow-sm transition-all duration-200 hover:-translate-y-0.5"
-                style={
-                  isMuted
-                    ? {
-                        borderColor: HARMONIC_ACCENT,
-                        backgroundColor: `color-mix(in srgb, ${HARMONIC_ACCENT} 10%, var(--bg-primary))`,
-                        color: HARMONIC_ACCENT,
-                      }
-                    : undefined
-                }
-              >
-                {isMuted ? (
-                  <VolumeX className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <Volume2 className="h-4 w-4" aria-hidden="true" />
+              <g stroke="var(--text-muted)" strokeWidth="3" strokeLinecap="round">
+                {!isString && (
+                  <>
+                    <line x1={toX(0)} x2={toX(1)} y1={BASELINE_Y - WALL_HALF_HEIGHT} y2={BASELINE_Y - WALL_HALF_HEIGHT} />
+                    <line x1={toX(0)} x2={toX(1)} y1={BASELINE_Y + WALL_HALF_HEIGHT} y2={BASELINE_Y + WALL_HALF_HEIGHT} />
+                  </>
                 )}
-                Mute
-              </button>
+                {boundary.start === 'node' && (
+                  <line x1={toX(0)} x2={toX(0)} y1={BASELINE_Y - WALL_HALF_HEIGHT} y2={BASELINE_Y + WALL_HALF_HEIGHT} strokeWidth="6" />
+                )}
+                {boundary.end === 'node' && (
+                  <line x1={toX(1)} x2={toX(1)} y1={BASELINE_Y - WALL_HALF_HEIGHT} y2={BASELINE_Y + WALL_HALF_HEIGHT} strokeWidth="6" />
+                )}
+              </g>
+
+              <g fill="none" stroke="var(--accent-blue)" strokeLinejoin="round">
+                <path d={buildPath(boundaryKey, modeIndex, 1, toX)} strokeWidth="2" opacity="0.3" />
+                <path d={buildPath(boundaryKey, modeIndex, -1, toX)} strokeWidth="2" opacity="0.3" />
+                <path d={buildPath(boundaryKey, modeIndex, motion, toX)} strokeWidth="3" />
+              </g>
+
+              {markers.nodes.map((u) => (
+                <circle key={`node-${u}`} cx={toX(u)} cy={BASELINE_Y} r="5" fill="var(--text-primary)" />
+              ))}
+              {markers.antinodes.map((u) => (
+                <circle
+                  key={`antinode-${u}`}
+                  cx={toX(u)}
+                  cy={BASELINE_Y - AMPLITUDE * motion * getShapeValue(boundaryKey, modeIndex, u)}
+                  r="5"
+                  fill="var(--accent-red)"
+                />
+              ))}
+
+              <Span x1={toX(0)} y1={HEIGHT - 24} x2={toX(1)} y2={HEIGHT - 24} color="var(--text-muted)" />
+              <text x={toX(0.5)} y={HEIGHT - 34} textAnchor="middle" fill="var(--text-muted)">
+                <tspan fontStyle="italic">L</tspan> = {formatNumber(length)} m
+              </text>
+            </svg>
+            <p className="type-supporting mt-2 mb-0">
+              {isString ? 'The curve is the shape of the string.' : 'The curve is the displacement of the air along the pipe.'}{' '}
+              Nodes are black and antinodes are red.
+            </p>
+          </div>
+
+          <ControlBar align="start" className="gap-x-8">
+            <Slider label={<>Length <i>L</i></>} unit="m" min={MIN_LENGTH} max={MAX_LENGTH} step={0.01} value={length} format={(value) => formatNumber(value)} onChange={setLength} />
+            <Slider label={<>Wave speed <i>v</i></>} unit="m/s" min={MIN_SPEED} max={MAX_SPEED} step={1} value={speed} onChange={setSpeed} />
+          </ControlBar>
+
+          <Readout variant="inline" className="text-base">
+            <Readout.Value label={<>Wavelength <i>λ</i></>} value={formatNumber(modeInfo.wavelength)} unit="m" />
+            <Readout.Value label={<>Frequency <i>f</i></>} value={formatNumber(modeInfo.frequency, modeInfo.frequency >= 100 ? 0 : 1)} unit="Hz" />
+          </Readout>
+        </div>
+
+        <div>
+          <h3 className="type-title m-0">Harmonics</h3>
+          <p className="type-supporting mt-1 mb-3">
+            Pick one to see it{isMuted ? '' : ' and hear it'}. A longer bar is a stronger part of the {instrument.label.toLowerCase()}'s sound.
+          </p>
+
+          <div role="group" aria-label="Harmonics" className="divide-y divide-[var(--grid-line)] border-y border-[var(--grid-line)]">
+            {harmonicRows.map((row) => (
               <button
                 type="button"
-                onClick={playHarmonicMix}
-                aria-label="Hear all harmonics together"
-                className="inline-flex items-center gap-2 rounded-full px-3 py-2 text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5"
-                style={{ backgroundColor: HARMONIC_ACCENT }}
+                key={row.modeIndex}
+                aria-pressed={row.isSelected}
+                onClick={() => selectMode(row.modeIndex)}
+                className={`grid w-full grid-cols-[3.5rem_minmax(0,1fr)_4.5rem] items-center gap-3 px-2 py-2 text-left text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent-blue)] ${
+                  row.isSelected
+                    ? 'bg-[color-mix(in_srgb,var(--accent-blue)_16%,transparent)] font-semibold'
+                    : 'hover:bg-[color-mix(in_srgb,var(--accent-blue)_8%,transparent)]'
+                }`}
               >
-                <Music2 className="h-4 w-4" aria-hidden="true" />
-                All together
+                <span>
+                  <i>{isOddOnly ? 'm' : 'n'}</i> = {row.modeIndex}
+                </span>
+                <span
+                  className="block h-2 bg-[var(--accent-blue)]"
+                  style={{ width: `${clamp(row.strength * 100, 0, 100)}%` }}
+                />
+                <span className="text-right tabular-nums">
+                  {formatNumber(row.frequency, row.frequency >= 100 ? 0 : 1)} Hz
+                </span>
               </button>
-            </div>
+            ))}
           </div>
 
-          <div className="space-y-3">
-            {harmonicRows.map((row) => {
-              const strengthPercent = clamp(row.strength * 100, 0, 100);
-
-              return (
-                <button
-                  type="button"
-                  key={row.modeIndex}
-                  onClick={() => selectMode(row.modeIndex)}
-                  className={`grid w-full grid-cols-[5.5rem_minmax(0,1fr)_4.8rem] items-center gap-3 rounded-xl border px-3 py-2 text-left transition-all duration-200 ${
-                    row.isSelected
-                      ? 'border-[var(--grid-line)] bg-[var(--bg-primary)]'
-                      : 'border-[var(--grid-line)] bg-[var(--surface-elevated)] hover:border-slate-400'
-                  }`}
-                  style={
-                    row.isSelected
-                      ? {
-                          borderColor: HARMONIC_ACCENT,
-                          backgroundColor: `color-mix(in srgb, ${HARMONIC_ACCENT} 10%, var(--bg-primary))`,
-                        }
-                      : undefined
-                  }
-                >
-                  <span className="text-sm font-semibold text-[color:var(--text-primary)]">
-                    {boundaryKey === 'openClosed' ? `m ${row.modeIndex}` : `n ${row.modeIndex}`}
-                  </span>
-                  <span className="block h-2.5 overflow-hidden rounded-full bg-slate-200/80">
-                    <span
-                      className="block h-full rounded-full"
-                      style={{ width: `${strengthPercent}%`, backgroundColor: HARMONIC_ACCENT }}
-                    />
-                  </span>
-                  <span className="text-right font-mono text-sm text-[color:var(--text-muted)]">
-                    {formatNumber(row.frequency, row.frequency >= 100 ? 0 : 1)} Hz
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      <div className="space-y-5">
-        <div className="rounded-[1.8rem] border border-[var(--grid-line)] bg-[var(--bg-primary)] p-5 shadow-sm">
-          <p className="m-0 text-xs font-semibold uppercase tracking-[0.18em]" style={{ color: HARMONIC_ACCENT }}>
-            Instrument type
-          </p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
-            {INSTRUMENTS.map((entry) => {
-              const active = entry.key === instrumentKey;
-
-              return (
-                <button
-                  type="button"
-                  key={entry.key}
-                  onClick={() => applyInstrument(entry)}
-                  className={`flex min-h-16 items-center gap-3 rounded-[1.1rem] border px-4 py-3 text-left transition-all duration-200 ${
-                    active
-                      ? 'border-[var(--grid-line)] bg-[var(--bg-primary)] shadow-sm'
-                      : 'border-[var(--grid-line)] bg-[var(--surface-elevated)] hover:border-slate-400'
-                  }`}
-                  style={
-                    active
-                      ? {
-                          borderColor: HARMONIC_ACCENT,
-                          backgroundColor: `color-mix(in srgb, ${HARMONIC_ACCENT} 10%, var(--bg-primary))`,
-                        }
-                      : undefined
-                  }
-                >
-                  <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-[color:var(--text-primary)]">{entry.label}</span>
-                    <span className="block truncate text-xs text-[color:var(--text-muted)]">
-                      {BOUNDARY_MODES[entry.boundary].shortLabel}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="space-y-3">
-          <ControlSlider
-            icon={Ruler}
-            label="Length"
-            value={length}
-            valueLabel={lengthLabel}
-            min={MIN_LENGTH}
-            max={MAX_LENGTH}
-            step={0.01}
-            onChange={setLength}
-          />
-          <ControlSlider
-            icon={CircleGauge}
-            label="Wave speed"
-            value={speed}
-            valueLabel={speedLabel}
-            min={MIN_SPEED}
-            max={MAX_SPEED}
-            step={1}
-            onChange={setSpeed}
-          />
-        </div>
-
-        <div className="rounded-[1.8rem] border border-[var(--grid-line)] bg-[var(--bg-primary)] p-5 shadow-sm">
-          <p className="m-0 text-xs font-semibold uppercase tracking-[0.18em]" style={{ color: HARMONIC_ACCENT }}>
-            Timbre
-          </p>
-          <p className="mt-3 mb-0 text-sm leading-7 text-[color:var(--text-muted)]">
-            The colored bars sketch one possible harmonic mixture for the selected instrument. Longer bars mean that harmonic contributes more strongly to the instrument's tone color.
-          </p>
+          <ControlBar align="start" className="mt-4">
+            <Toggle label="Sound" checked={!isMuted} onChange={toggleMute} />
+            <Button
+              type="button"
+              variant="secondary"
+              className="inline-flex items-center gap-2"
+              disabled={isMuted}
+              onClick={playHarmonicMix}
+            >
+              <Music2 className="h-4 w-4" aria-hidden="true" />
+              Play all together
+            </Button>
+          </ControlBar>
         </div>
       </div>
     </div>

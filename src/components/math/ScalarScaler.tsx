@@ -1,5 +1,8 @@
-import { useMemo, useState, type PointerEvent, type ReactNode } from 'react';
+import { useMemo, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { add, formatScalar, formatVector, magnitude, scale, type Vector2 } from '../../lib/math/vectors';
+import { Button, ControlBar, Slider } from '../shared/InlineControls';
+import { arrowKeyStep } from '../shared/KeyboardHandles';
+import { Readout } from '../shared/Readout';
 
 const VIEW_WIDTH = 640;
 const GRID_MIN_X = -6;
@@ -20,9 +23,9 @@ const SCALAR_MAX = 2;
 const SCALAR_STEP = 0.5;
 
 const COLORS = {
-  base: '#2563eb',
-  scaled: '#7c3aed',
-  muted: '#64748b',
+  base: 'var(--accent-blue)',
+  scaled: 'var(--accent-purple)',
+  muted: 'var(--text-muted)',
 };
 
 const ZERO: Vector2 = { x: 0, y: 0 };
@@ -65,6 +68,14 @@ export function ScalarScaler() {
   const scaled = useMemo(() => scale(base, scalar), [base, scalar]);
 
   const dragHandlers = {
+    onKeyDown: (event: KeyboardEvent<SVGGElement>) => {
+      const step = arrowKeyStep(event);
+      if (!step) return;
+      setBase((current) => ({
+        x: clamp(current.x + step.x, -BASE_LIMIT.x, BASE_LIMIT.x),
+        y: clamp(current.y + step.y, -BASE_LIMIT.y, BASE_LIMIT.y),
+      }));
+    },
     onPointerDown: (event: PointerEvent<SVGCircleElement>) => {
       event.currentTarget.setPointerCapture(event.pointerId);
       setBase(pointerToBase(event));
@@ -82,10 +93,8 @@ export function ScalarScaler() {
     },
   };
 
-  const flipped = scalar < 0;
-
   return (
-    <section className="not-prose my-8 overflow-hidden rounded-2xl border border-[var(--grid-line)] bg-[var(--sim-bg)] p-4 text-[var(--text-primary)] shadow-sm">
+    <section className="not-prose my-8 overflow-hidden rounded-[var(--radius-panel)] border border-[var(--grid-line)] bg-[var(--sim-bg)] p-4 text-[var(--text-primary)]">
       <div className="mb-4">
         <h3 className="m-0 text-lg font-semibold">Scale a Vector</h3>
         <p className="mt-1 mb-0 text-sm leading-6 text-[var(--text-muted)]">
@@ -95,21 +104,18 @@ export function ScalarScaler() {
       </div>
 
       <div className="grid gap-4">
-        <div className="grid gap-3 md:grid-cols-3">
-          <Readout label="base a" value={formatVector(base)} accent={COLORS.base} />
-          <Readout label="scalar c" value={formatScalar(scalar, 1)} />
-          <Readout
-            label="c · a"
-            value={formatVector(scaled)}
-            accent={COLORS.scaled}
-          />
-        </div>
+        <Readout variant="inline" className="text-base tabular-nums">
+          <Readout.Value label={<i>c</i>} value={formatScalar(scalar, 1)} />
+          <Readout.Value label={<b>a</b>} value={<span style={{ color: COLORS.base }}>{formatVector(base)}</span>} />
+          <Readout.Value label={<><i>c</i> <b>a</b></>} value={<span style={{ color: COLORS.scaled }}>{formatVector(scaled)}</span>} />
+          <Readout.Value label={<>|<i>c</i> <b>a</b>|</>} value={<span style={{ color: COLORS.scaled }}>{formatScalar(magnitude(scaled), 2)}</span>} />
+        </Readout>
 
         <svg
           viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
-          role="img"
+          role="group"
           aria-label={`Vector ${formatVector(base)} scaled by ${formatScalar(scalar, 1)} gives ${formatVector(scaled)}`}
-          className="block h-auto w-full rounded-lg border border-[var(--grid-line)] bg-[var(--surface-plot)] shadow-sm"
+          className="block h-auto w-full rounded-[var(--radius-control)] border border-[var(--grid-line)] bg-[var(--surface-plot)]"
           style={{ touchAction: 'none' }}
         >
           <Grid />
@@ -120,62 +126,30 @@ export function ScalarScaler() {
           <Handle point={base} color={COLORS.base} {...dragHandlers} />
         </svg>
 
-        <div className="grid gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <label htmlFor="scalar-range" className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">
-              scalar c
-            </label>
-            <input
-              id="scalar-range"
-              type="range"
-              min={SCALAR_MIN}
-              max={SCALAR_MAX}
-              step={SCALAR_STEP}
-              value={scalar}
-              onChange={(event) => setScalar(Number(event.target.value))}
-              className="h-2 flex-1 cursor-pointer accent-[var(--accent-blue)]"
-            />
-            <span className="w-12 text-right font-mono text-sm font-semibold" style={{ color: COLORS.scaled }}>
-              {formatScalar(scalar, 1)}
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {PRESETS.map((preset) => (
-              <button
-                key={preset.label}
-                type="button"
-                onClick={() => setScalar(preset.value)}
-                aria-pressed={scalar === preset.value}
-                className="rounded-lg border border-[var(--grid-line)] bg-[var(--bg-primary)] px-3 py-1.5 text-sm font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent-blue)] aria-pressed:border-[var(--accent-blue)] aria-pressed:text-[var(--accent-blue)]"
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <p className="m-0 font-mono text-xs leading-6 text-[var(--text-muted)]">
-          {formatScalar(scalar, 1)} · {formatVector(base)} {' = '}
-          <span style={{ color: COLORS.scaled }}>{formatVector(scaled)}</span>
-          {'   |c · a| = '}
-          <span style={{ color: COLORS.scaled }}>{formatScalar(magnitude(scaled), 2)}</span>
-          {flipped && ' — negative c points the hop the opposite way (negation).'}
-        </p>
+        <ControlBar align="start">
+          <Slider
+            label={<span>Scalar <i>c</i></span>}
+            min={SCALAR_MIN}
+            max={SCALAR_MAX}
+            step={SCALAR_STEP}
+            value={scalar}
+            onChange={setScalar}
+            format={(value) => formatScalar(value, 1)}
+          />
+          {PRESETS.map((preset) => (
+            <Button
+              key={preset.label}
+              type="button"
+              variant="secondary"
+              aria-pressed={scalar === preset.value}
+              onClick={() => setScalar(preset.value)}
+            >
+              {preset.label}
+            </Button>
+          ))}
+        </ControlBar>
       </div>
     </section>
-  );
-}
-
-function Readout({ label, value, accent }: { label: string; value: string; accent?: string }) {
-  return (
-    <div className="min-w-0 rounded-lg border border-[var(--grid-line)] bg-[var(--bg-primary)] p-3 shadow-sm">
-      <p className="m-0 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">
-        {label}
-      </p>
-      <p className="mt-1 mb-0 break-words font-mono text-sm font-semibold md:text-base" style={{ color: accent }}>
-        {value}
-      </p>
-    </div>
   );
 }
 
@@ -269,17 +243,19 @@ function Arrow({
   const labelX = screenEnd.x - uy * 18 * labelSide + ux * 6;
   const labelY = screenEnd.y + ux * 18 * labelSide + uy * 6 + 4;
   return (
-    <g opacity={opacity}>
-      <line
-        x1={screenStart.x}
-        y1={screenStart.y}
-        x2={shaftEnd.x}
-        y2={shaftEnd.y}
-        stroke={color}
-        strokeWidth={width}
-        strokeLinecap="round"
-      />
-      <polygon points={`${screenEnd.x},${screenEnd.y} ${left.x},${left.y} ${right.x},${right.y}`} fill={color} />
+    <g>
+      <g opacity={opacity}>
+        <line
+          x1={screenStart.x}
+          y1={screenStart.y}
+          x2={shaftEnd.x}
+          y2={shaftEnd.y}
+          stroke={color}
+          strokeWidth={width}
+          strokeLinecap="round"
+        />
+        <polygon points={`${screenEnd.x},${screenEnd.y} ${left.x},${left.y} ${right.x},${right.y}`} fill={color} />
+      </g>
       <text x={labelX} y={labelY} textAnchor="middle" fill={color} fontSize="13" fontWeight="800">
         {label}
       </text>
@@ -290,31 +266,50 @@ function Arrow({
 function Handle({
   point,
   color,
+  onKeyDown,
   onPointerDown,
   onPointerMove,
   onPointerUp,
 }: {
   point: Vector2;
   color: string;
+  onKeyDown: (event: KeyboardEvent<SVGGElement>) => void;
   onPointerDown: (event: PointerEvent<SVGCircleElement>) => void;
   onPointerMove: (event: PointerEvent<SVGCircleElement>) => void;
   onPointerUp: (event: PointerEvent<SVGCircleElement>) => void;
 }) {
   const screen = toScreen(point);
   return (
-    <circle
-      cx={screen.x}
-      cy={screen.y}
-      r="11"
-      fill="transparent"
-      stroke={color}
-      strokeWidth="3"
-      className="cursor-grab"
-      aria-label="drag base vector tip"
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
-    />
+    <g
+      role="button"
+      tabIndex={0}
+      aria-roledescription="movable point"
+      aria-label={`Tip of vector a, at ${formatVector(point)}. Arrow keys move it.`}
+      onKeyDown={onKeyDown}
+      className="group outline-none"
+    >
+      <circle
+        cx={screen.x}
+        cy={screen.y}
+        r="17"
+        fill="none"
+        stroke="var(--accent-blue)"
+        strokeWidth="3"
+        className="opacity-0 group-focus-visible:opacity-100"
+      />
+      <circle
+        cx={screen.x}
+        cy={screen.y}
+        r="11"
+        fill="transparent"
+        stroke={color}
+        strokeWidth="3"
+        className="cursor-grab"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      />
+    </g>
   );
 }

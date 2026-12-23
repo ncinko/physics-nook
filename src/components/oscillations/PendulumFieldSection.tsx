@@ -1,4 +1,5 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { prefersReducedMotion } from '../shared/useReducedMotion';
 
 interface Props {
   children: ReactNode;
@@ -623,6 +624,8 @@ export default function PendulumFieldSection({
       animationRef.current = window.requestAnimationFrame(animate);
     };
 
+    // Hang straight until dragged, for readers who ask for less motion.
+    if (prefersReducedMotion()) stateRef.current.forEach((pendulum) => { pendulum.angle = 0; });
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(container);
@@ -852,7 +855,7 @@ export default function PendulumFieldSection({
       <div className="relative z-10 mx-auto w-full max-w-4xl px-4 py-6">
         <div
           ref={textColumnRef}
-          className="mx-auto max-w-[65ch] [&>*:first-child]:!mt-0 [&>*:last-child]:!mb-0"
+          className="mx-auto max-w-[39rem] [&>*:first-child]:!mt-0 [&>*:last-child]:!mb-0"
         >
           {children}
         </div>

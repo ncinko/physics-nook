@@ -388,11 +388,13 @@ That is about $6.0 \times 10^{-5}\,\text{s} = 60\,\mu\text{s}$ less than a clock
     First compute the time-dilation factor:
 
     $$
+    \begin{aligned}
     \frac{\Delta \tau}{\Delta t}
-    = \sqrt{1 - \frac{r_s}{1.00000001\,r_s}}
-    = \sqrt{1 - \frac{1}{1.00000001}}
-    \approx \sqrt{1.0 \times 10^{-8}}
+    &= \sqrt{1 - \frac{r_s}{1.00000001\,r_s}}
+    = \sqrt{1 - \frac{1}{1.00000001}} \\[0.4em]
+    &\approx \sqrt{1.0 \times 10^{-8}}
     \approx 1.0 \times 10^{-4}.
+    \end{aligned}
     $$
 
     So
@@ -417,7 +419,7 @@ That is about $6.0 \times 10^{-5}\,\text{s} = 60\,\mu\text{s}$ less than a clock
 </ProblemSolvingSection>
 
 <QuestionSequence
-  client:load
+  client:visible={{ rootMargin: '600px' }}
   eyebrow="General Relativity Checkpoint"
   questions={[
     {

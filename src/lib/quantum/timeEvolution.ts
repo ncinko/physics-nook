@@ -237,6 +237,29 @@ export const analyticFreeGaussianSigma = (
   hbar = DEFAULT_HBAR,
 ) => sigma0 * Math.sqrt(1 + (hbar * time / (2 * mass * sigma0 * sigma0)) ** 2);
 
+/**
+ * The exact free wavefunction at one place and time for a packet that starts as
+ * `createGaussianPacket1D` makes it (ħ = m = 1). Its phase bends as it spreads: the
+ * faster, shorter waves end up at the front.
+ */
+export const freeGaussianAt = (
+  x: number,
+  time: number,
+  { x0, sigma, k0 }: Pick<GaussianPacket1DOptions, 'x0' | 'sigma' | 'k0'>,
+) => {
+  const spreading = time / (2 * sigma * sigma);
+  const width = analyticFreeGaussianSigma(sigma, time);
+  const offset = x - x0 - k0 * time;
+  const amplitude =
+    Math.exp(-(offset * offset) / (4 * width * width)) / Math.sqrt(Math.sqrt(TWO_PI) * width);
+  const phase =
+    k0 * x -
+    (k0 * k0 * time) / 2 +
+    (spreading * offset * offset) / (4 * width * width) -
+    Math.atan(spreading) / 2;
+  return { re: amplitude * Math.cos(phase), im: amplitude * Math.sin(phase) };
+};
+
 export const createGaussianPacket1D = ({
   count,
   xMin,

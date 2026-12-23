@@ -52,12 +52,18 @@ const scrambleSeed = (seed: number): number => {
   return (h ^ (h >>> 16)) >>> 0;
 };
 
+/**
+ * Server and browser can disagree in the last digit of exp and cos, which React
+ * reports as mismatched markup. A microvolt is far below the meter's noise.
+ */
+const toMicrovolt = (volts: number): number => Math.round(volts * 1e6) / 1e6;
+
 /** One run of the experiment: true curve plus Gaussian voltmeter noise. */
 export const generateRcData = (seed: number): FitPoint[] => {
   const rng = createRng(scrambleSeed(seed));
   return RC_TIMES.map((t) => ({
     x: t,
-    y: chargingVoltage(t, RC_TRUTH.v0, RC_TRUTH.tau) + RC_SIGMA * gaussian(rng.next),
+    y: toMicrovolt(chargingVoltage(t, RC_TRUTH.v0, RC_TRUTH.tau) + RC_SIGMA * gaussian(rng.next)),
     sigma: RC_SIGMA,
   }));
 };
@@ -212,9 +218,10 @@ export const generateDelayedRcData = (seed: number): FitPoint[] => {
   const rng = createRng(scrambleSeed(seed));
   return RC_DELAYED_TIMES.map((t) => ({
     x: t,
-    y:
+    y: toMicrovolt(
       delayedVoltage(t, RC_DELAYED_TRUTH.v0, RC_DELAYED_TRUTH.tau, RC_DELAYED_TRUTH.t0) +
-      RC_SIGMA * gaussian(rng.next),
+        RC_SIGMA * gaussian(rng.next),
+    ),
     sigma: RC_SIGMA,
   }));
 };

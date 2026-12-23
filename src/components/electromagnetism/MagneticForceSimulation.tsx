@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, ControlBar, Select, Slider } from '../shared/InlineControls';
 import { Readout } from '../shared/Readout';
 import { onThemeChange, themeColors } from '../shared/themeColors';
+import { useReducedMotion } from '../shared/useReducedMotion';
 import {
   advanceParticle,
   cyclotronPeriod,
@@ -13,7 +14,6 @@ import {
   pointerPosition,
   prepareCanvas,
   useCanvasSurface,
-  usePrefersReducedMotion,
 } from './useCanvasSurface';
 
 // Charged particles in a uniform magnetic field perpendicular to the screen.
@@ -38,7 +38,7 @@ const randomBetween = (min: number, max: number) => min + Math.random() * (max -
 
 export default function MagneticForceSimulation() {
   const { containerRef, canvasRef, size } = useCanvasSurface();
-  const reducedMotion = usePrefersReducedMotion();
+  const reducedMotion = useReducedMotion();
 
   const [field, setField] = useState(DEFAULTS.field);
   const [direction, setDirection] = useState<Direction>(DEFAULTS.direction);

@@ -1,6 +1,6 @@
-import { exploreModuleGroups } from './modules';
+import { exploreModuleGroups, labPages } from './modules';
 import { standalonePages } from './site';
-import { interactiveEntries } from './interactives';
+import { publicInteractiveEntries as interactiveEntries } from './publicInteractives';
 import { primaryNavItems } from './navigation';
 import { normalizePath } from '../utils/paths';
 
@@ -24,7 +24,7 @@ export interface SearchEntry {
 // `exploreModuleGroups` is already filtered to menu-visible groups, so an
 // in-progress module (e.g. Thermodynamics) still can't be found until it ships.
 const lessonEntries: SearchEntry[] = exploreModuleGroups.flatMap((group) =>
-  group.pages
+  [...group.pages, ...labPages(group)]
     .filter((page) => !page.seo.noindex)
     .map((page) => ({
       id: `lesson-${page.id}`,
@@ -36,14 +36,20 @@ const lessonEntries: SearchEntry[] = exploreModuleGroups.flatMap((group) =>
     })),
 );
 
-const interactiveSearchEntries: SearchEntry[] = interactiveEntries.map((entry) => ({
-  id: `interactive-${entry.id}`,
-  title: entry.title,
-  description: entry.description,
-  href: entry.href,
-  section: entry.module,
-  kind: 'interactive' as const,
-}));
+// A lab page and the interactive on it can share a name; list that once.
+const pageKey = (title: string, href: string) => `${title}|${normalizePath(href.split('#')[0])}`;
+const lessonKeys = new Set(lessonEntries.map((entry) => pageKey(entry.title, entry.href)));
+
+const interactiveSearchEntries: SearchEntry[] = interactiveEntries
+  .filter((entry) => !lessonKeys.has(pageKey(entry.title, entry.href)))
+  .map((entry) => ({
+    id: `interactive-${entry.id}`,
+    title: entry.title,
+    description: entry.description,
+    href: entry.href,
+    section: entry.module,
+    kind: 'interactive' as const,
+  }));
 
 const interactiveBaseHrefs = new Set(interactiveEntries.map((entry) => entry.href.split('#')[0]));
 const primaryNavHrefs = new Set(primaryNavItems.map((item) => normalizePath(item.href)));

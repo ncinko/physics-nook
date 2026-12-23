@@ -1,4 +1,8 @@
 import React, { startTransition, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { ControlBar, PlayButton, Slider } from '../shared/InlineControls';
+import { Readout } from '../shared/Readout';
+import { usePlotWidth } from '../shared/usePlotWidth';
+import { useAutoplay } from '../shared/useReducedMotion';
 
 const MIN_FREQUENCY = 0.35;
 const MAX_FREQUENCY = 1.85;
@@ -9,23 +13,15 @@ const DEFAULT_DAMPING = 0.14;
 const DEFAULT_FREQUENCY = 0.92;
 const CURVE_SAMPLE_COUNT = 180;
 
-const PLOT = {
-  width: 640,
-  height: 320,
-  padding: {
-    top: 20,
-    right: 20,
-    bottom: 46,
-    left: 56,
-  },
-};
+const PLOT_HEIGHT = 280;
+const MARGIN = { top: 32, right: 14, bottom: 44, left: 34 };
 
 const STAGE = {
   width: 430,
-  height: 360,
-  centerX: 220,
+  height: 330,
+  centerX: 215,
   platformY: 272,
-  platformWidth: 118,
+  platformWidth: 124,
   platformHeight: 22,
   rodBaseY: 272,
   rodHeight: 196,
@@ -109,11 +105,10 @@ function getModeSlopeAt(u) {
   return (getModeShapeAt(after) - getModeShapeAt(before)) / (after - before);
 }
 
-function frequencyToPlotX(frequency) {
-  const usableWidth = PLOT.width - PLOT.padding.left - PLOT.padding.right;
+function frequencyToPlotX(frequency, width) {
   return (
-    PLOT.padding.left +
-    ((frequency - MIN_FREQUENCY) / (MAX_FREQUENCY - MIN_FREQUENCY)) * usableWidth
+    MARGIN.left +
+    ((frequency - MIN_FREQUENCY) / (MAX_FREQUENCY - MIN_FREQUENCY)) * (width - MARGIN.left - MARGIN.right)
   );
 }
 
@@ -128,7 +123,7 @@ const CURVE_SAMPLES = Array.from({ length: CURVE_SAMPLE_COUNT + 1 }, (_, index) 
 
 function getYAxisConfig(maxResponse) {
   const paddedMax = Math.max(1, maxResponse * 1.06);
-  const roughStep = paddedMax / 7;
+  const roughStep = paddedMax / 5;
   const exponent = 10 ** Math.floor(Math.log10(roughStep || 1));
   const normalized = roughStep / exponent;
   let niceFactor = 10;
@@ -155,8 +150,7 @@ function getYAxisConfig(maxResponse) {
 }
 
 function responseToPlotY(response, yMax) {
-  const usableHeight = PLOT.height - PLOT.padding.top - PLOT.padding.bottom;
-  return PLOT.padding.top + ((yMax - response) / yMax) * usableHeight;
+  return MARGIN.top + ((yMax - response) / yMax) * (PLOT_HEIGHT - MARGIN.top - MARGIN.bottom);
 }
 
 function buildRodGeometry(baseShift, tipBend) {
@@ -185,7 +179,7 @@ function buildRodGeometry(baseShift, tipBend) {
 
   return {
     path: points
-      .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`)
+      .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`)
       .join(' '),
     baseX: points[0].x,
     baseY: points[0].y,
@@ -205,28 +199,30 @@ function getPointInStage(element, event) {
   };
 }
 
-function getRegimeCopy(frequency) {
-  if (Math.abs(frequency - NATURAL_FREQUENCY) < 0.12) {
-    return "Near resonance, the table timing keeps feeding the rod's first bending mode, so the tip sweep grows quickly.";
+function getRegimeCopy(frequency, isNearPeak) {
+  if (isNearPeak) {
+    return "Near resonance: each push arrives in time with the rod's own swing, so the motion builds up.";
   }
 
   if (frequency < NATURAL_FREQUENCY) {
-    return 'Below resonance, the rod mostly follows the table and only bends modestly before the next shove arrives.';
+    return 'Below resonance: the rod mostly follows the table and bends only a little.';
   }
 
-  return 'Above resonance, the table is shaking too quickly for the rod to keep pace, so the lag grows while the response falls back down.';
+  return 'Above resonance: the table shakes too quickly for the rod to keep up, so the rod lags behind and moves less.';
 }
 
 export default function ResonanceResponseInline() {
   const [driveFrequency, setDriveFrequency] = useState(DEFAULT_FREQUENCY);
   const [dampingRatio, setDampingRatio] = useState(DEFAULT_DAMPING);
   const [time, setTime] = useState(0);
+  const [playing, setPlaying] = useAutoplay();
+  const playingRef = useRef(playing);
   const [isManualTableControl, setIsManualTableControl] = useState(false);
   const [manualFrame, setManualFrame] = useState({
     baseShift: 0,
     tipShift: 0,
   });
-  const plotRef = useRef(null);
+  const [plotRef, plotWidth] = usePlotWidth(260, 640);
   const stageRef = useRef(null);
   const lastTimestampRef = useRef(0);
   const timeRef = useRef(0);
@@ -262,18 +258,18 @@ export default function ResonanceResponseInline() {
     }
 
     const rect = plotRef.current.getBoundingClientRect();
-    const scaleX = PLOT.width / rect.width;
-    const localX = (clientX - rect.left) * scaleX;
-    const clampedX = clamp(localX, PLOT.padding.left, PLOT.width - PLOT.padding.right);
-    const nextFrequency =
-      MIN_FREQUENCY +
-      ((clampedX - PLOT.padding.left) / (PLOT.width - PLOT.padding.left - PLOT.padding.right)) *
-        (MAX_FREQUENCY - MIN_FREQUENCY);
+    const localX = (clientX - rect.left) * (plotWidth / rect.width);
+    const fraction = (localX - MARGIN.left) / (plotWidth - MARGIN.left - MARGIN.right);
+    const nextFrequency = MIN_FREQUENCY + fraction * (MAX_FREQUENCY - MIN_FREQUENCY);
 
     startTransition(() => {
       setDriveFrequency(clamp(nextFrequency, MIN_FREQUENCY, MAX_FREQUENCY));
     });
   });
+
+  useEffect(() => {
+    playingRef.current = playing;
+  }, [playing]);
 
   useEffect(() => {
     manualModeRef.current = isManualTableControl;
@@ -297,8 +293,11 @@ export default function ResonanceResponseInline() {
 
       const dt = Math.min((timestamp - lastTimestampRef.current) / 1000, 1 / 24);
       lastTimestampRef.current = timestamp;
-      timeRef.current += dt;
-      setTime(timeRef.current);
+      // Pausing stops the drive; the table can still be shaken by hand.
+      if (playingRef.current) {
+        timeRef.current += dt;
+        setTime(timeRef.current);
+      }
 
       if (manualModeRef.current) {
         const manual = manualMotionRef.current;
@@ -460,7 +459,6 @@ export default function ResonanceResponseInline() {
   const phaseLagDegrees = (phaseLag * 180) / Math.PI;
   const autoState = getAutoTableState(driveFrequency, dampingRatio, time);
   const autoBaseShift = autoState.baseShift;
-  const tipAmplitude = BASE_SHAKE_AMPLITUDE * responseFactor;
   const autoTipAbsoluteShift = autoState.tipShift;
   const autoTipVelocity = autoState.tipVelocity;
   const baseShift =
@@ -480,31 +478,19 @@ export default function ResonanceResponseInline() {
     ...CURVE_SAMPLES.map((sample) => getResponseFactor(sample.frequency, dampingRatio)),
   );
   const { yMax, yTicks } = getYAxisConfig(maxCurveResponse);
-  const curvePath = CURVE_SAMPLES.map((sample, index) => {
-    const x = frequencyToPlotX(sample.frequency);
-    const y = responseToPlotY(getResponseFactor(sample.frequency, dampingRatio), yMax);
-    return `${index === 0 ? 'M' : 'L'} ${x} ${y}`;
-  }).join(' ');
-  const curveAreaPath = [
-    `M ${frequencyToPlotX(MIN_FREQUENCY)} ${responseToPlotY(0, yMax)}`,
-    ...CURVE_SAMPLES.map((sample) => {
-      const x = frequencyToPlotX(sample.frequency);
-      const y = responseToPlotY(getResponseFactor(sample.frequency, dampingRatio), yMax);
-      return `L ${x} ${y}`;
-    }),
-    `L ${frequencyToPlotX(MAX_FREQUENCY)} ${responseToPlotY(0, yMax)}`,
-    'Z',
-  ].join(' ');
-  const pointX = frequencyToPlotX(driveFrequency);
-  const pointY = responseToPlotY(responseFactor, yMax);
-  const naturalFrequencyX = frequencyToPlotX(NATURAL_FREQUENCY);
+  const toX = (frequency) => frequencyToPlotX(frequency, plotWidth);
+  const toY = (response) => responseToPlotY(response, yMax);
+  const curvePath = CURVE_SAMPLES.map(({ frequency }, index) =>
+    `${index === 0 ? 'M' : 'L'} ${toX(frequency).toFixed(1)} ${toY(getResponseFactor(frequency, dampingRatio)).toFixed(1)}`,
+  ).join(' ');
+  const pointX = toX(driveFrequency);
+  const pointY = toY(responseFactor);
+  const naturalX = toX(NATURAL_FREQUENCY);
   const liveRod = buildRodGeometry(baseShift, tipBend);
   const positiveEnvelope = buildRodGeometry(0, relativeBendAmplitude);
   const negativeEnvelope = buildRodGeometry(0, -relativeBendAmplitude);
   const platformX = STAGE.centerX - STAGE.platformWidth / 2 + baseShift;
-  const tipX = liveRod.tipX;
-  const tipY = liveRod.tipY;
-  const mountX = liveRod.baseX - 11;
+  const floorY = STAGE.platformY + STAGE.platformHeight + 16;
 
   const handleTablePointerDown = (event) => {
     if (event.button !== 0 || !stageRef.current) {
@@ -571,351 +557,124 @@ export default function ResonanceResponseInline() {
   };
 
   return (
-    <section className="not-prose my-8">
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div>
-
-          <h3 className="mt-2 mb-0 text-[1.35rem] font-semibold tracking-tight text-[color:var(--text-primary)]">
-            Sweep along the resonance curve
-          </h3>
-        </div>
-        <p className="m-0 inline-flex items-center rounded-full border border-[var(--grid-line)] px-3 py-1 text-xs font-medium text-[color:var(--text-muted)]">
-          Flexible rod on a shake table, first bending mode
-        </p>
-      </div>
-
-
-
-      <div className="grid items-start gap-7 xl:grid-cols-[1.14fr_0.86fr]">
-        <div>
-          <div
-            ref={plotRef}
-            role="slider"
-            tabIndex={0}
-            aria-label="Drive frequency along the resonance response curve"
-            aria-valuemin={MIN_FREQUENCY}
-            aria-valuemax={MAX_FREQUENCY}
-            aria-valuenow={Number(formatNumber(driveFrequency))}
-            aria-valuetext={`${formatNumber(driveFrequency)} hertz`}
-            className="cursor-ew-resize select-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--bg-primary)]"
-            style={{ touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none' }}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={finishPointerDrag}
-            onPointerCancel={finishPointerDrag}
-            onKeyDown={handleKeyDown}
-            onDragStart={(event) => event.preventDefault()}
-          >
-            <svg
-              viewBox={`0 0 ${PLOT.width} ${PLOT.height}`}
-              className="h-auto w-full"
-              role="img"
-              aria-label="Resonance response curve"
-              style={{ pointerEvents: 'none' }}
-            >
-              <defs>
-                <linearGradient id="response-curve-line" x1="0%" x2="100%" y1="0%" y2="0%">
-                  <stop offset="0%" stopColor="rgba(59, 130, 246, 0.78)" />
-                  <stop offset="55%" stopColor="rgba(59, 130, 246, 0.98)" />
-                  <stop offset="100%" stopColor="rgba(37, 99, 235, 0.76)" />
-                </linearGradient>
-                <linearGradient id="response-curve-fill" x1="0%" x2="0%" y1="0%" y2="100%">
-                  <stop offset="0%" stopColor="rgba(59, 130, 246, 0.18)" />
-                  <stop offset="100%" stopColor="rgba(59, 130, 246, 0.02)" />
-                </linearGradient>
-              </defs>
-
-              {yTicks.map((tick) => {
-                const y = responseToPlotY(tick, yMax);
-                return (
-                  <g key={`y-${tick}`}>
-                    <line
-                      x1={PLOT.padding.left}
-                      x2={PLOT.width - PLOT.padding.right}
-                      y1={y}
-                      y2={y}
-                      stroke={tick === 0 ? 'rgba(15, 23, 42, 0.36)' : 'rgba(148, 163, 184, 0.24)'}
-                      strokeDasharray={tick === 0 ? '0' : '7 8'}
-                      strokeWidth={tick === 0 ? '1.8' : '1.3'}
-                    />
-                    <text
-                      x="18"
-                      y={y + 4}
-                      fill="rgba(71, 85, 105, 0.92)"
-                      fontSize="13"
-                      fontWeight="600"
-                    >
-                      {`${Number.isInteger(tick) ? formatNumber(tick, 0) : formatNumber(tick, 1)}x`}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {X_TICKS.map((tick) => {
-                const x = frequencyToPlotX(tick);
-                return (
-                  <g key={`x-${tick}`}>
-                    <line
-                      x1={x}
-                      x2={x}
-                      y1={PLOT.padding.top}
-                      y2={PLOT.height - PLOT.padding.bottom}
-                      stroke="rgba(148, 163, 184, 0.24)"
-                      strokeWidth="1.2"
-                    />
-                    <text
-                      x={x}
-                      y={PLOT.height - 14}
-                      textAnchor="middle"
-                      fill="rgba(71, 85, 105, 0.92)"
-                      fontSize="13"
-                      fontWeight="600"
-                    >
-                      {formatNumber(tick, 1)}
-                    </text>
-                  </g>
-                );
-              })}
-
-              <line
-                x1={naturalFrequencyX}
-                x2={naturalFrequencyX}
-                y1={PLOT.padding.top}
-                y2={PLOT.height - PLOT.padding.bottom}
-                stroke="rgba(239, 68, 68, 0.78)"
-                strokeDasharray="5 6"
-                strokeWidth="2.2"
-              />
-              <text
-                x={naturalFrequencyX + 8}
-                y={PLOT.padding.top + 18}
-                fill="rgba(239, 68, 68, 0.92)"
-                fontSize="13"
-                fontWeight="700"
-              >
-                natural mode
-              </text>
-
-              <path d={curveAreaPath} fill="url(#response-curve-fill)" />
-              <path
-                d={curvePath}
-                fill="none"
-                stroke="url(#response-curve-line)"
-                strokeWidth="4.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-
-              <line
-                x1={pointX}
-                x2={pointX}
-                y1={pointY}
-                y2={responseToPlotY(0, yMax)}
-                stroke="rgba(239, 68, 68, 0.58)"
-                strokeDasharray="4 6"
-                strokeWidth="2"
-              />
-              <circle
-                cx={pointX}
-                cy={pointY}
-                r="8.5"
-                fill="rgba(239, 68, 68, 0.96)"
-                stroke="rgba(255, 255, 255, 0.96)"
-                strokeWidth="3"
-              />
-
-              <text
-                x={PLOT.width / 2}
-                y={PLOT.height - 10}
-                textAnchor="middle"
-                fill="rgba(15, 23, 42, 0.82)"
-                fontSize="14"
-                fontWeight="700"
-              >
-                drive frequency (Hz)
-              </text>
-              <text
-                x="20"
-                y={PLOT.padding.top - 2}
-                fill="rgba(15, 23, 42, 0.82)"
-                fontSize="14"
-                fontWeight="700"
-              >
-                tip response
-              </text>
-            </svg>
-          </div>
-
-          <div className="mt-4 flex flex-wrap gap-3 text-sm">
-            <div className="rounded-full border border-[var(--grid-line)] px-3 py-1.5 text-[color:var(--text-primary)]">
-              Drive: <span className="font-semibold">{formatNumber(driveFrequency)} Hz</span>
-            </div>
-            <div className="rounded-full border border-[var(--grid-line)] px-3 py-1.5 text-[color:var(--text-primary)]">
-              Response: <span className="font-semibold">{formatNumber(responseFactor)}x</span>
-            </div>
-            <div className="rounded-full border border-[var(--grid-line)] px-3 py-1.5 text-[color:var(--text-primary)]">
-              Phase lag: <span className="font-semibold">{formatNumber(phaseLagDegrees, 0)}&deg;</span>
-            </div>
-          </div>
-
-          <div className="mt-4 max-w-sm">
-            <label className="block">
-              <span className="mb-2 block text-sm font-medium text-[color:var(--text-primary)]">
-                damping
-              </span>
-              <input
-                type="range"
-                min={MIN_DAMPING}
-                max={MAX_DAMPING}
-                step="0.01"
-                value={dampingRatio}
-                onChange={(event) => setDampingRatio(parseFloat(event.target.value))}
-                className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-slate-200 accent-slate-700"
-              />
-            </label>
-          </div>
-
-          <p className="mt-3 mb-0 text-sm leading-7 text-[color:var(--text-muted)]">
-            {getRegimeCopy(driveFrequency)}
-          </p>
-        </div>
-
-        <div>
+    <section className="not-prose my-8 text-[var(--text-primary)]">
+      <div className="grid items-start gap-6 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <div
+          ref={plotRef}
+          role="slider"
+          tabIndex={0}
+          aria-label="Drive frequency along the resonance curve"
+          aria-valuemin={MIN_FREQUENCY}
+          aria-valuemax={MAX_FREQUENCY}
+          aria-valuenow={Number(formatNumber(driveFrequency))}
+          aria-valuetext={`${formatNumber(driveFrequency)} hertz`}
+          className="cursor-ew-resize touch-pan-y select-none rounded-[var(--radius-control)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-primary)]"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={finishPointerDrag}
+          onPointerCancel={finishPointerDrag}
+          onKeyDown={handleKeyDown}
+          onDragStart={(event) => event.preventDefault()}
+        >
           <svg
-            ref={stageRef}
-            viewBox={`0 0 ${STAGE.width} ${STAGE.height}`}
-            className="h-auto w-full select-none"
-            role="img"
-            aria-label="Flexible rod on a shake table"
-            style={{ touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none' }}
-            onPointerMove={handleTablePointerMove}
-            onPointerUp={finishTablePointerDrag}
-            onPointerCancel={finishTablePointerDrag}
-            onDragStart={(event) => event.preventDefault()}
+            viewBox={`0 0 ${plotWidth} ${PLOT_HEIGHT}`}
+            className="pointer-events-none block h-auto w-full rounded-[var(--radius-control)] bg-[var(--surface-plot)]"
+            aria-hidden="true"
+            fontSize="13"
           >
-            <defs>
-              <linearGradient id="rod-gradient" x1="0%" x2="0%" y1="0%" y2="100%">
-                <stop offset="0%" stopColor="rgba(59, 130, 246, 0.92)" />
-                <stop offset="100%" stopColor="rgba(15, 23, 42, 0.92)" />
-              </linearGradient>
-              <linearGradient id="platform-gradient" x1="0%" x2="100%" y1="0%" y2="0%">
-                <stop offset="0%" stopColor="rgba(241, 245, 249, 0.98)" />
-                <stop offset="100%" stopColor="rgba(203, 213, 225, 0.92)" />
-              </linearGradient>
-            </defs>
+            {yTicks.map((tick) => (
+              <g key={tick}>
+                <line
+                  x1={MARGIN.left}
+                  x2={plotWidth - MARGIN.right}
+                  y1={toY(tick)}
+                  y2={toY(tick)}
+                  stroke={tick === 0 ? 'var(--text-muted)' : 'var(--grid-line)'}
+                  opacity={tick === 0 ? 0.8 : 0.6}
+                />
+                <text x={MARGIN.left - 8} y={toY(tick) + 4} textAnchor="end" fill="var(--text-muted)">
+                  {formatNumber(tick, Number.isInteger(tick) ? 0 : 1)}
+                </text>
+              </g>
+            ))}
+            {X_TICKS.map((tick) => (
+              <text key={tick} x={toX(tick)} y={PLOT_HEIGHT - MARGIN.bottom + 17} textAnchor="middle" fill="var(--text-muted)">
+                {formatNumber(tick, 1)}
+              </text>
+            ))}
+            <text x={(MARGIN.left + plotWidth - MARGIN.right) / 2} y={PLOT_HEIGHT - 8} textAnchor="middle" fill="var(--text-muted)">
+              Drive frequency <tspan fontStyle="italic">f</tspan> (Hz)
+            </text>
 
-            <line
-              x1="40"
-              x2={STAGE.width - 40}
-              y1={STAGE.platformY + STAGE.platformHeight + 42}
-              y2={STAGE.platformY + STAGE.platformHeight + 42}
-              stroke="rgba(148, 163, 184, 0.52)"
-              strokeWidth="4"
-              strokeLinecap="round"
-            />
-            <line
-              x1="62"
-              x2={STAGE.width - 62}
-              y1={STAGE.platformY + STAGE.platformHeight + 18}
-              y2={STAGE.platformY + STAGE.platformHeight + 18}
-              stroke="rgba(148, 163, 184, 0.4)"
-              strokeWidth="2.5"
-              strokeDasharray="10 8"
-              strokeLinecap="round"
-            />
+            <line x1={naturalX} x2={naturalX} y1={MARGIN.top} y2={toY(0)} stroke="var(--text-muted)" strokeDasharray="5 6" />
+            <text x={naturalX + 7} y={toY(0) - 8} fill="var(--text-muted)">natural frequency</text>
+            <path d={curvePath} fill="none" stroke="var(--accent-blue)" strokeWidth="3" strokeLinejoin="round" />
+            <line x1={pointX} x2={pointX} y1={pointY} y2={toY(0)} stroke="var(--accent-red)" strokeWidth="2" />
+            <circle cx={pointX} cy={pointY} r="8" fill="var(--accent-red)" />
+            <text x={MARGIN.left} y={MARGIN.top - 12} fill="var(--accent-blue)" fontWeight="600">
+              Tip motion ÷ table motion
+            </text>
+          </svg>
+        </div>
 
-            <path
-              d={negativeEnvelope.path}
-              fill="none"
-              stroke="rgba(239, 68, 68, 0.18)"
-              strokeWidth="7"
-              strokeLinecap="round"
-            />
-            <path
-              d={positiveEnvelope.path}
-              fill="none"
-              stroke="rgba(239, 68, 68, 0.18)"
-              strokeWidth="7"
-              strokeLinecap="round"
-            />
-
+        <svg
+          ref={stageRef}
+          viewBox={`0 0 ${STAGE.width} ${STAGE.height}`}
+          className="mx-auto block h-auto w-full max-w-sm select-none"
+          role="img"
+          aria-label="A flexible rod standing on a table that shakes from side to side"
+          onPointerMove={handleTablePointerMove}
+          onPointerUp={finishTablePointerDrag}
+          onPointerCancel={finishTablePointerDrag}
+          onDragStart={(event) => event.preventDefault()}
+        >
+          <line x1="40" x2={STAGE.width - 40} y1={floorY} y2={floorY} stroke="var(--text-primary)" strokeWidth="3" />
+          <g fill="none" stroke="var(--accent-red)" strokeWidth="7" strokeLinecap="round" opacity="0.22">
+            <path d={negativeEnvelope.path} />
+            <path d={positiveEnvelope.path} />
+          </g>
+          <g className="cursor-grab touch-none active:cursor-grabbing" onPointerDown={handleTablePointerDown}>
+            <circle cx={platformX + 24} cy={floorY - 8} r="7" fill="var(--text-primary)" />
+            <circle cx={platformX + STAGE.platformWidth - 24} cy={floorY - 8} r="7" fill="var(--text-primary)" />
             <rect
               x={platformX}
               y={STAGE.platformY}
               width={STAGE.platformWidth}
               height={STAGE.platformHeight}
-              rx="9"
-              fill="url(#platform-gradient)"
-              stroke="rgba(71, 85, 105, 0.92)"
-              strokeWidth="2.6"
-              className="cursor-grab active:cursor-grabbing"
-              onPointerDown={handleTablePointerDown}
-            />
-
-            <rect
-              x={mountX}
-              y={STAGE.platformY - 10}
-              width="22"
-              height="12"
               rx="4"
-              fill="rgba(226, 232, 240, 0.98)"
-              stroke="rgba(71, 85, 105, 0.92)"
-              strokeWidth="2.2"
-            />
-
-            <path
-              d={liveRod.path}
-              fill="none"
-              stroke="url(#rod-gradient)"
-              strokeWidth="10"
-              strokeLinecap="round"
-            />
-            <path
-              d={liveRod.path}
-              fill="none"
-              stroke="rgba(255, 255, 255, 0.22)"
-              strokeWidth="3.4"
-              strokeLinecap="round"
-            />
-
-            <circle
-              cx={tipX}
-              cy={tipY}
-              r="7"
-              fill="rgba(239, 68, 68, 0.94)"
-              stroke="rgba(255, 255, 255, 0.95)"
+              fill="var(--surface-elevated)"
+              stroke="var(--text-primary)"
               strokeWidth="2.5"
             />
-  
-
-
-
-
-            <text
-              x="44"
-              y="34"
-              fill="rgba(37, 99, 235, 0.96)"
-              fontSize="15"
-              fontWeight="700"
-            >
-              {isManualTableControl ? 'Manual shake' : 'Shake table'}
-            </text>
-
-
-          </svg>
-
-          <div className="mt-4">
-            <div className="rounded-2xl border border-[var(--grid-line)] p-4">
-              <p className="m-0 text-xs font-semibold uppercase tracking-[0.18em] text-[var(--accent-red)]">
-                System Response
-              </p>
-              <p className="mt-2 mb-0 text-sm leading-7 text-[color:var(--text-muted)]">
-                The rod tip moves about {formatNumber(responseFactor)} times the base amplitude.
-              </p>
-            </div>
-          </div>
-        </div>
+          </g>
+          <path d={liveRod.path} fill="none" stroke="var(--accent-blue)" strokeWidth="8" strokeLinecap="round" />
+          <circle cx={liveRod.tipX} cy={liveRod.tipY} r="8" fill="var(--accent-red)" />
+        </svg>
       </div>
+
+      <p className="type-supporting mt-3 mb-0">
+        {isManualTableControl
+          ? 'You are shaking the table. Let go, and the drive takes over again.'
+          : getRegimeCopy(driveFrequency, responseFactor > 0.7 * maxCurveResponse)}
+      </p>
+      <ControlBar align="start" className="mt-3 gap-x-8">
+        <PlayButton playing={playing} onToggle={() => setPlaying((current) => !current)} />
+        <Slider
+          label="Damping"
+          min={MIN_DAMPING}
+          max={MAX_DAMPING}
+          step={0.01}
+          value={dampingRatio}
+          format={formatNumber}
+          onChange={setDampingRatio}
+        />
+        <Readout variant="inline" className="text-base tabular-nums">
+          <Readout.Value label={<>Drive frequency <i>f</i></>} value={formatNumber(driveFrequency)} unit="Hz" />
+          <Readout.Value label="Tip motion ÷ table motion" value={formatNumber(responseFactor)} />
+          <Readout.Value label="Lag" value={`${formatNumber(phaseLagDegrees, 0)}°`} />
+        </Readout>
+      </ControlBar>
+      <p className="type-supporting mt-2 mb-0">Drag along the curve to change the drive frequency, or drag the table to shake it yourself.</p>
     </section>
   );
 }

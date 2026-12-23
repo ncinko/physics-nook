@@ -55,7 +55,7 @@ const ARROW_SCALE = 26;
 
 // Velocity keeps the same green it has on the position/velocity explorer, so a
 // student reading down the page sees one colour per quantity.
-const VELOCITY_GREEN = '#16a34a';
+const velocityGreen = () => getCssColor('--accent-green', '#16a34a');
 
 const getCssColor = (name: string, fallback: string) => {
   if (typeof window === 'undefined') {
@@ -312,7 +312,7 @@ export default function AccelerationExplorer() {
     const muted = getCssColor('--text-muted', '#4b5563');
 
     drawFrame(ctx, size.w, size.h, 'velocity (m/s)', [-2, -1, 0, 1, 2, 3], vPix);
-    drawCurve(ctx, velocityOfT, vPix, VELOCITY_GREEN);
+    drawCurve(ctx, velocityOfT, vPix, velocityGreen());
 
     const x1 = xPix(t1);
     const y1 = vPix(velocityOfT(t1));
@@ -366,7 +366,7 @@ export default function AccelerationExplorer() {
         xArrow: Math.min(x2 + 24, size.w - PAD_R - 14),
         yFrom: y1,
         yTo: y2,
-        color: VELOCITY_GREEN,
+        color: velocityGreen(),
         label: `Δv = ${fixed(deltaV)} m/s`,
         font: FONT_FAMILY,
       });
@@ -383,7 +383,7 @@ export default function AccelerationExplorer() {
     const motionX = xPix(tMotion);
     const motionY = vPix(velocityOfT(tMotion));
     ctx.save();
-    ctx.fillStyle = VELOCITY_GREEN;
+    ctx.fillStyle = velocityGreen();
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -428,8 +428,8 @@ export default function AccelerationExplorer() {
     const head = 9;
 
     ctx.save();
-    ctx.strokeStyle = VELOCITY_GREEN;
-    ctx.fillStyle = VELOCITY_GREEN;
+    ctx.strokeStyle = velocityGreen();
+    ctx.fillStyle = velocityGreen();
     ctx.lineWidth = 3;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -526,7 +526,7 @@ export default function AccelerationExplorer() {
         valueOfT: accelerationOfT,
         xPix,
         yPix: aPix,
-        color: VELOCITY_GREEN,
+        color: velocityGreen(),
         font: FONT_FAMILY,
       });
     }
@@ -727,7 +727,7 @@ export default function AccelerationExplorer() {
           <MetricPanel
             label="Change in velocity"
             value={`${fixed(deltaV)} m/s`}
-            accent={VELOCITY_GREEN}
+            accent="var(--accent-green)"
           />
         </div>
       )}

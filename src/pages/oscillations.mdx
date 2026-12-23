@@ -69,7 +69,14 @@ If the mass is displaced by $x$, the spring pulls back with a force proportional
 
 In ideal simple harmonic motion, position and velocity follow simple trigonometric functions. 
 Here $A$ is the amplitude, $\omega$ is the angular frequency, and $\phi$ sets the starting phase. 
-Click either equation below to open a plot and see how those three parameters reshape the curve.
+
+$$
+x(t) = A \cos(\omega t + \phi),
+\qquad
+v(t) = -A\omega \sin(\omega t + \phi).
+$$
+
+Change the three parameters below and see how they reshape both curves. Increasing $\omega$ does two things to the velocity: it fits more cycles into the same time, and it makes the curve taller.
 
 <InteractiveAnchor id="sinusoid-equation-explorer" />
 
@@ -220,7 +227,7 @@ As you explore the simulation below, try this sequence:
 </ProblemSolvingSection>
 
 <QuestionSequence
-  client:load
+  client:visible={{ rootMargin: '600px' }}
   eyebrow="Oscillations Checkpoint"
   questions={[
     {

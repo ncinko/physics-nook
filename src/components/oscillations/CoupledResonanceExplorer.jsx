@@ -1,50 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pause, Play, RotateCcw } from 'lucide-react';
+import { Arrow } from '../shared/Arrow';
+import { Button, ControlBar, PlayButton, Segmented, Slider } from '../shared/InlineControls';
+import { Readout } from '../shared/Readout';
+import { usePlotWidth } from '../shared/usePlotWidth';
+import { useAutoplay } from '../shared/useReducedMotion';
 
 const MODE_OPTIONS = {
-  single: {
-    key: 'single',
-    label: '1 oscillator',
-    shortLabel: '1',
-    count: 1,
-    guide:
-      'Start with one driven oscillator so the basic resonance peak is easy to see before neighbors are added.',
-  },
-  pair: {
-    key: 'pair',
-    label: '2 oscillators',
-    shortLabel: '2',
-    count: 2,
-    guide:
-      'Drive the left mass and compare the lower shared mode with the higher opposite-sign mode.',
-  },
-  five: {
-    key: 'five',
-    label: '5 oscillators',
-    shortLabel: '5',
-    count: 5,
-    guide:
-      'Add a few neighbors and watch the same coupling idea start to organize a small wave-like pattern.',
-  },
-  chain: {
-    key: 'chain',
-    label: 'Chain (40)',
-    shortLabel: '40',
-    count: 40,
-    guide:
-      'Stretch the same model across forty masses so the shared motion starts to read like a discrete medium.',
-  },
+  single: { label: '1 oscillator', count: 1 },
+  pair: { label: '2 oscillators', count: 2 },
+  five: { label: '5 oscillators', count: 5 },
+  chain: { label: 'Chain (40)', count: 40 },
 };
 
-const STAGE = {
-  width: 960,
-  height: 420,
-  leftPostX: 108,
-  rightPostX: 852,
-  baselineY: 214,
-  topLimitY: 76,
-  bottomLimitY: 352,
-};
+const HEIGHT = 270;
+const BASELINE_Y = 135;
+const POST_X = 16;
 
 const HISTORY_WINDOW = 6;
 const RESPONSE_WINDOW = 3.2;
@@ -61,6 +31,10 @@ const MIN_DAMPING = 0.01;
 const MAX_DAMPING = 1.3;
 const MIN_DRIVE = 0.2;
 const MAX_DRIVE = 2.5;
+// One driven mass has to move forty, so the chain needs a stronger drive to
+// show its pattern within a few swings.
+const MAX_CHAIN_DRIVE = 20;
+const CHAIN_DAMPING = 0.1;
 
 const DEFAULT_MODE = 'pair';
 const DEFAULT_COUPLING = 18;
@@ -227,6 +201,21 @@ function getPairCorrelation(history, lastTime) {
   return denominator > 1e-8 ? sum12 / denominator : 0;
 }
 
+/** How many stretches of the chain were moving in opposite directions, at the recent moment they moved most. */
+function getSectionCount(history, lastTime) {
+  let fullest = [];
+  let largest = 0;
+  history.forEach(({ time, displacements }) => {
+    if (time < lastTime - RESPONSE_WINDOW) return;
+    const size = displacements.reduce((sum, value) => sum + Math.abs(value), 0);
+    if (size > largest) {
+      largest = size;
+      fullest = displacements;
+    }
+  });
+  return countSignChanges(fullest) + 1;
+}
+
 function countSignChanges(values) {
   let lastSign = 0;
   let changes = 0;
@@ -248,47 +237,26 @@ function countSignChanges(values) {
   return changes;
 }
 
-function getModeStory({ mode, peaks, displacements, correlation, driveFrequency, frequencies }) {
-  const strongestPeak = Math.max(...peaks, 0);
-
-  if (strongestPeak < 0.06) {
-    return 'The drive is still far from a strong shared response, so the motion remains modest.';
+function getModeStory({ mode, peaks, sections, correlation, driveFrequency, frequencies }) {
+  if (Math.max(...peaks, 0) < 0.06) {
+    return 'The motion is still small. Near a resonance it builds up over a few swings.';
   }
 
   if (mode === 'single') {
-    const difference = Math.abs(driveFrequency - frequencies[0]);
-
-    if (difference < 0.05) {
-      return 'Single-oscillator resonance: the drive is landing close to the natural frequency, so the motion builds efficiently.';
-    }
-
-    return 'Single-oscillator response: the motion is being driven, but the frequency mismatch keeps it away from the strongest resonance.';
+    return Math.abs(driveFrequency - frequencies[0]) < 0.05
+      ? 'Resonance: the drive matches the natural frequency, so the motion builds up.'
+      : 'Away from resonance: the drive and the natural rhythm do not match, so the motion stays smaller.';
   }
 
   if (mode === 'pair') {
-    if (correlation > 0.45) {
-      return 'Lower shared mode: the two masses are responding mostly together.';
-    }
-
-    if (correlation < -0.45) {
-      return 'Higher shared mode: neighboring masses are favoring opposite-direction motion.';
-    }
-
-    return 'Mixed response: the drive is between the main pair resonances, so neither shared pattern fully dominates.';
+    if (correlation > 0.45) return 'Lower mode: the two masses move together.';
+    if (correlation < -0.45) return 'Higher mode: the two masses move in opposite directions.';
+    return 'A mix of both modes: neither pattern has taken over.';
   }
 
-  const signChanges = countSignChanges(displacements);
-  const midpoint = (frequencies[0] + frequencies[1]) * 0.5;
-
-  if (driveFrequency < midpoint && signChanges <= 1) {
-    return 'Lower chain mode: the whole chain bends in one broad, wave-like arch.';
-  }
-
-  if (driveFrequency >= midpoint || signChanges >= 2) {
-    return 'Higher chain mode: an internal turning point is appearing as the chain organizes into a tighter pattern.';
-  }
-
-  return 'The chain is sharing the drive across neighbors, but the pattern is still mixed rather than mode-clean.';
+  return sections === 1
+    ? 'The whole chain bends in one arch, like its lowest mode.'
+    : `The chain splits into ${sections} sections, and each moves opposite to the one beside it.`;
 }
 
 function buildFrame(state, params) {
@@ -305,7 +273,7 @@ function buildFrame(state, params) {
     story: getModeStory({
       mode: params.mode,
       peaks,
-      displacements: state.displacements,
+      sections: getSectionCount(state.history, state.time),
       correlation,
       driveFrequency: params.driveFrequency,
       frequencies,
@@ -351,87 +319,13 @@ function buildSpringPath(start, end) {
   return points.join(' ');
 }
 
-function getPointerInStage(element, event) {
-  const rect = element.getBoundingClientRect();
-  const scaleX = STAGE.width / rect.width;
-  const scaleY = STAGE.height / rect.height;
-
-  return {
-    x: (event.clientX - rect.left) * scaleX,
-    y: (event.clientY - rect.top) * scaleY,
-  };
-}
-
-function getDisplacementFromStageY(y) {
-  return clamp((STAGE.baselineY - y) / PIXELS_PER_UNIT, -MAX_DISPLAY_DISPLACEMENT, MAX_DISPLAY_DISPLACEMENT);
-}
-
-function getMassVisual() {
-  return {
-    fill: 'rgba(226, 232, 240, 0.98)',
-    stroke: 'rgba(71, 85, 105, 0.96)',
-  };
-}
-
-function ControlSlider({ label, value, valueLabel, min, max, step, onChange }) {
-  return (
-    <label className="block">
-      <div className="mb-2 flex items-center justify-between gap-4 text-sm">
-        <span className="font-medium text-[color:var(--text-primary)]">{label}</span>
-        <span className="font-mono text-[color:var(--text-muted)]">{valueLabel}</span>
-      </div>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(event) => onChange(parseFloat(event.target.value))}
-        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-slate-200 accent-slate-700"
-      />
-    </label>
-  );
-}
-
-function ModeButton({ isActive, label, onClick }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`rounded-full border px-4 py-2 text-sm font-semibold transition-all duration-300 ${
-        isActive
-          ? 'border-transparent bg-[var(--accent-blue)] text-white shadow-sm'
-          : 'border-[var(--grid-line)] bg-[var(--bg-primary)] text-[color:var(--text-muted)] hover:-translate-y-0.5 hover:border-[var(--accent-blue)] hover:text-[var(--accent-blue)]'
-      }`}
-    >
-      {label}
-    </button>
-  );
-}
-
-function PresetButton({ isActive, label, onClick }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`rounded-full border px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.14em] transition-all duration-300 ${
-        isActive
-          ? 'border-transparent bg-[var(--accent-blue)] text-white shadow-sm'
-          : 'border-[var(--grid-line)] bg-[var(--bg-primary)] text-[color:var(--text-muted)] hover:-translate-y-0.5 hover:border-[var(--accent-blue)] hover:text-[var(--accent-blue)]'
-      }`}
-    >
-      {label}
-    </button>
-  );
-}
-
 export default function CoupledResonanceExplorer() {
   const [mode, setMode] = useState(DEFAULT_MODE);
   const [coupling, setCoupling] = useState(DEFAULT_COUPLING);
   const [damping, setDamping] = useState(DEFAULT_DAMPING);
   const [driveAmplitude, setDriveAmplitude] = useState(DEFAULT_DRIVE);
   const [driveFrequency, setDriveFrequency] = useState(DEFAULT_FREQUENCY);
-  const [isRunning, setIsRunning] = useState(true);
+  const [isRunning, setIsRunning] = useAutoplay();
   const [frame, setFrame] = useState(() =>
     buildFrame(createInitialState(DEFAULT_MODE), {
       mode: DEFAULT_MODE,
@@ -453,6 +347,7 @@ export default function CoupledResonanceExplorer() {
   const simRef = useRef(createInitialState(DEFAULT_MODE));
   const lastTimestampRef = useRef(0);
   const svgRef = useRef(null);
+  const [plotRef, width] = usePlotWidth(280, 1200);
   const dragRef = useRef({
     active: false,
     pointerId: null,
@@ -491,16 +386,21 @@ export default function CoupledResonanceExplorer() {
   }, [mode]);
 
   const handleModeChange = (nextMode) => {
+    const toChain = nextMode === 'chain';
+    const system = toChain
+      ? { coupling: MAX_COUPLING, damping: CHAIN_DAMPING, drive: MAX_CHAIN_DRIVE }
+      : mode === 'chain'
+        ? { coupling: DEFAULT_COUPLING, damping: DEFAULT_DAMPING, drive: DEFAULT_DRIVE }
+        : { coupling, damping, drive: driveAmplitude };
+    // Stay on the same preset, at the new system's own frequency for it.
+    const nextPresets = getPresetFrequencies(nextMode, system.coupling);
+    const nextFrequency = nextPresets[activePreset] ?? (toChain || mode === 'chain' || activePreset ? nextPresets.lower : driveFrequency);
+
     setMode(nextMode);
-
-    if (nextMode === 'chain') {
-      const chainPresets = getPresetFrequencies('chain', MAX_COUPLING);
-
-      setCoupling(MAX_COUPLING);
-      setDamping(MIN_DAMPING);
-      setDriveAmplitude(MAX_DRIVE);
-      setDriveFrequency(chainPresets.higher ?? chainPresets.lower);
-    }
+    setCoupling(system.coupling);
+    setDamping(system.damping);
+    setDriveAmplitude(system.drive);
+    setDriveFrequency(nextFrequency);
   };
 
   useEffect(() => {
@@ -559,43 +459,39 @@ export default function CoupledResonanceExplorer() {
   const frequencies = getNaturalFrequencies(mode, coupling);
   const presets = getPresetFrequencies(mode, coupling);
   const count = getMassCount(mode);
-  const spacing = (STAGE.rightPostX - STAGE.leftPostX) / (count + 1);
-  const radius =
-    count === 1 ? 34 : count === 2 ? 30 : count <= 5 ? 22 : count <= 12 ? 14 : 4.6;
-  const springStrokeWidth = count <= 5 ? 4 : count <= 12 ? 2.2 : 1.2;
-  const masses = frame.displacements.map((value, index) => {
-    const x = STAGE.leftPostX + spacing * (index + 1);
-    const y =
-      STAGE.baselineY -
-      clamp(value, -MAX_DISPLAY_DISPLACEMENT, MAX_DISPLAY_DISPLACEMENT) * PIXELS_PER_UNIT;
+  const spacing = (width - 2 * POST_X) / (count + 1);
+  const radius = Math.min(count === 1 ? 32 : count === 2 ? 28 : 22, Math.max(3, spacing * 0.3));
+  const masses = frame.displacements.map((value, index) => ({
+    index,
+    value,
+    x: POST_X + spacing * (index + 1),
+    y: BASELINE_Y - clamp(value, -MAX_DISPLAY_DISPLACEMENT, MAX_DISPLAY_DISPLACEMENT) * PIXELS_PER_UNIT,
+  }));
+  const anchors = [{ x: POST_X, y: BASELINE_Y }, ...masses, { x: width - POST_X, y: BASELINE_Y }];
+  const activePreset =
+    Object.entries(presets).find(([, value]) => value !== null && Math.abs(value - driveFrequency) < 0.02)?.[0] ?? '';
+  const driven = masses[0];
+  const driveLength = frame.driveSignal * 40;
+  const driveStart = driven.y - Math.sign(driveLength) * radius;
 
-    return {
-      index,
-      value,
-      x,
-      y,
-      radius,
-      visual: getMassVisual(),
-    };
-  });
-
-  const anchors = [
-    { x: STAGE.leftPostX, y: STAGE.baselineY },
-    ...masses.map((mass) => ({ x: mass.x, y: mass.y })),
-    { x: STAGE.rightPostX, y: STAGE.baselineY },
-  ];
-  const activePreset = Object.entries(presets).find(([, value]) => value !== null && Math.abs(value - driveFrequency) < 0.02)?.[0];
-  const modeCopy = MODE_OPTIONS[mode];
-  const driveArrowHeight = frame.driveSignal * 34;
+  const getPointerInStage = (event) => {
+    const rect = svgRef.current.getBoundingClientRect();
+    const scale = width / rect.width;
+    return { x: (event.clientX - rect.left) * scale, y: (event.clientY - rect.top) * scale };
+  };
 
   const updateDraggedMass = (event) => {
     if (!dragRef.current.active || dragRef.current.pointerId !== event.pointerId || !svgRef.current) {
       return;
     }
 
-    const point = getPointerInStage(svgRef.current, event);
+    const point = getPointerInStage(event);
     const y = point.y - dragRef.current.pointerOffsetY;
-    const targetDisplacement = getDisplacementFromStageY(y);
+    const targetDisplacement = clamp(
+      (BASELINE_Y - y) / PIXELS_PER_UNIT,
+      -MAX_DISPLAY_DISPLACEMENT,
+      MAX_DISPLAY_DISPLACEMENT,
+    );
 
     dragRef.current.targetDisplacement = targetDisplacement;
 
@@ -628,7 +524,7 @@ export default function CoupledResonanceExplorer() {
       return;
     }
 
-    const point = getPointerInStage(svgRef.current, event);
+    const point = getPointerInStage(event);
     const grabRadius = Math.max(radius * 2.4, Math.min(spacing * 0.8, 18));
     let closestMass = null;
     let closestDistance = Number.POSITIVE_INFINITY;
@@ -659,311 +555,85 @@ export default function CoupledResonanceExplorer() {
   };
 
   return (
-    <section className="not-prose h-full bg-[color:var(--sim-bg)] bg-[image:radial-gradient(circle_at_top_right,color-mix(in_srgb,var(--accent-blue)_14%,transparent),transparent_38%),radial-gradient(circle_at_bottom_left,color-mix(in_srgb,var(--accent-red)_10%,transparent),transparent_42%)] p-4 md:p-5">
-      <div className="space-y-4">
-        <div className="overflow-hidden rounded-[1.8rem] border border-[var(--grid-line)] bg-[color-mix(in_srgb,var(--bg-primary)_88%,transparent)] shadow-sm">
-          <div className="border-b border-[var(--grid-line)] px-5 py-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="m-0 text-xs font-semibold uppercase tracking-[0.18em] text-[var(--accent-blue)]">
-                  Motion Stage
-                </p>
-                <p className="mt-2 mb-0 max-w-3xl text-sm leading-7 text-[color:var(--text-muted)]">
-                  {modeCopy.guide}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                {Object.values(MODE_OPTIONS).map((option) => (
-                  <ModeButton
-                    key={option.key}
-                    isActive={mode === option.key}
-                    label={option.label}
-                    onClick={() => handleModeChange(option.key)}
-                  />
-                ))}
-                <button
-                  type="button"
-                  onClick={() => setIsRunning((current) => !current)}
-                  className="inline-flex items-center gap-2 rounded-full border border-[var(--grid-line)] bg-[var(--bg-primary)] px-4 py-2 text-sm font-semibold text-[color:var(--text-primary)] shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[var(--accent-blue)] hover:text-[var(--accent-blue)]"
-                >
-                  {isRunning ? <Pause size={16} /> : <Play size={16} />}
-                  <span>{isRunning ? 'Pause' : 'Play'}</span>
-                </button>
+    <div className="space-y-4 p-4 text-[var(--text-primary)] sm:p-6">
+      <ControlBar align="start">
+        <Segmented
+          label="Number of oscillators"
+          value={mode}
+          onChange={handleModeChange}
+          options={Object.entries(MODE_OPTIONS).map(([value, { label }]) => ({ value, label }))}
+        />
+        <PlayButton playing={isRunning} onToggle={() => setIsRunning((current) => !current)} />
+        <Button type="button" variant="secondary" onClick={resetSimulation}>Reset</Button>
+      </ControlBar>
 
-                <button
-                  type="button"
-                  onClick={resetSimulation}
-                  className="inline-flex items-center gap-2 rounded-full border border-[var(--grid-line)] bg-[var(--bg-primary)] px-4 py-2 text-sm font-semibold text-[color:var(--text-primary)] shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[var(--accent-blue)] hover:text-[var(--accent-blue)]"
-                >
-                  <RotateCcw size={16} />
-                  <span>Reset</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="px-4 py-4 md:px-5 md:py-5">
-            <svg
-              ref={svgRef}
-              viewBox={`0 0 ${STAGE.width} ${STAGE.height}`}
-              className="h-auto w-full"
-              role="img"
-              aria-label={
-                mode === 'single'
-                  ? 'Driven single oscillator'
-                  : mode === 'pair'
-                    ? 'Driven pair of coupled oscillators'
-                    : mode === 'five'
-                    ? 'Driven five-oscillator chain'
-                      : 'Driven dense chain of coupled oscillators'
-              }
-              style={{ touchAction: 'none', cursor: dragRef.current.active ? 'grabbing' : 'grab' }}
-              onPointerDown={handleStagePointerDown}
-              onPointerMove={updateDraggedMass}
-              onPointerUp={finishDrag}
-              onPointerCancel={finishDrag}
-            >
-              <defs>
-                <linearGradient id="drive-arrow" x1="0%" x2="0%" y1="0%" y2="100%">
-                  <stop offset="0%" stopColor="rgba(59, 130, 246, 0.95)" />
-                  <stop offset="100%" stopColor="rgba(239, 68, 68, 0.95)" />
-                </linearGradient>
-                <linearGradient id="stage-backdrop" x1="0%" x2="100%" y1="0%" y2="100%">
-                  <stop offset="0%" stopColor="rgba(248, 250, 252, 0.96)" />
-                  <stop offset="100%" stopColor="rgba(241, 245, 249, 0.86)" />
-                </linearGradient>
-              </defs>
-
-              <rect x="0" y="0" width={STAGE.width} height={STAGE.height} rx="30" fill="url(#stage-backdrop)" />
-              <rect
-                x="46"
-                y={STAGE.topLimitY}
-                width={STAGE.width - 92}
-                height={STAGE.bottomLimitY - STAGE.topLimitY}
-                rx="28"
-                fill="rgba(255, 255, 255, 0.5)"
-                stroke="rgba(148, 163, 184, 0.28)"
-                strokeWidth="1.5"
-              />
-
-              <line
-                x1="46"
-                x2={STAGE.width - 46}
-                y1={STAGE.baselineY}
-                y2={STAGE.baselineY}
-                stroke="rgba(148, 163, 184, 0.5)"
-                strokeWidth="2"
-                strokeDasharray="8 8"
-              />
-
-              <line
-                x1={STAGE.leftPostX}
-                x2={STAGE.leftPostX}
-                y1={STAGE.baselineY - 76}
-                y2={STAGE.baselineY + 76}
-                stroke="rgba(71, 85, 105, 0.94)"
-                strokeWidth="6"
-                strokeLinecap="round"
-              />
-              <line
-                x1={STAGE.rightPostX}
-                x2={STAGE.rightPostX}
-                y1={STAGE.baselineY - 76}
-                y2={STAGE.baselineY + 76}
-                stroke="rgba(71, 85, 105, 0.94)"
-                strokeWidth="6"
-                strokeLinecap="round"
-              />
-
-              {anchors.slice(0, -1).map((point, index) => {
-                const nextPoint = anchors[index + 1];
-
-                return (
-                  <polyline
-                    key={`spring-${index}`}
-                    points={buildSpringPath(point, nextPoint)}
-                    fill="none"
-                    stroke="rgba(37, 99, 235, 0.86)"
-                    strokeWidth={springStrokeWidth}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                );
-              })}
-
-              {masses.map((mass) => (
-                <g key={`mass-${mass.index}`}>
-                  <circle
-                    cx={mass.x}
-                    cy={STAGE.baselineY}
-                    r={mass.radius * 0.34}
-                    fill="rgba(148, 163, 184, 0.22)"
-                  />
-                  <circle
-                    cx={mass.x}
-                    cy={mass.y}
-                    r={mass.radius}
-                    fill={mass.visual.fill}
-                    stroke={mass.visual.stroke}
-                    strokeWidth="3"
-                  />
-                </g>
+      <div>
+        <div ref={plotRef}>
+          <svg
+            ref={svgRef}
+            viewBox={`0 0 ${width} ${HEIGHT}`}
+            className="block h-auto w-full cursor-grab touch-pan-x select-none rounded-[var(--radius-control)] bg-[var(--surface-plot)] active:cursor-grabbing"
+            role="img"
+            aria-label={`${count === 1 ? 'One mass' : `A row of ${count} masses`} joined by springs, with the first one driven up and down`}
+            onPointerDown={handleStagePointerDown}
+            onPointerMove={updateDraggedMass}
+            onPointerUp={finishDrag}
+            onPointerCancel={finishDrag}
+          >
+            <line x1={POST_X} x2={width - POST_X} y1={BASELINE_Y} y2={BASELINE_Y} stroke="var(--text-muted)" strokeDasharray="6 6" opacity="0.6" />
+            <g stroke="var(--text-primary)" strokeWidth="6">
+              <line x1={POST_X} x2={POST_X} y1={BASELINE_Y - 60} y2={BASELINE_Y + 60} />
+              <line x1={width - POST_X} x2={width - POST_X} y1={BASELINE_Y - 60} y2={BASELINE_Y + 60} />
+            </g>
+            <g fill="none" stroke="var(--accent-blue)" strokeWidth={count <= 5 ? 3 : 1.5} strokeLinejoin="round">
+              {anchors.slice(0, -1).map((point, index) => (
+                <polyline key={index} points={buildSpringPath(point, anchors[index + 1])} />
               ))}
-
-              <line
-                x1={STAGE.leftPostX - 46}
-                x2={STAGE.leftPostX - 46}
-                y1={STAGE.baselineY}
-                y2={STAGE.baselineY - driveArrowHeight}
-                stroke="url(#drive-arrow)"
-                strokeWidth="5"
-                strokeLinecap="round"
+            </g>
+            {masses.map((mass) => (
+              <circle
+                key={mass.index}
+                cx={mass.x}
+                cy={mass.y}
+                r={radius}
+                fill={count > 5 ? 'var(--text-primary)' : 'var(--surface-elevated)'}
+                stroke="var(--text-primary)"
+                strokeWidth={count > 5 ? 0 : 2.5}
               />
-              <path
-                d={`M ${STAGE.leftPostX - 46} ${STAGE.baselineY - driveArrowHeight} L ${STAGE.leftPostX - 54} ${STAGE.baselineY - driveArrowHeight + (driveArrowHeight >= 0 ? 10 : -10)} L ${STAGE.leftPostX - 38} ${STAGE.baselineY - driveArrowHeight + (driveArrowHeight >= 0 ? 10 : -10)} Z`}
-                fill="rgba(59, 130, 246, 0.96)"
-              />
-              <text
-                x="56"
-                y="48"
-                fill="rgba(37, 99, 235, 0.96)"
-                fontSize="15"
-                fontWeight="700"
-              >
-                {mode === 'single'
-                  ? 'One driven oscillator'
-                  : mode === 'pair'
-                    ? 'Two coupled oscillators'
-                    : mode === 'five'
-                      ? 'Five coupled oscillators'
-                      : 'Dense fixed-end chain'}
-              </text>
-              <text
-                x="56"
-                y="68"
-                fill="rgba(71, 85, 105, 0.96)"
-                fontSize="13"
-              >
-                Drive frequency: {formatNumber(driveFrequency)} Hz
-              </text>
-            </svg>
-          </div>
+            ))}
+            <Arrow x1={driven.x} x2={driven.x} y1={driveStart} y2={driveStart - driveLength} color="var(--accent-red)" />
+          </svg>
         </div>
-
-        <div className="rounded-[1.7rem] border border-[var(--grid-line)] bg-[color-mix(in_srgb,var(--surface-elevated)_92%,transparent)] p-5 shadow-sm">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <div>
-              <p className="m-0 text-xs font-semibold uppercase tracking-[0.18em] text-[var(--accent-blue)]">
-                Controls
-              </p>
-
-            </div>
-            <p className="m-0 rounded-full border border-[var(--grid-line)] bg-[var(--bg-primary)] px-3 py-1 text-xs font-medium text-[color:var(--text-muted)]">
-              {modeCopy.shortLabel}
-            </p>
-          </div>
-
-          <div className={`grid gap-3 ${mode === 'single' ? '' : 'sm:grid-cols-2'}`}>
-            <div className="rounded-2xl border border-[var(--grid-line)] bg-[var(--bg-primary)] p-4">
-              <p className="m-0 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--accent-blue)]">
-                {mode === 'single' ? 'Natural Frequency' : 'Lower Mode'}
-              </p>
-              <p className="mt-2 mb-0 text-2xl font-semibold tracking-tight text-[color:var(--text-primary)]">
-                {formatNumber(frequencies[0])} Hz
-              </p>
-
-            </div>
-
-            {frequencies[1] !== null ? (
-              <div className="rounded-2xl border border-[var(--grid-line)] bg-[var(--bg-primary)] p-4">
-                <p className="m-0 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--accent-red)]">
-                  Higher Mode
-                </p>
-                <p className="mt-2 mb-0 text-2xl font-semibold tracking-tight text-[color:var(--text-primary)]">
-                  {formatNumber(frequencies[1])} Hz
-                </p>
-              </div>
-            ) : null}
-          </div>
-
-          <div className="mt-4 flex flex-wrap gap-2">
-            <PresetButton
-              isActive={activePreset === 'off'}
-              label="off resonance"
-              onClick={() => setDriveFrequency(presets.off)}
-            />
-            <PresetButton
-              isActive={activePreset === 'lower'}
-              label={mode === 'single' ? 'resonance' : 'lower mode'}
-              onClick={() => setDriveFrequency(presets.lower)}
-            />
-            {presets.higher !== null ? (
-              <PresetButton
-                isActive={activePreset === 'higher'}
-                label="higher mode"
-                onClick={() => setDriveFrequency(presets.higher)}
-              />
-            ) : null}
-          </div>
-
-          {mode !== 'single' ? (
-            <div className="mt-4 rounded-2xl border border-[var(--grid-line)] bg-[var(--bg-primary)] p-4">
-              <p className="m-0 text-xs font-semibold uppercase tracking-[0.18em] text-[var(--accent-blue)]">
-                Pattern Readout
-              </p>
-              <p className="mt-3 mb-0 text-sm leading-7 text-[color:var(--text-primary)]">
-                {frame.story}
-              </p>
-            </div>
-          ) : null}
-
-          <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <div className="space-y-4">
-              <ControlSlider
-                label="Drive Frequency"
-                value={driveFrequency}
-                valueLabel={`${formatNumber(driveFrequency)} Hz`}
-                min={MIN_FREQUENCY}
-                max={MAX_FREQUENCY}
-                step={0.01}
-                onChange={setDriveFrequency}
-              />
-
-              <ControlSlider
-                label="Coupling Strength"
-                value={coupling}
-                valueLabel={formatNumber(coupling, 1)}
-                min={MIN_COUPLING}
-                max={MAX_COUPLING}
-                step={0.5}
-                onChange={setCoupling}
-              />
-            </div>
-
-            <div className="space-y-4">
-              <ControlSlider
-                label="Damping"
-                value={damping}
-                valueLabel={formatNumber(damping, 2)}
-                min={MIN_DAMPING}
-                max={MAX_DAMPING}
-                step={0.01}
-                onChange={setDamping}
-              />
-
-              <ControlSlider
-                label="Drive Amplitude"
-                value={driveAmplitude}
-                valueLabel={formatNumber(driveAmplitude, 2)}
-                min={MIN_DRIVE}
-                max={MAX_DRIVE}
-                step={0.01}
-                onChange={setDriveAmplitude}
-              />
-            </div>
-          </div>
-        </div>
+        <p className="type-supporting mt-2 mb-0">
+          {frame.story} The red arrow is the driving force. You can also drag any mass.
+        </p>
       </div>
-    </section>
+
+      <ControlBar align="start" className="gap-x-6">
+        <Segmented
+          label="Drive frequency presets"
+          value={activePreset}
+          onChange={(name) => setDriveFrequency(presets[name])}
+          options={[
+            { value: 'off', label: 'Off resonance' },
+            { value: 'lower', label: mode === 'single' ? 'Resonance' : 'Lower mode' },
+            ...(presets.higher === null ? [] : [{ value: 'higher', label: 'Higher mode' }]),
+          ]}
+        />
+        <Readout variant="inline" className="text-base">
+          <Readout.Value label={mode === 'single' ? 'Natural frequency' : 'Lower mode'} value={formatNumber(frequencies[0])} unit="Hz" />
+          {frequencies[1] === null ? null : (
+            <Readout.Value label="Higher mode" value={formatNumber(frequencies[1])} unit="Hz" />
+          )}
+        </Readout>
+      </ControlBar>
+
+      <ControlBar align="start" className="gap-x-8">
+        <Slider label={<>Drive frequency <i>f</i></>} unit="Hz" min={MIN_FREQUENCY} max={MAX_FREQUENCY} step={0.01} value={driveFrequency} format={formatNumber} onChange={setDriveFrequency} />
+        <Slider label="Drive strength" min={MIN_DRIVE} max={mode === 'chain' ? MAX_CHAIN_DRIVE : MAX_DRIVE} step={0.01} value={driveAmplitude} format={formatNumber} onChange={setDriveAmplitude} />
+        <Slider label="Coupling strength" min={MIN_COUPLING} max={MAX_COUPLING} step={0.5} value={coupling} format={(value) => formatNumber(value, 1)} onChange={setCoupling} />
+        <Slider label="Damping" min={MIN_DAMPING} max={MAX_DAMPING} step={0.01} value={damping} format={formatNumber} onChange={setDamping} />
+      </ControlBar>
+    </div>
   );
 }

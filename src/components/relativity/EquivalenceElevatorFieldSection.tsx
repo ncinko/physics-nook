@@ -1,4 +1,5 @@
 import { Children, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useReducedMotion } from '../shared/useReducedMotion';
 
 interface Props { children: ReactNode; }
 interface MovingPoint { x: number; y: number; vx: number; vy: number; }
@@ -248,7 +249,13 @@ const buildTreeArt = () => {
     };
   });
 
-  return { branches, leaves, appleSlots };
+  // Server and browser can disagree in the last digits of sin and cos, which
+  // React reports as mismatched markup. A thousandth of a pixel is plenty.
+  const rounded = <T extends object>(sprite: T): T =>
+    Object.fromEntries(
+      Object.entries(sprite).map(([key, value]) => [key, typeof value === 'number' ? Math.round(value * 1000) / 1000 : value]),
+    ) as T;
+  return { branches: branches.map(rounded), leaves: leaves.map(rounded), appleSlots: appleSlots.map(rounded) };
 };
 
 const TREE_ART = buildTreeArt();
@@ -500,6 +507,9 @@ export default function EquivalenceElevatorFieldSection({ children }: Props) {
   const accelRef = useRef(START_ACCEL_Y);
   const phaseRef = useRef(0);
   const cloudDriftRef = useRef(0);
+  const reducedMotion = useReducedMotion();
+  const reducedMotionRef = useRef(reducedMotion);
+  reducedMotionRef.current = reducedMotion;
   const swingRef = useRef<MovingPoint>({ x: SWING_ANCHOR.x, y: SWING_ANCHOR.y + SWING_LENGTH, vx: 0, vy: 0 });
   const treeApplesRef = useRef<TreeApple[]>(makeTreeApples());
   const cabAppleRef = useRef<SpinningBody>({ x: CAB_APPLE_HOME.x, y: CAB_APPLE_HOME.y, vx: 0, vy: 0, angle: 0, spin: 0 });
@@ -555,7 +565,7 @@ export default function EquivalenceElevatorFieldSection({ children }: Props) {
       const field = apparentField(accelRef.current);
       const minimalAcceleration = Math.abs(accelRef.current) < ZERO_SNAP;
       phaseRef.current = (phaseRef.current + dt * (2.2 + (Math.abs(accelRef.current) / ACCEL_LIMIT) * 3.4)) % (Math.PI * 2);
-      cloudDriftRef.current = (cloudDriftRef.current + dt) % 1000;
+      if (!reducedMotionRef.current) cloudDriftRef.current = (cloudDriftRef.current + dt) % 1000;
       const photon = photonRef.current;
 
       photon.receiverGlow = Math.max(0, photon.receiverGlow - dt * 1.75);
@@ -1167,7 +1177,7 @@ export default function EquivalenceElevatorFieldSection({ children }: Props) {
           <line x1={INTERIOR.x + 12} y1={INTERIOR.y + INTERIOR.height} x2={INTERIOR.x + INTERIOR.width - 12} y2={INTERIOR.y + INTERIOR.height} stroke="rgba(148,163,184,0.52)" strokeWidth="4" strokeLinecap="round" />
           <line x1={SLIDER.x} y1={SLIDER.y} x2={SLIDER.x} y2={SLIDER.y + SLIDER.height} stroke="rgba(71,85,105,0.34)" strokeWidth="5" strokeLinecap="round" style={{ cursor: 'grab' }} />
           <line x1={SLIDER.x - 10} y1={zeroY} x2={SLIDER.x + 10} y2={zeroY} stroke="rgba(15,23,42,0.42)" strokeWidth="2" strokeLinecap="round" />
-          <text x={SLIDER.x + 14} y={zeroY + 4} fill="rgba(15,23,42,0.62)" fontSize="10" fontWeight="700">0</text>
+          <text x={SLIDER.x + 14} y={zeroY + 4} fill="var(--text-muted)" fontSize="10" fontWeight="700">0</text>
           <circle cx={SLIDER.x} cy={sY} r={SLIDER.thumbR + 4} fill="rgba(255,255,255,0.42)" />
           <circle cx={SLIDER.x} cy={sY} r={SLIDER.thumbR} fill="rgba(59,130,246,0.94)" style={{ cursor: 'grab' }} />
           {appleSvg(cabAppleRef.current.x, cabAppleRef.current.y, 'cab-apple', 1, cabAppleRef.current.angle, CAB_APPLE_VARIANT)}

@@ -196,7 +196,7 @@ export default function VelocityExplorer() {
     const muted = getCssColor('--text-muted', '#4b5563');
     const blue = getCssColor('--accent-blue', '#3b82f6');
     const red = getCssColor('--accent-red', '#ef4444');
-    const green = '#16a34a';
+    const green = getCssColor('--accent-green', '#16a34a');
 
     ctx.clearRect(0, 0, size.w, size.h);
     ctx.fillStyle = plot;
@@ -426,7 +426,7 @@ export default function VelocityExplorer() {
     const plot = getCssColor('--surface-plot', '#ffffff');
     const grid = getCssColor('--grid-line', '#d1d5db');
     const text = getCssColor('--text-primary', '#111827');
-    const green = '#16a34a';
+    const green = getCssColor('--accent-green', '#16a34a');
     const left = PAD_L;
     const right = PAD_R;
     const top = 16;
@@ -727,7 +727,7 @@ export default function VelocityExplorer() {
           <MetricPanel
             label="Instantaneous velocity"
             value={`${fixed(instantVelocity)} m/s`}
-            accent="#16a34a"
+            accent="var(--accent-green)"
           />
         </div>
       ) : (

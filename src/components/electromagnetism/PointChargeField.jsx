@@ -2,6 +2,7 @@
 import React, { useRef, useEffect, useState } from "react";
 import { themeColors, onThemeChange } from "../shared/themeColors";
 import { ControlBar, Slider, Toggle } from "../shared/InlineControls";
+import { KeyboardHandles } from "../shared/KeyboardHandles";
 import { Readout } from "../shared/Readout";
 
 export default function PointChargeUnitVectorDemo() {
@@ -105,6 +106,12 @@ export default function PointChargeUnitVectorDemo() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snap, size.width, size.height]);
+
+  // Arrow keys move by a grid square while snapping, or a tenth of one.
+  const nudge = (setPoint) => ({ x, y }) => {
+    const px = snap ? gridStepPx : gridStepPx / 10;
+    setPoint((p) => snapPoint({ x: p.x + x * px, y: p.y - y * px }));
+  };
 
   // --- Dragging (mouse + touch) ---
   const HIT_R = 16;
@@ -270,8 +277,8 @@ export default function PointChargeUnitVectorDemo() {
     const uy = Em > 0 ? E.Ey / Em : 0;
     const eEnd = { x: probe.x + EL * ux, y: probe.y + EL * uy };
 
-    drawArrow(ctx, probe.x, probe.y, eEnd.x, eEnd.y, "#fb8c00", 3.25);
-    drawLabel(ctx, "E", eEnd.x, eEnd.y, E.Ex, E.Ey, "#fb8c00", 16);
+    drawArrow(ctx, probe.x, probe.y, eEnd.x, eEnd.y, c.net, 3.25);
+    drawLabel(ctx, "E", eEnd.x, eEnd.y, E.Ex, E.Ey, c.net, 16);
 
     // Probe handle
     ctx.beginPath();
@@ -314,18 +321,29 @@ export default function PointChargeUnitVectorDemo() {
       </ControlBar>
 
       {/* Centered, fluid canvas */}
-      <canvas
-        ref={canvasRef}
-        style={{
-          border: "1px solid var(--grid-line)",
-          borderRadius: 12,
-          maxWidth: "100%",
-          height: "auto",
-          display: "block",
-          marginInline: "auto",
-          cursor: "pointer"
-        }}
-      />
+      <div className="relative">
+        <canvas
+          ref={canvasRef}
+          role="img"
+          aria-label="A point charge, a probe point, and the electric field arrow at the probe"
+          style={{
+            border: "1px solid var(--grid-line)",
+            borderRadius: 12,
+            maxWidth: "100%",
+            height: "auto",
+            display: "block",
+            marginInline: "auto",
+            cursor: "pointer"
+          }}
+        />
+        <KeyboardHandles
+          width={size.width}
+          handles={[
+            { id: "charge", label: "Charge", x: charge.x / size.width, y: charge.y / size.height, onMove: nudge(setCharge) },
+            { id: "probe", label: "Probe point", x: probe.x / size.width, y: probe.y / size.height, onMove: nudge(setProbe) },
+          ]}
+        />
+      </div>
 
       {/* Readout (grouped panel — the default, lightweight inline cadence) */}
       <div className="mx-auto mt-2 max-w-[820px]">

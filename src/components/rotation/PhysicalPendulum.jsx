@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { physicalPendulumOmega } from "../../lib/rotation";
+import { PlayButton } from "../shared/InlineControls";
+import { useAutoplay } from "../shared/useReducedMotion";
 
 const PhysicalPendulum = () => {
   const g = 9.8; // gravitational acceleration (m/s²)
@@ -21,6 +23,7 @@ const PhysicalPendulum = () => {
 
   // Simulation time (when not dragging)
   const [simTime, setSimTime] = useState(0);
+  const [playing, setPlaying] = useAutoplay();
   const requestRef = useRef();
   const previousTimeRef = useRef(null);
 
@@ -45,7 +48,8 @@ const PhysicalPendulum = () => {
 
   // Animation loop: only update simulation time when not dragging.
   useEffect(() => {
-    if (!isDragging) {
+    if (!isDragging && playing) {
+      previousTimeRef.current = null;
       const animate = (time) => {
         if (previousTimeRef.current === null) {
           // Reset reference time to avoid a large delta after dragging.
@@ -59,7 +63,7 @@ const PhysicalPendulum = () => {
       requestRef.current = requestAnimationFrame(animate);
       return () => cancelAnimationFrame(requestRef.current);
     }
-  }, [isDragging, omega]);
+  }, [isDragging, omega, playing]);
 
   // Pointer event handlers for dragging the pendulum bob. Pointer events cover
   // mouse, touch, and pen with one code path; capturing the pointer keeps the
@@ -246,8 +250,9 @@ const PhysicalPendulum = () => {
           </div>
         </div>
       </div>
-      <p className="mt-4 ">
-      </p>
+      <div className="mt-4">
+        <PlayButton playing={playing} onToggle={() => setPlaying((value) => !value)} />
+      </div>
       <div className="mt-4 ">
         <p>
           <strong>Period (T):</strong> {period.toFixed(2)} s

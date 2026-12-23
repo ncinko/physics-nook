@@ -461,7 +461,7 @@ export function VideoStage({
           onBlur={() => {
             spaceRef.current = false;
           }}
-          className="relative mx-auto overflow-hidden rounded-lg border border-theme-grid bg-[var(--surface-elevated)] outline-none focus-visible:border-theme-blue"
+          className="relative mx-auto overflow-hidden rounded-lg border border-current bg-[var(--surface-elevated)] outline-none focus-visible:border-[var(--accent-blue)]"
           style={{ width: box.width || undefined, height: box.height || undefined }}
         >
           <div

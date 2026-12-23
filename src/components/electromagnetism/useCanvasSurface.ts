@@ -49,19 +49,6 @@ export function prepareCanvas(canvas: HTMLCanvasElement | null, size: CanvasSize
   return ctx;
 }
 
-/** Tracks the reader's reduced-motion preference so animations can start paused. */
-export function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setReduced(query.matches);
-    const update = (event: MediaQueryListEvent) => setReduced(event.matches);
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, []);
-  return reduced;
-}
-
 /** Pointer position in CSS pixels relative to an element's top-left corner. */
 export function pointerPosition(event: { clientX: number; clientY: number }, element: Element) {
   const rect = element.getBoundingClientRect();

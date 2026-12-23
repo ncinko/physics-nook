@@ -1,4 +1,5 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { prefersReducedMotion } from '../shared/useReducedMotion';
 
 type CollisionMode = 'elastic' | 'inelastic';
 
@@ -214,6 +215,10 @@ export default function CollisionFieldSection({ mode, children }: Props) {
 
       if (ballsRef.current.length === 0) {
         ballsRef.current = seedBalls(width, height, mode);
+        // At rest until one is thrown, for readers who ask for less motion.
+        if (prefersReducedMotion()) {
+          ballsRef.current.forEach((ball) => { ball.vx = 0; ball.vy = 0; });
+        }
         return;
       }
 

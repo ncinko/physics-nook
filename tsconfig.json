@@ -3,7 +3,6 @@
   "include": [
     ".astro/types.d.ts",
     "astro.config.mjs",
-    "tailwind.config.mjs",
     "src/**/*",
     "functions/**/*",
     "tests/**/*"

@@ -1,3 +1,4 @@
+import './numericAnswer.test.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {

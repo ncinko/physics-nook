@@ -1,4 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  type SetStateAction,
+} from 'react';
 import {
   add,
   directionDegrees,
@@ -7,6 +17,9 @@ import {
   magnitude,
   type Vector2,
 } from '../../lib/math/vectors';
+import { Button, ControlBar } from '../shared/InlineControls';
+import { arrowKeyStep } from '../shared/KeyboardHandles';
+import { Readout } from '../shared/Readout';
 import { BunnySprite, type BunnyFrameName } from './BunnySprite';
 
 const VIEW_WIDTH = 640;
@@ -21,11 +34,10 @@ const PLOT_HEIGHT = GRID_UNIT * (GRID_MAX_Y - GRID_MIN_Y);
 const VIEW_HEIGHT = PLOT_HEIGHT + GRID_MARGIN * 2;
 
 const COLORS = {
-  a: '#2563eb',
-  b: '#dc2626',
-  result: '#16a34a',
-  scaled: '#7c3aed',
-  muted: '#64748b',
+  a: 'var(--accent-blue)',
+  b: 'var(--accent-red)',
+  result: 'var(--accent-green)',
+  scaled: 'var(--accent-purple)',
   carrot: '#ea580c',
   carrotLeaf: '#16a34a',
 };
@@ -89,7 +101,15 @@ const randomCarrot = (avoid?: Vector2): Vector2 => {
 const samePoint = (a: Vector2, b: Vector2) =>
   Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6;
 
-const makeDragHandlers = (setVector: (vector: Vector2) => void) => ({
+const makeDragHandlers = (setVector: Dispatch<SetStateAction<Vector2>>) => ({
+  onKeyDown: (event: KeyboardEvent<SVGGElement>) => {
+    const step = arrowKeyStep(event);
+    if (!step) return;
+    setVector((current) => ({
+      x: clamp(current.x + step.x / 2, GRID_MIN_X, GRID_MAX_X),
+      y: clamp(current.y + step.y / 2, GRID_MIN_Y, GRID_MAX_Y),
+    }));
+  },
   onPointerDown: (event: PointerEvent<SVGCircleElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
     setVector(snapVector(pointerToWorld(event)));
@@ -117,8 +137,8 @@ export function VectorReaderDemo() {
       title="Read a Vector"
       description="This graphical representation can also be described by its components, magnitude, and direction."
     >
-      <ReadoutGrid>
-        <Readout
+      <Readout variant="inline" className="text-base tabular-nums">
+        <Readout.Value
           label="components"
           value={
             <>
@@ -130,15 +150,15 @@ export function VectorReaderDemo() {
             </>
           }
         />
-        <Readout label="magnitude" value={formatScalar(magnitude(vector), 2)} />
-        <Readout label="direction" value={`${formatScalar(directionDegrees(vector), 0)} deg`} />
-      </ReadoutGrid>
+        <Readout.Value label="magnitude" value={formatScalar(magnitude(vector), 2)} />
+        <Readout.Value label="direction" value={`${formatScalar(directionDegrees(vector), 0)}°`} />
+      </Readout>
 
       <VectorSvg ariaLabel="Interactive vector reader">
         <Grid />
         <Arrow start={{ x: 0, y: 0 }} vector={vector} color={COLORS.a} label="a" accent />
         <ComponentLegs vector={vector} />
-        <Handle point={vector} color={COLORS.a} label="drag vector tip" {...dragHandlers} />
+        <Handle point={vector} color={COLORS.a} label="Tip of vector a" {...dragHandlers} />
       </VectorSvg>
     </DemoShell>
   );
@@ -263,19 +283,14 @@ export function VectorAdditionDemo() {
       title="Add Two Vectors"
       description="Adjust the hops so their sum lands on the carrot, then press Hop! to send the bunny."
     >
-      <ReadoutGrid>
-        <Readout label="hop 1" value={formatVector(a)} accent={COLORS.a} />
-        <Readout label="hop 2" value={formatVector(b)} accent={COLORS.b} />
-        <Readout
+      <Readout variant="inline" className="text-base tabular-nums">
+        <Readout.Value label="hop 1" value={<span style={{ color: COLORS.a }}>{formatVector(a)}</span>} />
+        <Readout.Value label="hop 2" value={<span style={{ color: COLORS.b }}>{formatVector(b)}</span>} />
+        <Readout.Value
           label="hop 1 + hop 2"
-          value={
-            phase === 'landed'
-              ? `${formatVector(a)} + ${formatVector(b)} = ${formatVector(sum)}`
-              : 'Press Hop! to combine the hops'
-          }
-          accent={phase === 'landed' ? COLORS.result : COLORS.muted}
+          value={phase === 'landed' ? <span style={{ color: COLORS.result }}>{formatVector(sum)}</span> : '?'}
         />
-      </ReadoutGrid>
+      </Readout>
 
       <VectorSvg ariaLabel="Interactive bunny vector addition diagram">
         <Grid />
@@ -296,50 +311,38 @@ export function VectorAdditionDemo() {
             labelOffset={{ x: 0, y: 20 }}
           />
         )}
-        <Handle point={a} color={COLORS.a} label="drag hop 1 tip" {...dragA} />
-        <Handle point={b} color={COLORS.b} label="drag hop 2 tip" {...dragB} />
+        <Handle point={a} color={COLORS.a} label="Tip of hop 1" {...dragA} />
+        <Handle point={b} color={COLORS.b} label="Tip of hop 2" {...dragB} />
         <g transform={`translate(${bunny.x}, ${bunny.y}) scale(${bunny.dir}, 1)`}>
           <BunnySprite frame={bunny.frame} cell={2.5} />
         </g>
       </VectorSvg>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={hop}
-          disabled={phase === 'hopping'}
-          className="rounded-lg border border-[var(--accent-blue)] bg-[var(--accent-blue)] px-3 py-2 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-40"
-        >
+      <ControlBar align="start">
+        <Button type="button" onClick={hop} disabled={phase === 'hopping'}>
           {phase === 'landed' ? 'Hop again' : 'Hop!'}
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="secondary"
           onClick={() => setFirstHop((current) => (current === 'hop1' ? 'hop2' : 'hop1'))}
-          className="rounded-lg border border-[var(--grid-line)] bg-[var(--bg-primary)] px-3 py-2 text-sm font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent-blue)]"
         >
           Swap order
-        </button>
-        <span className="font-mono text-xs text-[var(--text-muted)]">
+        </Button>
+        <span className="text-sm text-[var(--text-muted)]">
           hopping {firstLabel} → {secondLabel}
         </span>
-      </div>
+      </ControlBar>
 
       {phase === 'landed' && reached && (
-        <p
-          className="m-0 rounded-lg border px-3 py-2 text-sm font-semibold"
-          style={{
-            color: COLORS.result,
-            borderColor: COLORS.result,
-            background: 'color-mix(in srgb, #16a34a 12%, var(--bg-primary))',
-          }}
-        >
-          Munch! Hop 1 then hop 2 — or hop 2 then hop 1 — both reach the carrot, equivalent to one
+        <p className="m-0 text-sm font-semibold" role="status" style={{ color: COLORS.result }}>
+          Munch! Hop 1 then hop 2, or hop 2 then hop 1: both reach the carrot, just like one
           combined hop of {formatVector(sum)}.
         </p>
       )}
 
       {phase === 'landed' && !reached && (
-        <p className="m-0 rounded-lg border border-[var(--grid-line)] px-3 py-2 text-sm text-[var(--text-muted)]">
+        <p className="m-0 text-sm text-[var(--text-muted)]" role="status">
           Landed on {formatVector(sum)}, not on the carrot. Drag the hop tips so hop 1 + hop 2
           adds up to the carrot, then hop again.
         </p>
@@ -358,7 +361,7 @@ function DemoShell({
   children: ReactNode;
 }) {
   return (
-    <section className="not-prose my-8 overflow-hidden rounded-2xl border border-[var(--grid-line)] bg-[var(--sim-bg)] p-4 text-[var(--text-primary)] shadow-sm">
+    <section className="not-prose my-8 overflow-hidden rounded-[var(--radius-panel)] border border-[var(--grid-line)] bg-[var(--sim-bg)] p-4 text-[var(--text-primary)]">
       <div className="mb-4">
         <h3 className="m-0 text-lg font-semibold">{title}</h3>
         <p className="mt-1 mb-0 text-sm leading-6 text-[var(--text-muted)]">{description}</p>
@@ -368,36 +371,13 @@ function DemoShell({
   );
 }
 
-function ReadoutGrid({ children }: { children: ReactNode }) {
-  return <div className="grid gap-3 md:grid-cols-3">{children}</div>;
-}
-
-function Readout({
-  label,
-  value,
-  accent,
-}: {
-  label: string;
-  value: ReactNode;
-  accent?: string;
-}) {
-  return (
-    <div className="min-w-0 rounded-lg border border-[var(--grid-line)] bg-[var(--bg-primary)] p-3 shadow-sm">
-      <p className="m-0 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">{label}</p>
-      <p className="mt-1 mb-0 break-words font-mono text-sm font-semibold md:text-base" style={{ color: accent }}>
-        {value}
-      </p>
-    </div>
-  );
-}
-
 function VectorSvg({ ariaLabel, children }: { ariaLabel: string; children: ReactNode }) {
   return (
     <svg
       viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
-      role="img"
+      role="group"
       aria-label={ariaLabel}
-      className="block h-auto w-full rounded-lg border border-[var(--grid-line)] bg-[var(--surface-plot)] shadow-sm"
+      className="block h-auto w-full rounded-[var(--radius-control)] border border-[var(--grid-line)] bg-[var(--surface-plot)]"
       style={{ touchAction: 'none' }}
     >
       {children}
@@ -466,9 +446,9 @@ function ComponentLegs({ vector }: { vector: Vector2 }) {
   const tip = toScreen(vector);
 
   return (
-    <g opacity="0.75">
-      <line x1={origin.x} y1={origin.y} x2={xTip.x} y2={xTip.y} stroke={COLORS.result} strokeWidth="2" strokeDasharray="6 5" />
-      <line x1={xTip.x} y1={xTip.y} x2={tip.x} y2={tip.y} stroke={COLORS.b} strokeWidth="2" strokeDasharray="6 5" />
+    <g>
+      <line x1={origin.x} y1={origin.y} x2={xTip.x} y2={xTip.y} stroke={COLORS.result} strokeWidth="2" strokeDasharray="6 5" opacity="0.75" />
+      <line x1={xTip.x} y1={xTip.y} x2={tip.x} y2={tip.y} stroke={COLORS.b} strokeWidth="2" strokeDasharray="6 5" opacity="0.75" />
       <text x={(origin.x + xTip.x) / 2 - 14} y={origin.y - 8} fill={COLORS.result} fontSize="13" fontWeight="700">
         a<tspan fontSize="9" dy="3">x</tspan>
       </text>
@@ -567,6 +547,7 @@ function Handle({
   point,
   color,
   label,
+  onKeyDown,
   onPointerDown,
   onPointerMove,
   onPointerUp,
@@ -574,6 +555,7 @@ function Handle({
   point: Vector2;
   color: string;
   label: string;
+  onKeyDown: (event: KeyboardEvent<SVGGElement>) => void;
   onPointerDown: (event: PointerEvent<SVGCircleElement>) => void;
   onPointerMove: (event: PointerEvent<SVGCircleElement>) => void;
   onPointerUp: (event: PointerEvent<SVGCircleElement>) => void;
@@ -583,20 +565,37 @@ function Handle({
   // Open ring (transparent fill) so the arrow tip stays visible through it while
   // the whole disc remains grabbable.
   return (
-    <circle
-      cx={screen.x}
-      cy={screen.y}
-      r="10"
-      fill="transparent"
-      stroke={color}
-      strokeWidth="3"
-      className="cursor-grab"
-      aria-label={label}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
-    />
+    <g
+      role="button"
+      tabIndex={0}
+      aria-roledescription="movable point"
+      aria-label={`${label}, at ${formatVector(point)}. Arrow keys move it.`}
+      onKeyDown={onKeyDown}
+      className="group outline-none"
+    >
+      <circle
+        cx={screen.x}
+        cy={screen.y}
+        r="16"
+        fill="none"
+        stroke="var(--accent-blue)"
+        strokeWidth="3"
+        className="opacity-0 group-focus-visible:opacity-100"
+      />
+      <circle
+        cx={screen.x}
+        cy={screen.y}
+        r="10"
+        fill="transparent"
+        stroke={color}
+        strokeWidth="3"
+        className="cursor-grab"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      />
+    </g>
   );
 }
 

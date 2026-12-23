@@ -571,8 +571,8 @@ export default function PotentialEnergyLandscape1D() {
             justifyContent: "center",
           }}
         >
-          <canvas ref={potRef} style={{ width: "100%", height: sharedH, borderRadius: 8, border: "1px solid var(--grid-line)" }} />
-          <canvas ref={simRef} style={{ width: "100%", height: sharedH, borderRadius: 8, border: "1px solid var(--grid-line)" }} />
+          <canvas ref={potRef} role="img" aria-label="Potential energy curve with the object marked on it, and its total energy as a horizontal line" style={{ width: "100%", height: sharedH, borderRadius: 8, border: "1px solid var(--grid-line)" }} />
+          <canvas ref={simRef} role="img" aria-label="The object moving in that potential, drawn as it would look in space" style={{ width: "100%", height: sharedH, borderRadius: 8, border: "1px solid var(--grid-line)" }} />
         </div>
 
         <EnergyBar uFillRef={uFillRef} kFillRef={kFillRef} />

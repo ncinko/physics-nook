@@ -25,6 +25,10 @@ const {
   wrapMain = true,
 } = Astro.props;
 
+// Wide simulations are 100vw, which counts the scrollbar's width too. Clipping
+// those few extra pixels keeps the page from scrolling sideways.
+const mainClasses = ['overflow-x-clip', mainClass];
+
 const pageMeta = { title, description, canonicalPath, image, noindex };
 const documentTitle = buildDocumentTitle(pageMeta);
 const canonicalUrl = Astro.site ? new URL(pageMeta.canonicalPath, Astro.site).toString() : undefined;
@@ -107,7 +111,7 @@ const socialImageUrl = Astro.site ? new URL(pageMeta.image, Astro.site).toString
   <body class={bodyClass}>
     {showNav && <Navbar currentPath={currentPath} />}
     {wrapMain ? (
-      <main class={mainClass}>
+      <main class:list={mainClasses}>
         <slot />
       </main>
     ) : (

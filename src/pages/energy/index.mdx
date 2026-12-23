@@ -8,6 +8,7 @@ import ProblemSolvingSection from '../../components/textbook/ProblemSolvingSecti
 import WorkedExampleCard from '../../components/textbook/WorkedExampleCard.astro';
 import QuestionSequence from '../../components/interactive/QuestionSequence.jsx';
 import EnergyDropExplorer from '../../components/energy/EnergyDropExplorer.jsx';
+import TossPrediction from '../../components/kinematics/TossPrediction';
 import CoasterBuilder3D from '../../components/coaster/CoasterBuilder3D.jsx';
 import ModuleHero from '../../components/modules/ModuleHero.astro';
 import { mechanicsPath } from '../../data/modules';
@@ -51,6 +52,12 @@ Drag the ball up to store gravitational potential energy, then let go. As it fal
 <EnergyDropExplorer client:visible />
 
 The diagram on the right is a convenient way to visualize the energy distribution of the system. Each colored block is one form of energy, drawn to scale.  The purple block is gravitational potential energy, the green block is kinetic energy, and they are *stacked* so the height of the whole column is the **total mechanical energy**.
+
+Now throw a ball instead of dropping it. A $0.50\,\text{kg}$ ball leaves your hand moving straight up and is caught two seconds later. The purple curve is its potential energy, measured from your hand. Sketch its kinetic energy, then run the throw (at half speed) to check.
+
+<InteractiveAnchor id="toss-energy" />
+
+<TossPrediction client:visible={{ rootMargin: '600px' }} quantity="kinetic" />
 
 ## Worked Examples
 
@@ -136,7 +143,7 @@ The diagram on the right is a convenient way to visualize the energy distributio
 </ProblemSolvingSection>
 
 <QuestionSequence
-  client:load
+  client:visible={{ rootMargin: '600px' }}
   eyebrow="Energy Checkpoint"
   questions={[
     {
@@ -165,6 +172,31 @@ The diagram on the right is a convenient way to visualize the energy distributio
         { id: 'B', text: 'A taller total stack, because the ball is now moving.', isCorrect: false, explanation: 'Motion does not add energy. Potential energy is converting into kinetic energy; the total stays the same.' },
         { id: 'C', text: 'All kinetic, because the ball is already falling.', isCorrect: false, explanation: 'Only at the ground is the energy fully kinetic. Halfway down, half of it is still stored as potential energy.' }
       ]
+    },
+    {
+      id: 'car-kinetic-energy-number',
+      question: 'A $1200\\,\\text{kg}$ car is moving at $15\\,\\text{m/s}$. What is its kinetic energy?',
+      answer: {
+        value: 135000,
+        unit: 'J',
+        mistakes: [
+          { value: 270000, explanation: 'Do not forget the factor of $\\tfrac{1}{2}$ in $K = \\tfrac{1}{2}mv^2$.' },
+          { value: 9000, explanation: 'The speed enters squared: $K = \\tfrac{1}{2}mv^2$.' },
+        ],
+      },
+      explanation: '$K = \\tfrac{1}{2}mv^2 = \\tfrac{1}{2}(1200)(15)^2 = 1.35 \\times 10^5\\,\\text{J}$, or $135\\,\\text{kJ}$.'
+    },
+    {
+      id: 'throw-height-number',
+      question: 'You throw a $0.50\\,\\text{kg}$ ball straight up, giving it $36\\,\\text{J}$ of kinetic energy. How high does it rise above your hand? Use $g = 9.8\\,\\text{m/s}^2$.',
+      answer: {
+        value: 7.35,
+        unit: 'm',
+        mistakes: [
+          { value: 72, explanation: 'Dividing the energy by the mass is not enough. $U = mgh$ also contains $g$.' },
+        ],
+      },
+      explanation: 'At the top the ball is momentarily at rest, so all $36\\,\\text{J}$ is potential energy: $h = \\frac{U}{mg} = \\frac{36}{(0.50)(9.8)} = 7.3\\,\\text{m}$.'
     }
   ]}
 />
@@ -181,5 +213,5 @@ The same trade between kinetic and gravitational potential energy plays out in a
   width="full"
   showFullscreen={false}
 >
-  <CoasterBuilder3D client:only="react" height={820} />
+  <CoasterBuilder3D client:visible={{ rootMargin: '600px' }} height={820} />
 </SimulationBlock>

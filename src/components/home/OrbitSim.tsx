@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 
 import { TAU, eccentricityFromFocusX, orbitPoint, semiMajorAxis } from '../../lib/home/orbit';
-import { svgPoint, useInView, useReducedMotion } from './homeSimHooks';
+import { useReducedMotion } from '../shared/useReducedMotion';
+import { svgPoint, useInView } from './homeSimHooks';
 
 // Landing-page astronomy miniature: a planet on a Kepler ellipse. Drag the empty
 // focus to stretch the orbit; the planet speeds up near the Sun.

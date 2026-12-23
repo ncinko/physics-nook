@@ -27,11 +27,19 @@ When adding either kind, place an `InteractiveAnchor` immediately before the mou
 Build controls and readouts from the shared primitives so every interactive themes consistently and reads the same way. Do not hand-roll control rows or info panels with ad-hoc inline styles.
 
 - `src/components/shared/themeColors.ts` - the `themeColors()` palette plus `getCssColor` / `onThemeChange` for canvas drawing that follows the active theme.
-- `src/components/shared/InlineControls.tsx` - `ControlBar` with `Slider`, `Toggle`, `Select`, and `Button`. Native range/checkbox inputs inherit the theme accent via `global.css`.
+- `src/components/shared/InlineControls.tsx` - `ControlBar` with `Slider`, `Segmented`, `Toggle`, `Select`, and `Button`. Native range/checkbox inputs inherit the theme accent via `global.css`.
 - `src/components/shared/Readout.tsx` - `Readout` with `Readout.Group` / `Readout.Value`; presentation- and count-agnostic.
 - `SimulationBlock` (standalone only) - the breakout shell, header, and fullscreen toggle.
 
-Colors come from CSS custom properties in `global.css` (`--text-primary`, `--grid-line`, `--accent-*`, and the surface ladder below). Use these tokens, not hardcoded hex. The Tailwind `theme-*` aliases do not work - Tailwind v4 never reads `tailwind.config.mjs` here - so write `bg-[var(--token)]`.
+Colors come from CSS custom properties in `global.css` (`--text-primary`, `--grid-line`, `--accent-*`, and the surface ladder below). Use these tokens, not hardcoded hex. Write them as `bg-[var(--token)]`.
+
+## Predict, Then Run
+
+Where a lesson has a common misconception, ask for a prediction before showing the motion. `src/components/interactive/PredictGraph.tsx` lets the reader sketch a graph by moving a few points, then plays the motion and draws the real curve over the sketch. `src/components/kinematics/TossPrediction.tsx` is a complete example.
+
+- MDX cannot pass functions, so each prediction needs a small wrapper component that supplies the curve, the scene, and the feedback.
+- Write the feedback as a pure function in `src/lib/<domain>`: it takes the sketched values and names the most basic misreading it finds. Test one sketch for each message, and check any number the message quotes against the model.
+- Keep the question in the lesson text. The component adds only the graph, the scene, and the feedback.
 
 ## Scene Surfaces
 
@@ -56,7 +64,8 @@ Show the fewest values that make the point. Prefer the lightest form: values wov
 - Default to a transparent scene; add a panel surface only when it improves meaning, contrast, or interaction clarity. When you do, use `--sim-bg` for the panel and `--surface-plot` for the plot inside it.
 - Keep controls in one `ControlBar`; keep any readout light (grouped `Readout` or inline values).
 - Read theme colors through `themeColors` / CSS tokens; no hardcoded palettes.
-- Hydrate with `client:visible`, or `client:only="react"` for canvas islands that gain nothing from SSR.
+- Hydrate with `client:visible`, or `client:only="react"` for canvas islands that gain nothing from SSR. `client:only` downloads as soon as the page opens, so anything heavy that renders safely on the server, such as a Three.js scene, uses `client:visible={{ rootMargin: '600px' }}`. Quizzes do too, and the audit checks them.
+- An animation that starts by itself gets its play state from `useAutoplay()` in `shared/useReducedMotion.ts`, which opens it paused for readers who ask their device for less motion.
 - Set `kind: 'inline'` in `interactives.ts`.
 
 ## Standalone Checklist
@@ -81,7 +90,7 @@ At minimum, test deterministic helpers:
 - geometry continuity and collision cases;
 - protocol behavior for multiplayer rooms.
 
-Each domain test runner should be callable from `package.json`. Add new runners to `test:all`.
+Put tests in `tests/<domain>/run-tests.ts`. `npm run test:all` finds every `tests/*/*-tests.ts` by itself, and `npm run test:all -- <domain>` runs one folder. Files run side by side, so move a check that takes more than a few seconds into its own `*-tests.ts`.
 
 ## Large Files
 

@@ -19,7 +19,7 @@ layout: ../../layouts/TextbookLayout.astro
 
 <!--
 Import only what this page actually uses. Common imports:
-- ModuleHero: required, gives every lesson its compact navigator (title, progress ticks, previous/next, and an "All lessons" grid).
+- ModuleHero: required, gives every lesson its compact navigator (title, progress ticks for the unit, previous/next, and an "All lessons" list).
 - InteractiveAnchor: one per mounted interactive, placed immediately before it.
 - Interactive component(s): from src/components/<domain>/.
 - ProblemSolvingSection + WorkedExampleCard: for worked examples (optional).
@@ -107,9 +107,10 @@ accent="blue" / accent="red" across cards in the same section.
 Checkpoint quiz: optional, usually one per page, placed at the very end.
 Each option needs an explanation, including the correct one — the explanation
 is what the reader sees after answering, not just a right/wrong flag.
+A question with `answer` in place of `options` takes a typed number and unit.
 -->
 <QuestionSequence
-  client:load
+  client:visible={{ rootMargin: '600px' }}
   eyebrow="<Page Title> Checkpoint"
   questions={[
     {
@@ -120,6 +121,16 @@ is what the reader sees after answering, not just a right/wrong flag.
         { id: 'B', text: 'Option text.', isCorrect: false, explanation: 'Why this is wrong.' },
         { id: 'C', text: 'Option text.', isCorrect: false, explanation: 'Why this is wrong.' },
       ],
+    },
+    {
+      id: 'unique-number-id',
+      question: 'Question with a numeric answer?',
+      answer: {
+        value: 9.9,
+        unit: 'm/s',
+        mistakes: [{ value: 98, explanation: 'A hint for this wrong result.' }],
+      },
+      explanation: 'The solution, worked in a line or two.',
     },
   ]}
 />

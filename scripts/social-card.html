@@ -1,0 +1,38 @@
+<!doctype html>
+<!--
+  Source for the link-preview cards in public/social/. Social sites don't accept
+  SVG, so each card is a 1200x630 PNG. To make or update one, open this file in
+  Chrome from the repo (add #relativity for that card) and capture it:
+
+    chrome --headless=new --allow-file-access-from-files --hide-scrollbars
+      --window-size=1200,630 --virtual-time-budget=2000
+      --screenshot=public/social/physics-nook-card.png scripts/social-card.html
+-->
+<meta charset="utf-8"><style>
+@font-face{font-family:A;src:url(../node_modules/@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2);font-weight:200 800}
+*{margin:0;box-sizing:border-box}body{width:1200px;height:630px;background:#f6f1e7;color:#292722;font-family:A;position:relative;overflow:hidden}
+h1{position:absolute;left:88px;top:84px;font-size:104px;font-weight:700;line-height:1}
+p{position:absolute;left:92px;top:216px;font-size:38px;color:#625d52}
+svg{position:absolute;left:0;top:0}
+.hog{position:absolute;width:280px;height:230px;background:url(../public/sprites/hedgehog.png) -300px -10px/1180px 730px;image-rendering:pixelated}
+</style><body>
+<h1 id="t">Physics Nook</h1><p id="s">Interactive physics lessons and simulations</p>
+<svg id="g" width="1200" height="630" viewBox="0 0 1200 630" fill="none"></svg><div class="hog" id="h"></div>
+<script>
+const rel=location.hash==='#relativity',g=document.getElementById('g'),h=document.getElementById('h');
+const arrow=(x1,y1,x2,y2,c,w=9)=>{const a=Math.atan2(y2-y1,x2-x1),L=26,p=k=>`${x2-L*Math.cos(a+k)},${y2-L*Math.sin(a+k)}`;return `<path d="M${x1} ${y1}L${x2-14*Math.cos(a)} ${y2-14*Math.sin(a)}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/><path d="M${x2} ${y2}L${p(.45)}L${p(-.45)}Z" fill="${c}"/>`};
+if(!rel){
+ let s='<path d="M0 520H1200" stroke="#292722" stroke-width="4"/>';
+ for(let i=0;i<12;i++){const x=92+i*92;s+=`<path d="M${x} 520v${i%2?16:28}" stroke="#292722" stroke-width="4"/>`; if(i%2==0)s+=`<text x="${x}" y="592" text-anchor="middle" font-family="A" font-size="30" fill="#625d52">${i}</text>`}
+ g.innerHTML=s+arrow(640,410,900,410,'#285e87',11);
+ Object.assign(h.style,{left:'356px',top:'290px'});
+}else{
+ document.getElementById('s').textContent='Relativity: spacetime diagrams and beyond';
+ const X=860,Y=560;let s='';
+ s+=`<path d="M${X} ${Y}L${X-220} ${Y-220}M${X} ${Y}L${X+220} ${Y-220}" stroke="#b13f36" stroke-width="5" stroke-dasharray="4 14" stroke-linecap="round"/>`;
+ s+=arrow(X,Y+20,X,Y-270,'#292722',5)+arrow(X-260,Y,X+270,Y,'#292722',5);
+ s+=`<path d="M${X} ${Y}C${X+40} ${Y-90} ${X+30} ${Y-150} ${X+96} ${Y-232}" stroke="#285e87" stroke-width="10" stroke-linecap="round"/><circle cx="${X+96}" cy="${Y-232}" r="13" fill="#285e87"/>`;
+ s+=`<g font-family="A" font-size="30" fill="#625d52"><text x="${X+18}" y="${Y-256}">ct</text><text x="${X+262}" y="${Y+40}">x</text></g>`;
+ g.innerHTML=s; h.remove();
+}
+</script>

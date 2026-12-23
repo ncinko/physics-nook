@@ -7,24 +7,9 @@ export const measurementModule: ModuleMeta = {
   navLabel: 'Measurement',
   summary:
     'SI units, scientific notation, measurement uncertainty, error propagation, and fitting data.',
-  audience: 'Self-learners and intro-lab students who want the algebra-level toolkit every experiment reuses.',
-  prerequisites: ['Decimals and percentages', 'Rounding', 'Basic algebra'],
-  learningObjectives: [
-    'Report a measurement as a best estimate plus an absolute uncertainty',
-    'Convert between absolute and relative (percent) uncertainty',
-    'Use SI units, metric prefixes, and powers of ten to keep measurements readable',
-    'Write measurements in scientific notation while preserving significant figures',
-    'Propagate uncertainty with the high–low bracket and the add/multiply shortcut rules',
-    'Round an uncertainty to one significant figure and match the value to it',
-    'Decide whether a theoretical value is consistent with a measurement using its error bar',
-    'Distinguish a straight-line fit from a functional fit and use residuals to judge whether a model fits',
-    'Estimate the uncertainty in a best-fit parameter by hand, with chi-square, and by repeating the experiment',
-  ],
-  status: 'active',
   navVisibility: 'menu',
   cardEyebrow: 'Lab skills',
   accent: '#b45309',
-  heroImage: '/social/physics-nook-card.svg',
   pages: [
     {
       id: 'measurement-si-units-scientific-notation',
@@ -38,7 +23,6 @@ export const measurementModule: ModuleMeta = {
         description:
           'Learn SI units, common metric prefixes, scientific notation, and how significant figures work when measured values are written as powers of ten.',
         canonicalPath: '/measurement/si-units-scientific-notation',
-        image: '/social/physics-nook-card.svg',
       },
     },
     {
@@ -53,7 +37,6 @@ export const measurementModule: ModuleMeta = {
         description:
           'An algebra-level introduction to measurement uncertainty, propagation by the high–low method, and comparing an experiment to theory — by trying to measure π with everyday round objects.',
         canonicalPath: '/measurement/uncertainty',
-        image: '/social/physics-nook-card.svg',
       },
     },
     {
@@ -68,7 +51,6 @@ export const measurementModule: ModuleMeta = {
         description:
           'Fit a charging RC circuit to find its time constant: straight-line versus exponential fits, reading residuals, estimating parameter uncertainty by hand, and a first look at chi-square.',
         canonicalPath: '/measurement/curve-fitting',
-        image: '/social/physics-nook-card.svg',
       },
     },
     {
@@ -83,7 +65,6 @@ export const measurementModule: ModuleMeta = {
         description:
           'Follow a guided lab: connect a Motion Detector, record a cart on a ramp, and find its acceleration. Or record, graph, fit and export data from other Vernier sensors.',
         canonicalPath: '/measurement/sensor-lab',
-        image: '/social/physics-nook-card.svg',
       },
     },
   ],

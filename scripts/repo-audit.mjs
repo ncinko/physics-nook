@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -167,11 +167,126 @@ const checkRetiredSimulationFolder = () => {
   }
 };
 
+// An import that never appears again usually means an interactive was built,
+// imported into its lesson, and then never placed.
+const checkUnplacedImports = () => {
+  const files = [pageRoot, path.join(repoRoot, 'src', 'components')]
+    .flatMap((directory) => walk(directory))
+    .filter((file) => /\.(astro|mdx)$/.test(file));
+
+  for (const file of files) {
+    // The quiz sits at the end of a lesson and brings KaTeX with it (81 KB).
+    if (/<QuestionSequence\s+client:(load|idle|only)/.test(readFileSync(file, 'utf8'))) {
+      fail(`${toRepoPath(file)} loads its quiz up front; use client:visible={{ rootMargin: '600px' }}.`);
+    }
+
+    const text = readFileSync(file, 'utf8')
+      .replace(/\{?\/\*[\s\S]*?\*\/\}?/g, '')
+      .replace(/<!--[\s\S]*?-->/g, '');
+    const importPattern = /^import\s+([^'"]+?)\s+from\s+['"]([^'"]+)['"];?/gm;
+    const body = text.replace(importPattern, '');
+
+    for (const [, clause, source] of text.matchAll(importPattern)) {
+      const names = clause
+        .replace(/[{}]/g, ',')
+        .split(',')
+        .map((name) => name.trim().replace(/^type\s+/, '').split(/\s+as\s+/).at(-1))
+        .filter(Boolean);
+
+      for (const name of names) {
+        // A component's name can also be an ordinary word in the prose, so in a
+        // lesson it has to appear as a tag or inside braces.
+        const isLessonComponent = file.endsWith('.mdx') && source.includes('/components/');
+        const used = isLessonComponent
+          ? new RegExp(`<${name}\\b|\\{[^{}]*\\b${name}\\b`)
+          : new RegExp(`\\b${name}\\b`);
+        if (!used.test(body)) fail(`${toRepoPath(file)} imports ${name} but never uses it.`);
+      }
+    }
+  }
+};
+
+// `*.test.ts` files only run when a runner in the same folder imports them.
+const checkTestFilesRun = () => {
+  const files = walk(path.join(repoRoot, 'tests'));
+  for (const file of files.filter((name) => name.endsWith('.test.ts'))) {
+    const siblings = files.filter((other) => other !== file && path.dirname(other) === path.dirname(file));
+    if (!siblings.some((other) => readFileSync(other, 'utf8').includes(path.basename(file)))) {
+      fail(`${toRepoPath(file)} is never run; import it from the run-tests.ts beside it.`);
+    }
+  }
+};
+
+// Styles the design baseline asks new code to avoid. Older simulations still use
+// them, so scripts/style-baseline.json records how many each file has. A count may
+// fall but not rise. After removing some, or for a deliberate exception, run
+// `npm run audit:repo -- --update-styles`; the change then shows up in review.
+const styleBaselinePath = path.join(repoRoot, 'scripts', 'style-baseline.json');
+const paletteNames =
+  'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose';
+const styleRules = {
+  corners: {
+    pattern: /\brounded(?:-[a-z]{1,2})?-(?:[234]xl\b|\[(?!var\()[^\]]+\])/g,
+    advice: 'use rounded-[var(--radius-panel)] or rounded-[var(--radius-control)]',
+  },
+  colours: {
+    pattern: new RegExp(
+      `\\b(?:bg|text|border|ring|from|to|via|fill|stroke|shadow|divide|outline|decoration|accent)-(?:${paletteNames})-\\d{2,3}\\b`,
+      'g',
+    ),
+    advice: 'use a theme token such as text-[var(--accent-blue)]',
+  },
+  gradients: {
+    pattern: /\bbg-(?:gradient-to|linear|radial|conic)-|\b(?:linear|radial|conic)-gradient\(/g,
+    advice: 'use a flat surface from the ladder in docs/design-baseline.md',
+  },
+  inertClasses: {
+    pattern: /\b(?:bg|text|border|ring|ring-offset|fill|stroke|divide|outline)-theme-\w+/g,
+    advice: 'these emit no CSS; use bg-[var(--token)]',
+  },
+};
+
+const checkStyles = () => {
+  const counts = {};
+  for (const file of walk(path.join(repoRoot, 'src'))) {
+    if (!/\.(astro|mdx|tsx|jsx|ts|js|css)$/.test(file)) continue;
+    const text = readFileSync(file, 'utf8');
+    for (const [rule, { pattern }] of Object.entries(styleRules)) {
+      const count = text.match(pattern)?.length ?? 0;
+      if (count > 0) (counts[toRepoPath(file)] ??= {})[rule] = count;
+    }
+  }
+
+  if (process.argv.includes('--update-styles')) {
+    const sorted = Object.fromEntries(Object.entries(counts).sort(([a], [b]) => (a < b ? -1 : 1)));
+    writeFileSync(styleBaselinePath, `${JSON.stringify(sorted, null, 2)}\n`);
+    note('Rewrote scripts/style-baseline.json.');
+    return;
+  }
+
+  const baseline = JSON.parse(readFileSync(styleBaselinePath, 'utf8'));
+  for (const [file, rules] of Object.entries(counts)) {
+    for (const [rule, count] of Object.entries(rules)) {
+      const allowed = baseline[file]?.[rule] ?? 0;
+      if (count > allowed) fail(`${file} has ${count} off-system ${rule} (${allowed} allowed); ${styleRules[rule].advice}.`);
+    }
+  }
+  const improved = Object.entries(baseline).filter(([file, rules]) =>
+    Object.entries(rules).some(([rule, allowed]) => (counts[file]?.[rule] ?? 0) < allowed),
+  );
+  if (improved.length > 0) {
+    note(`${improved.length} file(s) have fewer off-system styles than recorded; run \`npm run audit:repo -- --update-styles\` to keep it that way.`);
+  }
+};
+
 checkPackageManager();
 const routeToFile = checkRoutesAndMetadata();
 checkInteractiveAnchors(routeToFile);
 checkTrackedGeneratedArtifacts();
 checkRetiredSimulationFolder();
+checkUnplacedImports();
+checkTestFilesRun();
+checkStyles();
 
 if (errors.length > 0) {
   console.error('Repo audit failed:');

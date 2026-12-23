@@ -66,7 +66,7 @@ const MODES: Array<{ value: StageMode; label: string; hint: string }> = [
 ];
 
 const numberFieldClass =
-  'w-24 rounded-md border border-theme-grid bg-[var(--surface-elevated)] px-2 py-1 text-right font-mono tabular-nums text-[var(--text-primary)]';
+  'w-24 rounded-md border border-current bg-[var(--surface-elevated)] px-2 py-1 text-right font-mono tabular-nums text-[var(--text-primary)]';
 
 export function ModeControls({
   mode,
@@ -95,7 +95,7 @@ export function ModeControls({
   const hint = MODES.find((entry) => entry.value === mode)?.hint ?? '';
 
   return (
-    <div className="control-panel flex flex-col gap-3 rounded-xl border border-theme-grid bg-[var(--surface-elevated)] p-4">
+    <div className="control-panel flex flex-col gap-3 rounded-xl border border-current bg-[var(--surface-elevated)] p-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
           Click to
@@ -124,7 +124,7 @@ export function ModeControls({
 
       <p className="m-0 text-sm leading-6 text-[var(--text-muted)]">{hint}</p>
 
-      <div className="flex flex-col gap-3 border-t border-theme-grid pt-3">
+      <div className="flex flex-col gap-3 border-t border-current pt-3">
         {mode === 'mark' && (
           <>
             <ControlBar align="start">
@@ -139,7 +139,7 @@ export function ModeControls({
                 aria-label="Rename the tracked object"
                 value={activeTrack?.label ?? ''}
                 onChange={(event) => onRenameActiveTrack(event.target.value)}
-                className="w-36 rounded-md border border-theme-grid bg-[var(--surface-elevated)] px-2 py-1 text-[var(--text-primary)]"
+                className="w-36 rounded-md border border-current bg-[var(--surface-elevated)] px-2 py-1 text-[var(--text-primary)]"
               />
               <Button variant="secondary" type="button" onClick={onAddTrack}>
                 Add object
@@ -234,7 +234,7 @@ export function ModeControls({
               </p>
             </div>
 
-            <div className="flex flex-col gap-1 border-t border-theme-grid pt-3">
+            <div className="flex flex-col gap-1 border-t border-current pt-3">
               <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                 Time
               </span>

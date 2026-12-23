@@ -41,6 +41,12 @@ Run the repo cleanup/metadata audit:
 npm run audit:repo
 ```
 
+After a build, check the built site for broken links and stray drafts:
+
+```sh
+npm run audit:build
+```
+
 Run the standalone game client and server:
 
 ```sh

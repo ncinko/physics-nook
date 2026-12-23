@@ -1,34 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pause, Play, RotateCcw } from 'lucide-react';
+import { wavelengthToHex } from '../../lib/aurora/spectrum';
+import { Button, ControlBar, PlayButton, Segmented, Slider } from '../shared/InlineControls';
+import { PlotLegend } from '../shared/PlotLegend';
+import { Readout } from '../shared/Readout';
+import { usePlotWidth } from '../shared/usePlotWidth';
+import { useAutoplay } from '../shared/useReducedMotion';
 
-const STAGE = {
-  width: 920,
-  height: 560,
-  sourceX: 128,
-  sourceY: 234,
-  barrierX: 364,
-  barrierTop: 124,
-  barrierBottom: 352,
-  slitUpperY: 174,
-  slitLowerY: 266,
-  slitHeight: 38,
-  detectorX: 398,
-  detectorY: 106,
-  screenAreaX: 522,
-  screenAreaY: 92,
-  screenAreaWidth: 250,
-  screenAreaHeight: 332,
-  screenStripX: 548,
-  screenStripY: 118,
-  screenStripWidth: 32,
-  screenStripHeight: 286,
-};
-
-const SCREEN_TOP = STAGE.screenStripY;
-const SCREEN_BOTTOM = STAGE.screenStripY + STAGE.screenStripHeight;
+const STAGE_HEIGHT = 318;
+const SCREEN_TOP = 30;
+const SCREEN_BOTTOM = 306;
+const MIDDLE_Y = (SCREEN_TOP + SCREEN_BOTTOM) / 2;
+const SCREEN_STRIP_WIDTH = 30;
 const SCREEN_HEIGHT = SCREEN_BOTTOM - SCREEN_TOP;
 const BIN_COUNT = 72;
-const PREDICTION_SAMPLE_COUNT = 720;
+const PREDICTION_SAMPLE_COUNT = 360;
 const MAX_HITS = 1800;
 const MIN_WAVELENGTH_NM = 380;
 const MAX_WAVELENGTH_NM = 780;
@@ -45,31 +30,15 @@ const ELECTRON_SEPARATION_SCALE_NM = 3.0;
 const ELECTRON_MARKER_TRAVEL_TIME_S = 1;
 const SCREEN_ANGLE_SCALE = 0.04;
 
-const MODES = {
-  one_slit: {
-    chip: '1 slit',
-    title: 'One slit open',
-  },
-  two_slits: {
-    chip: '2 slits',
-    title: 'Coherent two slits',
-  },
-};
+const MODES = [
+  { value: 'one_slit', label: '1 slit' },
+  { value: 'two_slits', label: '2 slits' },
+];
 
-const SOURCES = {
-  light: {
-    title: 'Light',
-    sceneLabel: 'LIGHT',
-    panelLabel: 'Photons / s',
-    wavelengthLabel: 'Wavelength',
-  },
-  electron: {
-    title: 'Electrons',
-    sceneLabel: 'ELECTRONS',
-    panelLabel: 'Electrons / s',
-    wavelengthLabel: 'Wavelength',
-  },
-};
+const SOURCES = [
+  { value: 'light', label: 'Light' },
+  { value: 'electron', label: 'Electrons' },
+];
 
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 
@@ -87,46 +56,10 @@ const sincSquared = (value) => {
   return sinc * sinc;
 };
 
-const getSourceAppearance = (sourceType, wavelengthNm, rateLevel) => {
-  if (sourceType === 'electron') {
-    return {
-      ambientColor: 'rgba(34,211,238,0.72)',
-      beamColor: 'rgba(34,211,238,0.9)',
-      coreColor: 'rgba(226,232,240,0.96)',
-      glowOpacity: 0.42,
-      ambientOpacity: 0.08,
-      coreHaloOpacity: 0.2,
-      beamAreaOpacity: 0.03,
-      waveStrokeOpacity: 0.8,
-      shellFill: 'rgba(15,23,42,0.24)',
-      shellStroke: 'rgba(34,211,238,0.74)',
-    };
-  }
-
-  const normalized = (wavelengthNm - MIN_WAVELENGTH_NM) / (MAX_WAVELENGTH_NM - MIN_WAVELENGTH_NM);
-  const hue = 265 - normalized * 265;
-  const visibleColor = `hsl(${hue.toFixed(1)} 90% 60%)`;
-  const shellFillOpacity = 0.05 + rateLevel * 0.09;
-
-  return {
-    ambientColor: visibleColor,
-    beamColor: visibleColor,
-    coreColor: visibleColor,
-    glowOpacity: 0.22 + rateLevel * 0.62,
-    ambientOpacity: 0.02 + rateLevel * 0.12,
-    coreHaloOpacity: 0.14 + rateLevel * 0.24,
-    beamAreaOpacity: 0.025 + rateLevel * 0.06,
-    waveStrokeOpacity: 0.15 + rateLevel * 0.22,
-    shellFill: `rgba(59,130,246,${shellFillOpacity.toFixed(3)})`,
-    shellStroke: 'rgba(59,130,246,0.68)',
-  };
-};
-
-const scenePosition = (x, y, transform = 'translate(-50%, -50%)') => ({
-  left: `${(x / STAGE.width) * 100}%`,
-  top: `${(y / STAGE.height) * 100}%`,
-  transform,
-});
+const sourceColor = (sourceType, wavelengthNm) =>
+  sourceType === 'electron'
+    ? 'var(--accent-blue)'
+    : `color-mix(in srgb, ${wavelengthToHex(clamp(wavelengthNm, 410, 680))} 78%, var(--text-primary))`;
 
 const buildCdf = (weights) => {
   const total = weights.reduce((sum, value) => sum + value, 0);
@@ -157,96 +90,14 @@ const sampleCurveY = (sampleIndex, sampleCount) => {
 
 const getNarrative = ({ mode, sourceType }) => {
   if (mode === 'one_slit') {
-    if (sourceType === 'electron') {
-      return 'With only one opening available, single electrons still build up a broad diffraction envelope on the screen. Each hit is localized, but the long-run pattern still reflects wave spreading through the slit.';
-    }
-
-    return 'For light, classical wave theory already predicts this single-slit diffraction envelope. The quantum wrinkle is that the screen still fills in through individual photon detections.';
+    return sourceType === 'electron'
+      ? 'Each electron lands in one place, but together they spread far wider than the slit.'
+      : 'Each photon lands in one place. Together they fill in the spread that wave theory predicts for one slit.';
   }
-
-  if (sourceType === 'electron') {
-    return 'This is the striking quantum case: individual electrons land at definite points, but over time they build an interference pattern set by their de Broglie wavelength rather than by two independent particle streams.';
-  }
-
-  return 'For light, classical wave theory and quantum theory agree on the interference pattern. What this display adds is the one-by-one build-up from individual photon detections.';
+  return sourceType === 'electron'
+    ? 'Electrons arrive one at a time and still build up stripes. Ordinary particles would pile up in two bands, one behind each slit.'
+    : 'Each photon lands in one place. Together they fill in the stripes that wave theory predicts.';
 };
-
-function SceneSlider({
-  label,
-  value,
-  valueLabel,
-  min,
-  max,
-  step,
-  onChange,
-  disabled = false,
-}) {
-  return (
-    <label className={`block ${disabled ? 'opacity-45' : ''}`}>
-      <div className="mb-1.5 flex items-center justify-between gap-3">
-        <span className="text-[0.64rem] font-semibold uppercase tracking-[0.18em] text-[color:var(--text-muted)]">
-          {label}
-        </span>
-        <span className="font-mono text-[0.72rem] text-[color:var(--text-primary)]">
-          {valueLabel}
-        </span>
-      </div>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        disabled={disabled}
-        onChange={(event) => onChange(parseFloat(event.target.value))}
-        style={{ accentColor: 'var(--accent-blue)' }}
-        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-[color:color-mix(in_srgb,var(--grid-line)_70%,white)] disabled:cursor-not-allowed"
-      />
-    </label>
-  );
-}
-
-function ModeChip({ active, label, onClick }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`rounded-full border px-3 py-1.5 text-[0.72rem] font-semibold transition-colors ${
-        active
-          ? 'border-[var(--accent-blue)] bg-[color:color-mix(in_srgb,var(--accent-blue)_12%,white)] text-[color:var(--text-primary)]'
-          : 'border-[var(--grid-line)] bg-[color:color-mix(in_srgb,var(--bg-primary)_78%,transparent)] text-[color:var(--text-muted)] hover:border-[var(--accent-blue)] hover:text-[var(--accent-blue)]'
-      }`}
-    >
-      {label}
-    </button>
-  );
-}
-
-function SceneButton({ label, onClick, children }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      title={label}
-      className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--grid-line)] bg-[color:color-mix(in_srgb,var(--bg-primary)_82%,transparent)] text-[color:var(--text-primary)] shadow-[0_10px_24px_rgba(15,23,42,0.12)] backdrop-blur-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[var(--accent-blue)] hover:text-[var(--accent-blue)]"
-    >
-      {children}
-    </button>
-  );
-}
-
-function ActionPill({ label, onClick }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="rounded-full border border-[var(--grid-line)] bg-[color:color-mix(in_srgb,var(--bg-primary)_84%,transparent)] px-3 py-1.5 text-[0.72rem] font-semibold text-[color:var(--text-primary)] transition-colors hover:border-[var(--accent-blue)] hover:text-[var(--accent-blue)]"
-    >
-      {label}
-    </button>
-  );
-}
 
 export default function DoubleSlitInlineLab() {
   const [mode, setMode] = useState('two_slits');
@@ -258,7 +109,8 @@ export default function DoubleSlitInlineLab() {
   const [slitSeparation, setSlitSeparation] = useState(1.35);
   const [slitWidth, setSlitWidth] = useState(1.0);
   const [detectionRate, setDetectionRate] = useState(5);
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [isPlaying, setIsPlaying] = useAutoplay();
+  const [stageRef, stageWidth] = usePlotWidth(300, 700);
   const [detectorState, setDetectorState] = useState(() => ({
     hits: [],
     counts: Array(BIN_COUNT).fill(0),
@@ -270,10 +122,8 @@ export default function DoubleSlitInlineLab() {
   const lastTimeRef = useRef();
   const carryRef = useRef(0);
   const nextIdRef = useRef(0);
-  const sourceConfig = SOURCES[sourceType];
   const displayedWavelength =
     sourceType === 'light' ? lightWavelengthNm : electronWavelengthPm;
-  const rateLevel = detectionRate / 30;
   const wavelengthUm =
     sourceType === 'light' ? lightWavelengthNm / 1000 : electronWavelengthPm / 1_000_000;
   const slitWidthMetric =
@@ -288,12 +138,12 @@ export default function DoubleSlitInlineLab() {
     sourceType === 'light'
       ? slitSeparation * LIGHT_SEPARATION_SCALE_UM
       : slitSeparation * ELECTRON_SEPARATION_SCALE_NM;
-  const slitMetricUnit = sourceType === 'light' ? 'um' : 'nm';
+  const slitMetricUnit = sourceType === 'light' ? 'µm' : 'nm';
   const slitWidthUm =
     sourceType === 'light' ? slitWidthMetric : slitWidthMetric / 1000;
   const slitSeparationUm =
     sourceType === 'light' ? slitSeparationMetric : slitSeparationMetric / 1000;
-  const barrierMidY = (STAGE.barrierTop + STAGE.barrierBottom) / 2;
+  const barrierMidY = MIDDLE_Y;
   const visualSlitWidthControl = mode === 'one_slit' ? slitWidth : 1;
   const slitPixelHeight = clamp(18 + visualSlitWidthControl * 12, 18, 42);
   const slitCenterGapPx = clamp(38 + slitSeparation * 24, 54, 112);
@@ -337,33 +187,27 @@ export default function DoubleSlitInlineLab() {
       };
     };
 
-    const bins = Array.from({ length: BIN_COUNT }, (_, index) =>
-      evaluateAtPosition(-1 + (index / (BIN_COUNT - 1)) * 2),
-    );
     const curveSamples = Array.from({ length: PREDICTION_SAMPLE_COUNT }, (_, index) =>
       evaluateAtPosition(-1 + (index / (PREDICTION_SAMPLE_COUNT - 1)) * 2),
     );
 
-    const activeWeights = bins.map((bin) => bin.active);
     const activeCurveWeights = curveSamples.map((sample) => sample.active);
     const referenceCurveWeights =
       sourceType === 'electron'
         ? curveSamples.map((sample) => sample.classicalParticle)
         : null;
-    const maxActive = Math.max(...activeWeights, 1);
     const maxCurveActive = Math.max(...activeCurveWeights, 1);
     const maxReference = referenceCurveWeights ? Math.max(...referenceCurveWeights, 1) : 1;
 
     return {
       cdf: buildCdf(activeCurveWeights),
-      normalizedActive: activeWeights.map((value) => value / maxActive),
       predictionCurve: activeCurveWeights.map((value) => value / maxCurveActive),
       referenceCurve: referenceCurveWeights
         ? referenceCurveWeights.map((value) => value / maxReference)
         : null,
       fringeSpacing:
         mode === 'two_slits'
-          ? wavelengthUm / (Math.max(slitSeparationUm, 1e-6) * SCREEN_ANGLE_SCALE)
+          ? Math.asin(wavelengthUm / slitSeparationUm) * (180 / Math.PI)
           : null,
     };
   }, [
@@ -384,18 +228,6 @@ export default function DoubleSlitInlineLab() {
     });
     carryRef.current = 0;
     nextIdRef.current = 0;
-  };
-
-  const toggleSourceType = () => {
-    setSourceType((current) => (current === 'light' ? 'electron' : 'light'));
-    resetDetections();
-  };
-
-  const handleSourceKeyDown = (event) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      toggleSourceType();
-    }
   };
 
   const handleWavelengthChange = (value) => {
@@ -429,7 +261,7 @@ export default function DoubleSlitInlineLab() {
 
         return {
           id: nextIdRef.current++,
-          x: STAGE.screenStripX + 7 + Math.random() * (STAGE.screenStripWidth - 14),
+          x: 5 + Math.random() * (SCREEN_STRIP_WIDTH - 10),
           y,
         };
       });
@@ -484,32 +316,37 @@ export default function DoubleSlitInlineLab() {
   }, [detectionRate, distribution.cdf, isPlaying, sourceType, wavelengthUm]);
 
   const measuredPeak = Math.max(...detectorState.counts, 0);
-  const centerIndex = Math.floor(BIN_COUNT / 2);
-  const centerContrast =
-    measuredPeak > 0
-      ? detectorState.counts[centerIndex] / measuredPeak
-      : distribution.normalizedActive[centerIndex];
-  const statusSummary = getNarrative({
-    mode,
-    sourceType,
+  const waveColor = sourceColor(sourceType, lightWavelengthNm);
+  const sourceX = stageWidth * 0.08;
+  const barrierX = stageWidth * 0.4;
+  const stripX = stageWidth * 0.62;
+  const histogramX = stripX + SCREEN_STRIP_WIDTH + 8;
+  const histogramWidth = stageWidth - histogramX - 4;
+  const openings =
+    mode === 'one_slit'
+      ? [[centerSlitY, centerSlitY + slitPixelHeight]]
+      : [
+          [upperSlitY, upperSlitY + slitPixelHeight],
+          [lowerSlitY, lowerSlitY + slitPixelHeight],
+        ];
+  const solidParts = [SCREEN_TOP, ...openings.flat(), SCREEN_BOTTOM];
+
+  const waveSpacing = 10 + wavelengthUm * 24;
+  const waveReach = barrierX - sourceX - 6;
+  const waveRadii = Array.from({ length: Math.ceil(waveReach / waveSpacing) + 1 }, (_, index) => (index + wavePhase) * waveSpacing).filter(
+    (radius) => radius > 24 && radius < waveReach,
+  );
+  const electronCount = Math.min(12, detectionRate);
+  const travellingElectrons = Array.from({ length: electronCount }, (_, index) => {
+    const progress = (wavePhase + index / electronCount) % 1;
+    return { x: sourceX + 30 + progress * (waveReach - 38), y: MIDDLE_Y + 6 + ((index % 3) - 1) * 24 };
   });
-  const sourceAppearance = getSourceAppearance(sourceType, lightWavelengthNm, rateLevel);
-  const waveColor = sourceAppearance.beamColor;
-  const waveSpacing = 14 + wavelengthUm * 44;
-  const incomingWaveOffset = wavePhase * waveSpacing;
-  const incomingWaveCount =
-    Math.ceil((STAGE.barrierX - STAGE.sourceX + 70) / waveSpacing) + 4;
-  const electronQuestionCount = Math.max(1, Math.round(detectionRate));
-  const electronLaneCount =
-    electronQuestionCount <= 8 ? 2 : electronQuestionCount <= 18 ? 3 : 4;
-  const electronMarkersPerLane = Math.ceil(electronQuestionCount / electronLaneCount);
-  const electronPathStart = STAGE.sourceX + 58;
-  const electronPathSpan = STAGE.barrierX - electronPathStart - 28;
-  const electronLaneSpacing = 20;
-  const histogramX = STAGE.screenStripX + STAGE.screenStripWidth + 22;
-  const histogramWidth = 124;
-  const apertureTop = mode === 'one_slit' ? centerSlitY + 4 : upperSlitCenter - 12;
-  const apertureBottom = mode === 'one_slit' ? centerSlitY + slitPixelHeight - 4 : lowerSlitCenter + 12;
+
+  // Thousands of dots, so redraw them only when a new one lands.
+  const hitMarks = useMemo(
+    () => detectorState.hits.map((hit) => <circle key={hit.id} cx={hit.x} cy={hit.y} r="1.8" />),
+    [detectorState.hits],
+  );
 
   const renderProfilePath = (values, xStart, xScale) =>
     values
@@ -521,451 +358,137 @@ export default function DoubleSlitInlineLab() {
       .join(' ');
 
   return (
-    <section className="not-prose my-10">
-      <div className="relative overflow-hidden">
+    <section className="not-prose my-8 text-[var(--text-primary)]">
+      <div ref={stageRef}>
         <svg
-          viewBox={`0 0 ${STAGE.width} ${STAGE.height}`}
-          className="block h-auto w-full"
+          viewBox={`0 0 ${stageWidth} ${STAGE_HEIGHT}`}
+          className="mx-auto block h-auto w-full max-w-[56rem]"
           role="img"
-          aria-label="Double-slit interference interactive with controls embedded in the apparatus"
+          aria-label={`${sourceType === 'light' ? 'Light' : 'Electrons'} passing through ${mode === 'one_slit' ? 'one slit' : 'two slits'} to a screen, with ${detectorState.total} hits so far`}
+          fontSize="14"
+          fill="var(--text-primary)"
         >
-          <defs>
-            <radialGradient id="double-slit-source-glow" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor={sourceAppearance.ambientColor} stopOpacity={sourceAppearance.glowOpacity} />
-              <stop offset="100%" stopColor={sourceAppearance.ambientColor} stopOpacity="0" />
-            </radialGradient>
-            <linearGradient id="double-slit-screen-fill" x1="0%" x2="100%" y1="0%" y2="0%">
-              <stop offset="0%" stopColor={waveColor} stopOpacity="0.08" />
-              <stop offset="100%" stopColor={waveColor} stopOpacity="0.32" />
-            </linearGradient>
-            <linearGradient id="double-slit-screen-shell" x1="0%" x2="0%" y1="0%" y2="100%">
-              <stop offset="0%" stopColor="rgba(255,255,255,0.8)" />
-              <stop offset="100%" stopColor="rgba(226,232,240,0.54)" />
-            </linearGradient>
-            <linearGradient id="double-slit-barrier" x1="0%" x2="0%" y1="0%" y2="100%">
-              <stop offset="0%" stopColor="rgba(30,41,59,0.92)" />
-              <stop offset="100%" stopColor="rgba(15,23,42,0.78)" />
-            </linearGradient>
-          </defs>
+          <text x={barrierX} y="16" textAnchor="middle">Barrier</text>
+          <text x={stripX + SCREEN_STRIP_WIDTH / 2} y="16" textAnchor="middle">Screen</text>
+          <text x={sourceX} y={MIDDLE_Y - 34} textAnchor="middle">Source</text>
 
-          <circle cx="168" cy="108" r="94" fill={sourceAppearance.ambientColor} opacity={sourceAppearance.ambientOpacity} />
-          <circle cx="742" cy="108" r="84" fill="rgba(59,130,246,0.08)" />
-          <ellipse cx="486" cy="506" rx="310" ry="24" fill="rgba(148,163,184,0.16)" />
-
-          <path
-            d={`M ${STAGE.sourceX + 32} ${STAGE.sourceY - 58} C ${STAGE.sourceX + 128} ${STAGE.sourceY - 74}, ${STAGE.barrierX - 70} ${STAGE.sourceY - 92}, ${STAGE.barrierX - 12} ${apertureTop} L ${STAGE.barrierX - 12} ${apertureBottom} C ${STAGE.barrierX - 70} ${STAGE.sourceY + 92}, ${STAGE.sourceX + 128} ${STAGE.sourceY + 74}, ${STAGE.sourceX + 32} ${STAGE.sourceY + 58} Z`}
-            fill={waveColor}
-            opacity={sourceAppearance.beamAreaOpacity}
-          />
-
-          <rect
-            x={STAGE.screenAreaX}
-            y={STAGE.screenAreaY}
-            width={STAGE.screenAreaWidth}
-            height={STAGE.screenAreaHeight}
-            rx="42"
-            fill="url(#double-slit-screen-shell)"
-            stroke="rgba(148,163,184,0.34)"
-            strokeWidth="2"
-          />
-          <path
-            d={`M ${STAGE.screenAreaX + 28} ${STAGE.screenAreaY + 40} H ${STAGE.screenAreaX + STAGE.screenAreaWidth - 28}`}
-            fill="none"
-            stroke="rgba(255,255,255,0.58)"
-            strokeWidth="4"
-            strokeLinecap="round"
-          />
-
-          <g
-            transform={`translate(${STAGE.sourceX} ${STAGE.sourceY})`}
-            role="button"
-            tabIndex="0"
-            aria-label={`Switch source. Current source: ${sourceConfig.title}`}
-            onClick={toggleSourceType}
-            onKeyDown={handleSourceKeyDown}
-            style={{ cursor: 'pointer' }}
-          >
-            <circle r="54" fill="url(#double-slit-source-glow)" />
-            <circle r="34" fill={sourceAppearance.shellFill} stroke={sourceAppearance.shellStroke} strokeWidth="3" />
-            {sourceType === 'light' ? (
-              <>
-                <circle r="8" fill={sourceAppearance.coreColor} />
-                <circle
-                  r="17"
-                  fill={sourceAppearance.ambientColor}
-                  opacity={sourceAppearance.coreHaloOpacity}
-                />
-                <rect x="-7" y="34" width="14" height="60" rx="7" fill="rgba(71,85,105,0.76)" />
-                <rect x="-28" y="88" width="56" height="13" rx="6.5" fill="rgba(100,116,139,0.48)" />
-              </>
-            ) : (
-              <>
-                <rect
-                  x="-24"
-                  y="-18"
-                  width="48"
-                  height="36"
-                  rx="12"
-                  fill="rgba(15,23,42,0.72)"
-                  stroke={sourceAppearance.shellStroke}
-                  strokeWidth="2.5"
-                />
-                <rect
-                  x="20"
-                  y="-8"
-                  width="18"
-                  height="16"
-                  rx="6"
-                  fill="rgba(15,23,42,0.72)"
-                  stroke={sourceAppearance.shellStroke}
-                  strokeWidth="2.5"
-                />
-                <circle cx="-7" cy="0" r="5" fill={sourceAppearance.coreColor} />
-                <circle cx="7" cy="0" r="5" fill={sourceAppearance.coreColor} opacity="0.88" />
-                <circle cx="24" cy="0" r="4" fill={sourceAppearance.beamColor} opacity="0.94" />
-                <rect x="-7" y="24" width="14" height="70" rx="7" fill="rgba(71,85,105,0.76)" />
-                <rect x="-30" y="88" width="60" height="13" rx="6.5" fill="rgba(100,116,139,0.48)" />
-              </>
-            )}
-          </g>
-
-          {sourceType === 'light'
-            ? Array.from({ length: incomingWaveCount }, (_, index) => {
-                const x =
-                  STAGE.sourceX - waveSpacing * 2 + incomingWaveOffset + index * waveSpacing;
-                const controlX = x + 40;
-
-                if (x < STAGE.sourceX - 24 || x > STAGE.barrierX - 12) {
-                  return null;
-                }
-
+          {sourceType === 'light' ? (
+            <g fill="none" stroke={waveColor} strokeWidth="2">
+              {waveRadii.map((radius) => {
+                const across = radius * Math.cos(0.42);
+                const up = radius * Math.sin(0.42);
                 return (
                   <path
-                    key={`incoming-wave-${index}`}
-                    d={`M ${x} ${STAGE.sourceY - 56} C ${controlX} ${STAGE.sourceY - 30}, ${controlX} ${STAGE.sourceY + 30}, ${x} ${STAGE.sourceY + 56}`}
-                    fill="none"
-                    stroke={waveColor}
-                    strokeOpacity={sourceAppearance.waveStrokeOpacity}
-                    strokeWidth="2"
+                    key={Math.round(radius / waveSpacing)}
+                    d={`M${sourceX + across} ${MIDDLE_Y - up}A${radius} ${radius} 0 0 1 ${sourceX + across} ${MIDDLE_Y + up}`}
+                    opacity={0.35 + (0.6 * detectionRate) / 30}
                   />
                 );
-              })
-            : Array.from({ length: electronQuestionCount }, (_, index) => {
-                const lane = index % electronLaneCount;
-                const slot = Math.floor(index / electronLaneCount);
-                const laneStride = electronPathSpan / Math.max(electronMarkersPerLane, 1);
-                const travelOffset =
-                  (wavePhase * electronPathSpan + slot * laneStride + lane * 8) %
-                  electronPathSpan;
-                const x = electronPathStart + travelOffset;
-                const y =
-                  STAGE.sourceY -
-                  ((electronLaneCount - 1) * electronLaneSpacing) / 2 +
-                  lane * electronLaneSpacing +
-                  Math.sin(wavePhase * 3.2 + index * 0.45) * 2.5;
-
-                return (
-                  <text
-                    key={`electron-question-${index}`}
-                    x={x}
-                    y={y}
-                    fill={waveColor}
-                    fillOpacity={sourceAppearance.waveStrokeOpacity}
-                    fontSize="26"
-                    fontWeight="700"
-                    textAnchor="middle"
-                  >
-                    ?
-                  </text>
-                );
               })}
+            </g>
+          ) : (
+            <g fill={waveColor} fontSize="20" fontWeight="700" textAnchor="middle">
+              {travellingElectrons.map(({ x, y }, index) => <text key={index} x={x} y={y}>?</text>)}
+            </g>
+          )}
+          <circle cx={sourceX} cy={MIDDLE_Y} r="18" fill="var(--surface-elevated)" stroke="var(--text-primary)" strokeWidth="2.5" />
+          <circle cx={sourceX} cy={MIDDLE_Y} r="8" fill={waveColor} />
 
-          <g>
-            <rect
-              x={STAGE.barrierX}
-              y={STAGE.barrierTop}
-              width="18"
-              height={STAGE.barrierBottom - STAGE.barrierTop}
-              rx="9"
-              fill="url(#double-slit-barrier)"
-            />
-            {mode === 'two_slits' ? (
-              <>
+          {Array.from({ length: solidParts.length / 2 }, (_, index) => (
+            <rect key={index} x={barrierX - 5} width="10" y={solidParts[2 * index]} height={solidParts[2 * index + 1] - solidParts[2 * index]} />
+          ))}
+
+          <rect x={stripX} y={SCREEN_TOP} width={SCREEN_STRIP_WIDTH} height={SCREEN_HEIGHT} fill="var(--surface-plot)" stroke="var(--text-muted)" />
+          <g transform={`translate(${stripX} 0)`} fill={waveColor}>{hitMarks}</g>
+
+          <g fill={waveColor} opacity="0.4">
+            {detectorState.counts.map((count, index) =>
+              count > 0 ? (
                 <rect
-                  x={STAGE.barrierX}
-                  y={upperSlitY}
-                  width="18"
-                  height={slitPixelHeight}
-                  rx="7"
-                  fill="white"
+                  key={index}
+                  x={histogramX}
+                  y={SCREEN_TOP + index * (SCREEN_HEIGHT / BIN_COUNT) + 0.5}
+                  width={(count / measuredPeak) * histogramWidth}
+                  height={SCREEN_HEIGHT / BIN_COUNT - 1}
                 />
-                <rect
-                  x={STAGE.barrierX}
-                  y={lowerSlitY}
-                  width="18"
-                  height={slitPixelHeight}
-                  rx="7"
-                  fill="white"
-                />
-              </>
-            ) : (
-              <rect
-                x={STAGE.barrierX}
-                y={centerSlitY}
-                width="18"
-                height={slitPixelHeight}
-                rx="7"
-                fill="white"
-              />
+              ) : null,
             )}
           </g>
-
-          
-        
-
-          {Array.from({ length: 6 }, (_, index) => {
-            const y = SCREEN_TOP + index * 48;
-            return (
-              <line
-                key={`screen-grid-${y}`}
-                x1={STAGE.screenStripX - 8}
-                x2={histogramX + histogramWidth + 10}
-                y1={y}
-                y2={y}
-                stroke="rgba(148,163,184,0.16)"
-                strokeWidth="1"
-              />
-            );
-          })}
-
-          <path
-            d={renderProfilePath(distribution.predictionCurve, histogramX, histogramWidth)}
-            fill="none"
-            stroke={waveColor}
-            strokeWidth="3"
-            opacity="0.88"
-          />
           {distribution.referenceCurve ? (
             <path
               d={renderProfilePath(distribution.referenceCurve, histogramX, histogramWidth)}
               fill="none"
-              stroke="rgba(100,116,139,0.9)"
-              strokeWidth="2.5"
-              strokeDasharray="8 8"
+              stroke="var(--text-muted)"
+              strokeWidth="2"
+              strokeDasharray="6 5"
             />
           ) : null}
-
-          {detectorState.counts.map((count, index) => {
-            const y = SCREEN_TOP + index * (SCREEN_HEIGHT / BIN_COUNT);
-            const width = measuredPeak > 0 ? (count / measuredPeak) * histogramWidth : 0;
-
-            return (
-              <rect
-                key={`hist-${index}`}
-                x={histogramX}
-                y={y + 1}
-                width={width}
-                height={Math.max(1, SCREEN_HEIGHT / BIN_COUNT - 2)}
-                rx="3"
-                fill="url(#double-slit-screen-fill)"
-              />
-            );
-          })}
-
-          <rect
-            x={STAGE.screenStripX}
-            y={SCREEN_TOP}
-            width={STAGE.screenStripWidth}
-            height={SCREEN_HEIGHT}
-            rx="12"
-            fill="rgba(255,255,255,0.88)"
-            stroke="rgba(148,163,184,0.34)"
-            strokeWidth="3"
+          <path
+            d={renderProfilePath(distribution.predictionCurve, histogramX, histogramWidth)}
+            fill="none"
+            stroke="var(--text-primary)"
+            strokeWidth="2"
           />
-
-          {detectorState.hits.map((hit) => (
-            <circle key={hit.id} cx={hit.x} cy={hit.y} r="2.4" fill={waveColor} opacity="0.9" />
-          ))}
-
-          <g transform={`translate(${histogramX} ${STAGE.screenAreaY + STAGE.screenAreaHeight - 26})`}>
-            <line x1="0" x2="18" y1="0" y2="0" stroke={waveColor} strokeWidth="3" />
-            <text x="26" y="4" fill="rgba(71,85,105,0.9)" fontSize="11" fontWeight="600">
-              prediction
-            </text>
-            {distribution.referenceCurve ? (
-              <>
-                <line
-                  x1="98"
-                  x2="116"
-                  y1="0"
-                  y2="0"
-                  stroke="rgba(100,116,139,0.9)"
-                  strokeWidth="2.5"
-                  strokeDasharray="6 6"
-                />
-                <text x="124" y="4" fill="rgba(71,85,105,0.9)" fontSize="11" fontWeight="600">
-                  classical particles
-                </text>
-              </>
-            ) : null}
-          </g>
-
-          <text
-            x={STAGE.sourceX}
-            y="108"
-            textAnchor="middle"
-            fill="rgba(71,85,105,0.84)"
-            fontSize="12"
-            fontWeight="700"
-            letterSpacing="0.16em"
-          >
-            SOURCE
-          </text>
-          <text
-            x={STAGE.sourceX}
-            y="125"
-            textAnchor="middle"
-            fill="rgba(71,85,105,0.72)"
-            fontSize="11"
-            fontWeight="600"
-            letterSpacing="0.16em"
-          >
-            {sourceConfig.sceneLabel}
-          </text>
-          <text
-            x={STAGE.barrierX + 9}
-            y="108"
-            textAnchor="middle"
-            fill="rgba(71,85,105,0.84)"
-            fontSize="12"
-            fontWeight="700"
-            letterSpacing="0.16em"
-          >
-            BARRIER
-          </text>
-          <text
-            x={STAGE.screenAreaX + STAGE.screenAreaWidth / 2}
-            y="74"
-            textAnchor="middle"
-            fill="rgba(71,85,105,0.84)"
-            fontSize="12"
-            fontWeight="700"
-            letterSpacing="0.16em"
-          >
-            SCREEN
-          </text>
         </svg>
-
-        <div className="pointer-events-none absolute inset-0">
-          <div
-            className="pointer-events-auto absolute flex flex-wrap items-center justify-center gap-2"
-            style={scenePosition(STAGE.detectorX, 58)}
-          >
-            {Object.entries(MODES).map(([key, config]) => (
-              <ModeChip
-                key={key}
-                active={key === mode}
-                label={config.chip}
-                onClick={() => setMode(key)}
-              />
-            ))}
-          </div>
-
-          <div
-            className="pointer-events-auto absolute w-[31%] min-w-[8.75rem] max-w-[13rem] rounded-[1.4rem] border border-[color:color-mix(in_srgb,var(--grid-line)_58%,white)] bg-[color:color-mix(in_srgb,var(--bg-primary)_82%,transparent)] p-3 shadow-[0_14px_34px_rgba(15,23,42,0.1)] backdrop-blur-sm"
-            style={scenePosition(STAGE.sourceX, 432)}
-          >
-            <p className="m-0 text-[0.64rem] font-semibold uppercase tracking-[0.18em] text-[var(--accent-blue)]">
-              {sourceConfig.title} Source
-            </p>
-            <div className="mt-2.5 space-y-3">
-              <SceneSlider
-                label={sourceConfig.wavelengthLabel}
-                value={displayedWavelength}
-                valueLabel={`${Math.round(displayedWavelength)} ${sourceType === 'light' ? 'nm' : 'pm'}`}
-                min={sourceType === 'light' ? MIN_WAVELENGTH_NM : MIN_DE_BROGLIE_WAVELENGTH_PM}
-                max={sourceType === 'light' ? MAX_WAVELENGTH_NM : MAX_DE_BROGLIE_WAVELENGTH_PM}
-                step={sourceType === 'light' ? 5 : 1}
-                onChange={handleWavelengthChange}
-              />
-              <SceneSlider
-                label={sourceConfig.panelLabel}
-                value={detectionRate}
-                valueLabel={`${Math.round(detectionRate)}`}
-                min={1}
-                max={30}
-                step={1}
-                onChange={setDetectionRate}
-              />
-            </div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <ActionPill label="Burst 100" onClick={() => appendHits(100)} />
-            </div>
-          </div>
-
-          <div
-            className="pointer-events-auto absolute w-[32%] min-w-[9rem] max-w-[13rem] rounded-[1.4rem] border border-[color:color-mix(in_srgb,var(--grid-line)_58%,white)] bg-[color:color-mix(in_srgb,var(--bg-primary)_82%,transparent)] p-3 shadow-[0_14px_34px_rgba(15,23,42,0.1)] backdrop-blur-sm"
-            style={scenePosition(STAGE.barrierX + 12, 434)}
-          >
-            <p className="m-0 text-[0.64rem] font-semibold uppercase tracking-[0.18em] text-[var(--accent-blue)]">
-              Barrier
-            </p>
-            <div className="mt-2.5 space-y-3">
-              {mode === 'one_slit' ? (
-                <SceneSlider
-                  label="Slit Width"
-                  value={slitWidth}
-                  valueLabel={`${formatNumber(slitWidthMetric, sourceType === 'light' ? 0 : 1)} ${slitMetricUnit}`}
-                  min={0.5}
-                  max={1.8}
-                  step={0.01}
-                  onChange={setSlitWidth}
-                />
-              ) : (
-                <SceneSlider
-                  label="Slit Separation"
-                  value={slitSeparation}
-                  valueLabel={`${formatNumber(slitSeparationMetric, sourceType === 'light' ? 0 : 1)} ${slitMetricUnit}`}
-                  min={0.7}
-                  max={2.2}
-                  step={0.01}
-                  onChange={setSlitSeparation}
-                />
-              )}
-            </div>
-          </div>
-
-          <div
-            className="pointer-events-auto absolute flex items-center gap-2"
-            style={scenePosition(884, 64, 'translate(-100%, -50%)')}
-          >
-            <SceneButton
-              label={isPlaying ? 'Pause double-slit lab' : 'Play double-slit lab'}
-              onClick={() => setIsPlaying((current) => !current)}
-            >
-              {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-            </SceneButton>
-            <SceneButton label="Reset double-slit detections" onClick={resetDetections}>
-              <RotateCcw className="h-4 w-4" />
-            </SceneButton>
-          </div>
-        </div>
       </div>
 
-      <div className="mt-4 space-y-2">
-        <p className="m-0 text-sm leading-7 text-[color:var(--text-primary)]">{statusSummary}</p>
-        <p className="m-0 flex flex-wrap gap-x-5 gap-y-1 text-sm leading-7 text-[color:var(--text-muted)]">
-          <span>Source: {sourceConfig.title}</span>
-          <span>Mode: {MODES[mode].title}</span>
-          <span>Detections: {detectorState.total.toLocaleString()}</span>
-          <span>
-            Fringe spacing:{' '}
-            {distribution.fringeSpacing == null
-              ? 'No fringes'
-              : `${formatNumber(distribution.fringeSpacing, 2)} units`}
-          </span>
-        </p>
-      </div>
+      <PlotLegend
+        className="mt-2"
+        items={[
+          { label: 'hits counted in each strip', color: waveColor, thick: true },
+          { label: 'quantum prediction', color: 'var(--text-primary)' },
+          ...(distribution.referenceCurve ? [{ label: 'ordinary particles', color: 'var(--text-muted)', dashed: true }] : []),
+        ]}
+      />
+      <p className="type-supporting mt-2 mb-0">{getNarrative({ mode, sourceType })}</p>
+      <ControlBar align="start" className="mt-3">
+        <Segmented label="Source" value={sourceType} onChange={setSourceType} options={SOURCES} />
+        <Segmented label="Openings" value={mode} onChange={setMode} options={MODES} />
+        <PlayButton playing={isPlaying} onToggle={() => setIsPlaying((current) => !current)} />
+        <Button type="button" variant="secondary" onClick={() => appendHits(100)}>Add 100 hits</Button>
+        <Button type="button" variant="secondary" onClick={resetDetections}>Reset</Button>
+      </ControlBar>
+      <ControlBar align="start" className="mt-3 gap-x-8">
+        <Slider
+          label={<>Wavelength <i>λ</i></>}
+          unit={sourceType === 'light' ? 'nm' : 'pm'}
+          min={sourceType === 'light' ? MIN_WAVELENGTH_NM : MIN_DE_BROGLIE_WAVELENGTH_PM}
+          max={sourceType === 'light' ? MAX_WAVELENGTH_NM : MAX_DE_BROGLIE_WAVELENGTH_PM}
+          step={sourceType === 'light' ? 5 : 1}
+          value={displayedWavelength}
+          onChange={handleWavelengthChange}
+        />
+        {mode === 'one_slit' ? (
+          <Slider
+            label="Slit width"
+            unit={slitMetricUnit}
+            min={0.5}
+            max={1.8}
+            step={0.01}
+            value={slitWidth}
+            format={() => formatNumber(slitWidthMetric, 1)}
+            onChange={setSlitWidth}
+          />
+        ) : (
+          <Slider
+            label={<>Slit separation <i>d</i></>}
+            unit={slitMetricUnit}
+            min={0.7}
+            max={2.2}
+            step={0.01}
+            value={slitSeparation}
+            format={() => formatNumber(slitSeparationMetric, 1)}
+            onChange={setSlitSeparation}
+          />
+        )}
+        <Slider label={sourceType === 'light' ? 'Photons per second' : 'Electrons per second'} min={1} max={30} value={detectionRate} onChange={setDetectionRate} />
+      </ControlBar>
+      <Readout variant="inline" className="mt-3 text-base tabular-nums">
+        <Readout.Value label="Hits" value={detectorState.total.toLocaleString()} />
+        {distribution.fringeSpacing === null ? null : (
+          <Readout.Value label="Angle between bright stripes" value={`${distribution.fringeSpacing.toFixed(2)}°`} />
+        )}
+      </Readout>
     </section>
   );
 }

@@ -10,7 +10,7 @@ interface Props {
 const { label = 'Components', defaultOpen = false } = Astro.props;
 ---
 
-<details open={defaultOpen} class="component-reveal not-prose my-5">
+<details open={defaultOpen} class="component-reveal text-column not-prose my-5">
   <summary
     class="group flex cursor-pointer list-none items-center gap-3 rounded-[var(--radius-control)] px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-primary)]"
   >

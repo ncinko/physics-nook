@@ -12,7 +12,6 @@ import ProblemSolvingSection from '../../components/textbook/ProblemSolvingSecti
 import WorkedExampleCard from '../../components/textbook/WorkedExampleCard.astro';
 import { LineVsCurveFit } from '../../components/measurement/LineVsCurveFit';
 import { TauByEye } from '../../components/measurement/TauByEye';
-import { RepeatTrials } from '../../components/measurement/RepeatTrials';
 import { measurementPath } from '../../data/modules';
 
 <ModuleHero module={measurementPath} currentPath="/measurement/curve-fitting" />
@@ -133,8 +132,10 @@ The uncertainty in each best-fit parameter has a clean rule: **the uncertainty i
     #### Solve
 
     $$
-    RC = (100\ \text{k}\Omega)(22\ \mu\text{F}) = 2.2\ \text{s}, \qquad
+    \begin{gathered}
+    RC = (100\ \text{k}\Omega)(22\ \mu\text{F}) = 2.2\ \text{s}, \\[0.6em]
     \frac{\delta(RC)}{RC} = \frac{5}{100} + \frac{2}{22} = 5.0\% + 9.1\% = 14\%,
+    \end{gathered}
     $$
 
     so $RC = 2.2 \pm 0.3\ \text{s}$. The two ranges, $[2.10,\ 2.24]$ and $[1.9,\ 2.5]$, overlap, and the discrepancy is $\tfrac{|2.17 - 2.2|}{0.3} \approx 0.1$ uncertainties.
@@ -146,7 +147,7 @@ The uncertainty in each best-fit parameter has a clean rule: **the uncertainty i
 </ProblemSolvingSection>
 
 <QuestionSequence
-  client:load
+  client:visible={{ rootMargin: '600px' }}
   eyebrow="Fitting Checkpoint"
   questions={[
     {

@@ -7,6 +7,7 @@ import {
 } from 'react';
 import NewtSprite, { NEWT_MOUTH_OFFSET, NEWT_RADIUS } from './NewtSprite';
 import { TongueMouthStub, TongueStrand } from './NewtTongue';
+import { prefersReducedMotion } from '../shared/useReducedMotion';
 import { ForceArrow, FORCE_COLORS, type ForceVector } from './ForceArrow';
 import {
   add,
@@ -109,7 +110,7 @@ const format = (value: number, digits = 1) => {
 };
 
 const ForcePanel = ({ title, prompt, children, controls }: ForcePanelProps) => (
-  <section className="not-prose my-8 select-none overflow-hidden rounded-xl border border-[var(--grid-line)] bg-[color:var(--sim-bg)] shadow-sm">
+  <section className="not-prose my-8 select-none overflow-hidden rounded-[var(--radius-panel)] border border-[var(--grid-line)] bg-[color:var(--sim-bg)]">
     <div className="flex flex-col gap-3 border-b border-[var(--grid-line)] bg-[color:var(--surface-elevated)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <h3 className="m-0 text-base font-semibold text-[color:var(--text-primary)]">{title}</h3>
@@ -117,14 +118,14 @@ const ForcePanel = ({ title, prompt, children, controls }: ForcePanelProps) => (
       </div>
       {controls && <div className="flex flex-wrap items-center gap-2">{controls}</div>}
     </div>
-    <div className="bg-[color:var(--surface-plot)] bg-[image:radial-gradient(circle_at_18%_16%,rgba(59,130,246,0.1),transparent_28%)]">
+    <div className="bg-[color:var(--surface-plot)]">
       {children}
     </div>
   </section>
 );
 
 const RangeControl = ({ label, value, min, max, step, unit = '', onChange }: RangeControlProps) => (
-  <label className="grid min-w-[9.5rem] gap-1 text-xs font-semibold uppercase tracking-wide text-[color:var(--text-muted)]">
+  <label className="grid min-w-[9.5rem] gap-1 text-sm text-[color:var(--text-muted)]">
     <span className="flex items-center justify-between gap-2">
       <span>{label}</span>
       <span className="font-mono text-[color:var(--text-primary)]">
@@ -147,7 +148,7 @@ const RangeControl = ({ label, value, min, max, step, unit = '', onChange }: Ran
 // A slider that sweeps several decades, so a soft spring and a nearly rigid one
 // are both within reach.
 const LogRangeControl = ({ label, value, min, max, onChange }: Omit<RangeControlProps, 'step' | 'unit'>) => (
-  <label className="grid min-w-[9.5rem] gap-1 text-xs font-semibold uppercase tracking-wide text-[color:var(--text-muted)]">
+  <label className="grid min-w-[9.5rem] gap-1 text-sm text-[color:var(--text-muted)]">
     <span className="flex items-center justify-between gap-2">
       <span>{label}</span>
       <span className="font-mono text-[color:var(--text-primary)]">{formatMagnitude(value)}</span>
@@ -166,9 +167,8 @@ const LogRangeControl = ({ label, value, min, max, onChange }: Omit<RangeControl
 );
 
 const Readout = ({ label, value }: { label: string; value: string }) => (
-  <div className="rounded-lg border border-[var(--grid-line)] bg-[color:color-mix(in_srgb,var(--surface-elevated)_88%,transparent)] px-3 py-2">
-    <div className="text-[0.68rem] font-semibold uppercase tracking-wide text-[color:var(--text-muted)]">{label}</div>
-    <div className="font-mono text-sm font-semibold text-[color:var(--text-primary)]">{value}</div>
+  <div className="w-fit bg-[color:var(--surface-plot)] px-1 text-sm text-[color:var(--text-muted)]">
+    {label}: <span className="font-semibold tabular-nums text-[color:var(--text-primary)]">{value}</span>
   </div>
 );
 
@@ -350,7 +350,7 @@ const FlexibleWall = ({
             <path
               d={springPath(outer, inner, 5, 4.5)}
               fill="none"
-              stroke={local > 1 ? '#0891b2' : '#94a3b8'}
+              stroke={local > 1 ? 'var(--accent-cyan)' : 'var(--text-muted)'}
               strokeWidth={local > 1 ? 2.4 : 1.8}
               strokeLinecap="round"
               opacity={0.48 + Math.min(local / 28, 0.42)}
@@ -404,6 +404,10 @@ export function ForceFreeNewt() {
   const [vectors, setVectors] = useState<TimedVector[]>([]);
 
   useEffect(() => {
+    // Newt would coast forever; wait for the first knock instead.
+    if (prefersReducedMotion()) {
+      bodyRef.current = { ...bodyRef.current, velocity: { x: 0, y: 0 }, angularVelocity: 0 };
+    }
     let frame = 0;
 
     const tick = (time: number) => {
@@ -1421,7 +1425,7 @@ export function FrictionForceNewt() {
         <>
           <RangeControl label="roughness" value={roughness} min={0.08} max={0.8} step={0.02} onChange={setRoughness} />
           <RangeControl label="weight" value={weightNewtons} min={5} max={25} step={1} unit=" N" onChange={setWeightNewtons} />
-          <label className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[color:var(--text-muted)]">
+          <label className="flex items-center gap-2 text-sm text-[color:var(--text-muted)]">
             <input
               type="checkbox"
               checked={unlocked}

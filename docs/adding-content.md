@@ -20,6 +20,8 @@ Register public learning pages in `src/data/modules/` (one file per domain, asse
 
 Top-level site defaults live in `src/data/site.ts`. Do not duplicate titles, descriptions, social image defaults, or canonical handling in individual layouts.
 
+Mechanics is divided into units (Motion, Forces, Energy) in `src/data/modules/mechanicsPath.ts`. Add a new mechanics lesson to its unit there. An activity that needs equipment or a recording goes in the unit's `labs`, paired with the lesson it belongs to: labs are listed with the unit and found by search, but Previous/Next skips them, so link to the lab from the lesson text. Any other module can gain `units` the same way once its list gets long. `npm run test:site` checks the order.
+
 Navigation is derived from module groups in `src/data/modules/` and `src/data/navigation.ts`. Prefer adding a page to an existing group before inventing a new navigation section. Every page registered here also becomes searchable in the site search palette (`src/data/searchIndex.ts` reads from the same module data) and appears in `sitemap.xml` — no separate registration needed for either.
 
 ## Content Conventions
@@ -57,13 +59,21 @@ Match the voice already established in pages like `src/pages/astronomy/orbits.md
 - Checkpoint questions (`QuestionSequence`) give every option — including the correct
   one — a short explanation, since that's what the reader sees after answering, not
   just a right/wrong flag. Keep incorrect options plausible, not silly.
+- A question can take a typed number instead: give it an `answer` (`value`, `unit`, and
+  optionally `tolerance`, 0.02 by default) and one `explanation` that works the problem.
+  Any unit that measures the same thing is accepted, so 135 kJ matches 135000 J. List the
+  likely wrong results in `mistakes`, each with a hint that does not give the answer
+  away. Leave out `unit` for a pure number. Known units are in
+  `src/lib/shared/numericAnswer.ts`.
 
 ## Verification
 
 For a content-only change, run:
 
 ```sh
+npm run audit:repo
 npm run build
+npm run audit:build
 ```
 
-For a content change with simulation or scoring behavior, also run the relevant domain test script or `npm run test:all`.
+For a content change with simulation or scoring behavior, also run `npm run test:all -- <domain>`, or `npm run test:all` for everything.

@@ -91,9 +91,9 @@ export function SIUnitDefinitions() {
         <table className="mx-auto min-w-[34rem] border-separate border-spacing-0 text-left text-sm">
           <thead>
             <tr>
-              <th className="border-b border-theme-grid px-4 py-3 font-semibold text-[var(--text-muted)]">Quantity</th>
-              <th className="border-b border-theme-grid px-4 py-3 font-semibold text-[var(--text-muted)]">SI unit</th>
-              <th className="border-b border-theme-grid px-4 py-3 font-semibold text-[var(--text-muted)]">Symbol</th>
+              <th className="border-b border-current px-4 py-3 font-semibold text-[var(--text-muted)]">Quantity</th>
+              <th className="border-b border-current px-4 py-3 font-semibold text-[var(--text-muted)]">SI unit</th>
+              <th className="border-b border-current px-4 py-3 font-semibold text-[var(--text-muted)]">Symbol</th>
             </tr>
           </thead>
           <tbody>
@@ -101,7 +101,7 @@ export function SIUnitDefinitions() {
               const isSelected = selected.id === unit.id;
               return (
                 <tr key={unit.id}>
-                  <td colSpan={3} className="border-b border-theme-grid p-0">
+                  <td colSpan={3} className="border-b border-current p-0">
                     <button
                       type="button"
                       aria-pressed={isSelected}
@@ -127,7 +127,7 @@ export function SIUnitDefinitions() {
 
       <section
         aria-live="polite"
-        className="mt-4 rounded-lg border border-theme-grid bg-[var(--surface-elevated)] px-4 py-4 shadow-sm"
+        className="mt-4 rounded-lg border border-current bg-[var(--surface-elevated)] px-4 py-4 shadow-sm"
       >
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <h3 className="m-0 text-base font-semibold">

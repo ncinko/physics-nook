@@ -8,7 +8,6 @@ import {
   velocityOfT,
 } from '../../lib/kinematics/sampleMotion';
 import { stripsUnder } from '../../lib/kinematics/areaStrips';
-import { withAlpha } from './plotShading';
 import { fixed } from '../../utils/format';
 import { ControlBar, Slider, Toggle } from '../shared/InlineControls';
 import { Readout } from '../shared/Readout';
@@ -43,7 +42,7 @@ const DOTS_UP_TO = 16;
 
 // Velocity keeps the green it has on the explorers above, so one quantity reads
 // as one colour down the whole page.
-const VELOCITY_GREEN = '#16a34a';
+const VELOCITY_GREEN = 'var(--accent-green)';
 
 const xPix = (t: number) => PAD.l + ((t - T_MIN) / (T_MAX - T_MIN)) * PLOT_W;
 const yPix = (v: number) => PAD.t + ((V_MAX - v) / (V_MAX - V_MIN)) * PLOT_H;
@@ -143,8 +142,10 @@ export default function AreaStrips() {
               y={yPix(Math.max(strip.height, 0))}
               width={Math.max(xPix(strip.to) - xPix(strip.from), 0)}
               height={Math.abs(yPix(strip.height) - yPix(0))}
-              fill={withAlpha(VELOCITY_GREEN, subtracts ? 0.12 : 0.28)}
-              stroke={withAlpha(VELOCITY_GREEN, subtracts ? 0.5 : 0.55)}
+              fill={VELOCITY_GREEN}
+              fillOpacity={subtracts ? 0.12 : 0.28}
+              stroke={VELOCITY_GREEN}
+              strokeOpacity={subtracts ? 0.5 : 0.55}
               strokeWidth="1"
               strokeDasharray={subtracts ? '4 4' : undefined}
             />

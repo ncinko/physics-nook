@@ -7,22 +7,9 @@ export const kinematicsModule: ModuleMeta = {
   navLabel: 'Kinematics',
   summary:
     'Position, velocity, acceleration, graph slopes, vector components, and motion challenges.',
-  audience: 'Self-learners building a first mechanics foundation.',
-  prerequisites: ['Graph reading', 'Signed numbers', 'Basic algebra with ratios'],
-  learningObjectives: [
-    'Interpret signed position, velocity, and acceleration in one dimension',
-    'Connect average and instantaneous velocity to slopes on a position-time graph',
-    'Connect acceleration to changes in velocity over time',
-    'Read displacement and change in velocity as signed areas under motion graphs',
-    'Apply the constant-acceleration equations to free fall with a = -g',
-    'Use acceleration controls to solve a stop-in-zones motion challenge',
-    'Break two-dimensional motion into horizontal and vertical components',
-  ],
-  status: 'active',
   navVisibility: 'hidden',
   cardEyebrow: 'Mechanics',
   accent: '#0f766e',
-  heroImage: '/social/physics-nook-card.svg',
   pages: [
     {
       id: 'kinematics-core',
@@ -36,7 +23,6 @@ export const kinematicsModule: ModuleMeta = {
         description:
           'Learn one-dimensional kinematics with interactive position, velocity, and acceleration graphs, signed areas, free fall, and a stop-in-zones challenge.',
         canonicalPath: '/kinematics',
-        image: '/social/physics-nook-card.svg',
       },
     },
     {
@@ -51,7 +37,6 @@ export const kinematicsModule: ModuleMeta = {
         description:
           'Walk the shape of a position or velocity graph in front of a Vernier motion detector and see how close you get.',
         canonicalPath: '/kinematics/motion-game',
-        image: '/social/physics-nook-card.svg',
       },
     },
     {
@@ -66,7 +51,6 @@ export const kinematicsModule: ModuleMeta = {
         description:
           'Learn two-dimensional kinematics with vector components, projectile motion, and interactive acceleration sandboxes.',
         canonicalPath: '/kinematics/two-dimensional',
-        image: '/social/physics-nook-card.svg',
       },
     },
     {
@@ -81,7 +65,6 @@ export const kinematicsModule: ModuleMeta = {
         description:
           'Time a rolling ball with two Vernier photogates, predict where it lands after leaving the table, then test your prediction.',
         canonicalPath: '/kinematics/photogate-launch',
-        image: '/social/physics-nook-card.svg',
       },
     },
     {
@@ -96,7 +79,6 @@ export const kinematicsModule: ModuleMeta = {
         description:
           'Measure real motion from a phone video. Mark the moving object frame by frame, set a distance scale and frame rate, plot position and velocity, and fit a quadratic to find the acceleration.',
         canonicalPath: '/kinematics/video-analysis',
-        image: '/social/physics-nook-card.svg',
       },
     },
   ],

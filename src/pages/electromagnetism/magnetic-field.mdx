@@ -21,6 +21,8 @@ import { electromagnetismPath } from '../../data/modules';
 
 <div id="page-content"></div>
 
+# Magnetic Field
+
 Magnetic fields arise from the motion of electric charge.  This motion could be the flow of current in a wire, the convection of molten metal in Earth, the spin of electrons inside a bar magnet, etc.  (Quantum mechanically, things are a bit more complex.)
 
 Unlike an electric field, which points straight toward or away from its source charge, a magnetic field *circulates*.  Its direction is perpendicular to both electric current and the line from the current to the point of interest.
@@ -220,7 +222,7 @@ The important feature is that the field falls off as $1/r^3$, much faster than t
 </ProblemSolvingSection>
 
 <QuestionSequence
-  client:load
+  client:visible={{ rootMargin: '600px' }}
   eyebrow="Magnetic Field Checkpoint"
   questions={[
     {

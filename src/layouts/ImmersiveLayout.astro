@@ -16,5 +16,9 @@ const { title, description, canonicalPath, image, noindex } = Astro.props;
   showNav={false}
   wrapMain={false}
 >
-  <slot />
+  {/* `contents` keeps the landmark without adding a box around the tool. */}
+  <main class="contents">
+    <h1 class="sr-only">{title}</h1>
+    <slot />
+  </main>
 </BaseLayout>

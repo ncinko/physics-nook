@@ -90,6 +90,7 @@ export interface ThemeColors {
   positive: string;
   negative: string;
   probe: string;
+  net: string;
 }
 
 export const themeColors = (): ThemeColors => ({
@@ -101,6 +102,7 @@ export const themeColors = (): ThemeColors => ({
   positive: getCssColor('--accent-red', '#dc2626'),
   negative: getCssColor('--accent-blue', '#2563eb'),
   probe: getCssColor('--accent-green', '#22c55e'),
+  net: getCssColor('--accent-amber', '#fb8c00'),
 });
 
 // Run `redraw` whenever the active theme changes, so static canvases (no

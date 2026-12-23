@@ -19,7 +19,6 @@ In `src/data/modules/<domain>.ts`, add an entry to that module's `pages` array
     title: 'Page Title',
     description: 'One sentence describing what the page teaches.',
     canonicalPath: '/<domain>/<page-slug>',
-    image: '/social/physics-nook-card.svg',
     // noindex: true, // only for hidden experiments — see docs/adding-content.md
   },
 },
@@ -28,9 +27,9 @@ In `src/data/modules/<domain>.ts`, add an entry to that module's `pages` array
 `canonicalPath` must match the page's route exactly (no trailing slash except `/`).
 
 If the domain is new, or the page belongs in a different nav grouping than its
-own module (see the `mechanicsPath` / `wavesAndOscillationsPath` composite groups
-in `src/data/modules/index.ts` for examples), also add it to the relevant
-`ModulePathGroup` there. Prefer reusing an existing group before creating one.
+own module (see `src/data/modules/mechanicsPath.ts`, which divides Mechanics into
+units, or `wavesAndOscillationsPath` in `src/data/modules/index.ts`), also add it to
+the relevant `ModulePathGroup` there. Prefer reusing an existing group before creating one.
 
 ## 2. Add an `InteractiveEntry` per mounted interactive
 
@@ -53,8 +52,9 @@ In `src/data/interactives.ts`, one entry per `InteractiveAnchor` on the page:
 ```sh
 npm run audit:repo   # route <-> metadata consistency
 npm run build        # for content-only changes
+npm run audit:build  # links, anchors, sitemap and drafts in the built site
 npm run check         # Astro type checking
 ```
 
 For a page with simulation or scoring logic, also run the relevant
-`npm run test:<domain>` script.
+tests with `npm run test:all -- <domain>`.

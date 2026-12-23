@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { cycloidPoint, cycloidVelocity } from '../../lib/rotation';
-import { Button, ControlBar, Slider, Toggle } from '../shared/InlineControls';
+import { Button, ControlBar, PlayButton, Slider, Toggle } from '../shared/InlineControls';
+import { useAutoplay } from '../shared/useReducedMotion';
 
 const VIEW_WIDTH = 640;
 const VIEW_HEIGHT = 300;
@@ -58,11 +59,12 @@ export default function WheelPointTracker() {
   const [omega, setOmega] = useState(3);
   const [rolling, setRolling] = useState(true);
   const [theta, setTheta] = useState(0);
+  const [playing, setPlaying] = useAutoplay();
   const lastFrameRef = useRef<number | null>(null);
   const traceRef = useRef<Point[]>([]);
 
   useEffect(() => {
-    if (omega === 0) {
+    if (omega === 0 || !playing) {
       lastFrameRef.current = null;
       return;
     }
@@ -86,7 +88,7 @@ export default function WheelPointTracker() {
 
     frameId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frameId);
-  }, [omega, rolling]);
+  }, [omega, rolling, playing]);
 
   const clearTrace = () => {
     traceRef.current = [];
@@ -284,6 +286,7 @@ export default function WheelPointTracker() {
       </svg>
 
       <ControlBar>
+        <PlayButton playing={playing} onToggle={() => setPlaying((value) => !value)} />
         <Slider
           label={<span>Angular speed <i>ω</i></span>}
           unit="rad/s"

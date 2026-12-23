@@ -46,7 +46,7 @@ To avoid clutter, the electric field vectors are only shown at points along the 
 <InteractiveAnchor id="gauss-law-explorer" />
 
 <SimulationBlock title="Gauss’ Law Explorer" description="Move charges and change the Gaussian surface. Compare enclosed charge with total electric flux.">
-  <GaussLawExplorer client:only="react" />
+  <GaussLawExplorer client:visible={{ rootMargin: '600px' }} />
 </SimulationBlock>
 
 Try these comparisons, watching both the enclosed charge and total flux values:
@@ -72,7 +72,7 @@ where $E$ is the field magnitude, $A$ is the area, $\theta$ is the angle between
 
 <InteractiveAnchor id="electric-flux-patch" />
 
-<ElectricFluxPatch client:load />
+<ElectricFluxPatch client:visible />
 
 When the normal points along the field, $\theta=0$ and $\Phi_E=EA$. When the field runs along the surface, $\theta=90^\circ$ and the flux is zero. Reversing the normal reverses the sign of the flux.
 
@@ -106,7 +106,7 @@ In a uniform field, a box has just as much inward flux as outward flux. Inspect 
 
 <InteractiveAnchor id="closed-surface-flux" />
 
-<ClosedSurfaceFlux client:load />
+<ClosedSurfaceFlux client:visible />
 
 The net flux is zero even though the field is nonzero on the surface and throughout the box. Zero net flux means the signed contributions cancel; it does not mean there is no field.
 
@@ -204,9 +204,11 @@ For positive $\lambda$, the field points away from the line; for negative $\lamb
     #### Solve
 
     $$
-    Q_{\mathrm{enclosed}}=(3-1)\,\text{nC}=2\times10^{-9}\,\text{C},
-    \qquad\Phi_E=\frac{2\times10^{-9}}{8.85\times10^{-12}}
+    \begin{gathered}
+    Q_{\mathrm{enclosed}}=(3-1)\,\text{nC}=2\times10^{-9}\,\text{C}, \\[0.6em]
+    \Phi_E=\frac{2\times10^{-9}}{8.85\times10^{-12}}
     \approx226\ \text{N}\cdot\text{m}^2/\text{C}.
+    \end{gathered}
     $$
 
     #### Check
@@ -226,9 +228,11 @@ For positive $\lambda$, the field points away from the line; for negative $\lamb
     #### Solve
 
     $$
-    Q_{\mathrm{enclosed}}=8\,\text{nC}\left(\frac{0.10}{0.20}\right)^3=1\,\text{nC},
-    \qquad E\approx\frac{(9\times10^9)(1\times10^{-9})}{(0.10)^2}
+    \begin{gathered}
+    Q_{\mathrm{enclosed}}=8\,\text{nC}\left(\frac{0.10}{0.20}\right)^3=1\,\text{nC}, \\[0.6em]
+    E\approx\frac{(9\times10^9)(1\times10^{-9})}{(0.10)^2}
     =900\,\text{N/C},
+    \end{gathered}
     $$
 
     directed radially outward.
@@ -263,7 +267,7 @@ For positive $\lambda$, the field points away from the line; for negative $\lamb
   </WorkedExampleCard>
 </ProblemSolvingSection>
 
-<QuestionSequence client:load eyebrow="Gauss’ Law Checkpoint" questions={[
+<QuestionSequence client:visible={{ rootMargin: '600px' }} eyebrow="Gauss’ Law Checkpoint" questions={[
   { id: 'gauss-field-and-surface', question: 'What happens when you draw a different Gaussian surface around the same fixed charges?', options: [
     { id: 'A', text: 'The physical electric field stays the same; the imaginary boundary samples it in different places.', isCorrect: true, explanation: 'The charges determine the field. Arrows and field lines represent it, while the Gaussian surface is a boundary chosen for measuring flux.' },
     { id: 'B', text: 'The electric field rearranges itself to match the new surface.', isCorrect: false, explanation: 'An imaginary boundary does not change the charges or their field. Its shape changes where we evaluate the field.' },

@@ -7,6 +7,7 @@ import {
   createGaussianPacket1D,
   createQuantum2DPreset,
   fftRadix2,
+  freeGaussianAt,
   probabilityInRegion1D,
   splitStep1D,
   totalProbability1D,
@@ -47,6 +48,18 @@ test('free split-step evolution conserves one-dimensional probability without ab
   }
 
   assert.ok(Math.abs(totalProbability1D(field) - initial) < 1e-8);
+});
+
+test('the exact free packet matches the split-step solver', () => {
+  const packet = { x0: -5, sigma: 0.7, k0: 2.4 };
+  const field = createGaussianPacket1D({ count: 1024, xMin: -20, xMax: 20, ...packet });
+  const potential = new Float64Array(field.count);
+  for (let index = 0; index < 300; index += 1) splitStep1D(field, potential, { dt: 0.01 });
+
+  for (let index = 0; index < field.count; index += 1) {
+    const { re, im } = freeGaussianAt(field.xMin + index * field.dx, 3, packet);
+    assert.ok(Math.hypot(field.re[index] - re, field.im[index] - im) < 1e-6);
+  }
 });
 
 test('absorbing mask only decreases total probability', () => {

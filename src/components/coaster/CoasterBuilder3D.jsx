@@ -497,6 +497,8 @@ export default function CoasterBuilder3D({ height = 820, className = "" }) {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     rendererRef.current = renderer;
 
+    renderer.domElement.setAttribute("role", "img");
+    renderer.domElement.setAttribute("aria-label", "3D view of the coaster track and train");
     mountRef.current.appendChild(renderer.domElement);
 
     // Lighting
@@ -1757,9 +1759,9 @@ export default function CoasterBuilder3D({ height = 820, className = "" }) {
             {/* Top Bar */}
             <div className="flex justify-between items-start pointer-events-auto">
               <div className="bg-white/85 backdrop-blur-md border border-white/60 shadow-[0_4px_20px_rgba(0,0,0,0.08)] px-6 py-4 rounded-2xl">
-                <h1 className="text-2xl font-black italic tracking-tighter text-blue-600">
+                <h3 className="m-0 text-2xl font-black italic tracking-tighter text-blue-600">
                   COASTER<span className="text-slate-800">BUILDER</span>
-                </h1>
+                </h3>
                 <div className="text-xs text-slate-500 font-mono mt-1 font-semibold">
                   {segments.length} SEGM • BUILD MODE
                 </div>
@@ -1782,7 +1784,7 @@ export default function CoasterBuilder3D({ height = 820, className = "" }) {
                   onClick={() => setSafetyOn((v) => !v)}
                   className={`flex items-center gap-2 px-4 py-3 rounded-xl backdrop-blur-md transition-all border shadow-sm ${
                     safetyOn
-                      ? "bg-green-600 text-white border-green-500"
+                      ? "bg-green-700 text-white border-green-700"
                       : "bg-red-600 text-white border-red-500"
                   }`}
                 >
@@ -1818,7 +1820,7 @@ export default function CoasterBuilder3D({ height = 820, className = "" }) {
                   <button
                     onClick={() => setShowTelemetry(false)}
                     aria-label="Close telemetry"
-                    className="text-slate-400 hover:text-red-500"
+                    className="text-slate-600 hover:text-red-500"
                   >
                     <Icon name="x" size={14} />
                   </button>
@@ -1828,7 +1830,7 @@ export default function CoasterBuilder3D({ height = 820, className = "" }) {
                   <div>
                     <div className="flex items-baseline justify-between mb-2">
                       <span className="text-xs font-bold uppercase text-slate-500">Energy</span>
-                      <span className="text-[10px] font-medium text-slate-400">J/kg</span>
+                      <span className="text-[10px] font-medium text-slate-600">J/kg</span>
                     </div>
                     <div className="flex items-stretch gap-3">
                       <div className="relative w-9 h-28 bg-slate-100 rounded-md border border-slate-200 overflow-hidden shrink-0">
@@ -1965,7 +1967,7 @@ export default function CoasterBuilder3D({ height = 820, className = "" }) {
 
               <button
                 onClick={clearTrack}
-                className="w-14 h-14 bg-white hover:bg-red-50 text-slate-400 hover:text-red-500 border border-slate-200 hover:border-red-200 rounded-xl flex items-center justify-center transition-all shadow-md text-xs font-bold"
+                className="w-14 h-14 bg-white hover:bg-red-50 text-slate-600 hover:text-red-500 border border-slate-200 hover:border-red-200 rounded-xl flex items-center justify-center transition-all shadow-md text-xs font-bold"
               >
                 CLR
               </button>
@@ -2001,13 +2003,13 @@ export default function CoasterBuilder3D({ height = 820, className = "" }) {
 
               <div className="flex gap-8 ml-2">
                 <div>
-                  <div className="text-[10px] text-slate-400 font-bold tracking-wider">SPEED</div>
+                  <div className="text-[10px] text-slate-600 font-bold tracking-wider">SPEED</div>
                   <div className="text-2xl font-mono font-bold text-slate-800">
                     {stats.velocity} <span className="text-sm text-slate-500">km/h</span>
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] text-slate-400 font-bold tracking-wider">TOTAL G</div>
+                  <div className="text-[10px] text-slate-600 font-bold tracking-wider">TOTAL G</div>
                   <div
                     className={`text-2xl font-mono font-bold ${
                       Math.abs(stats.gTotal) > 4 ? "text-red-500" : "text-slate-800"
@@ -2020,7 +2022,7 @@ export default function CoasterBuilder3D({ height = 820, className = "" }) {
             </div>
 
             {/* Tiny hint */}
-            <div className="pointer-events-none self-center mb-2 text-xs text-slate-600/80">
+            <div className="pointer-events-none self-center mb-2 text-xs text-slate-600">
               Drag to orbit • Scroll or pinch to zoom • Right-drag or two-finger drag to pan • WASD to move
             </div>
           </div>

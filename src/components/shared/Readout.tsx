@@ -23,7 +23,7 @@ interface ReadoutProps {
 function ReadoutRoot({ children, variant = 'panel', className = '' }: ReadoutProps) {
   const containerByVariant: Record<ReadoutVariant, string> = {
     panel:
-      'grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-3 rounded-lg border border-theme-grid bg-[var(--surface-elevated)] px-3 py-2 text-base',
+      'grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-3 rounded-lg border border-current bg-[var(--surface-elevated)] px-3 py-2 text-base',
     cards: 'grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-3',
     inline: 'flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm',
   };
@@ -70,7 +70,7 @@ export function ReadoutValue({ label, value, unit }: ReadoutValueProps) {
   const variant = useContext(VariantContext);
   if (variant === 'cards') {
     return (
-      <div className="flex flex-col gap-1 rounded-lg border border-theme-grid bg-[var(--surface-elevated)] px-3 py-2 shadow-sm">
+      <div className="flex flex-col gap-1 rounded-lg border border-current bg-[var(--surface-elevated)] px-3 py-2 shadow-sm">
         <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">{label}</span>
         <span className="text-lg font-semibold">
           {value}

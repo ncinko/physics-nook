@@ -8,7 +8,8 @@ Physics Nook is an Astro interactive physics textbook, plus a standalone Vite ga
 - `npm run dev:agent` - Astro site bound to `127.0.0.1:4321` for browser smoke tests; use `npm run dev:agent:alt` for port `4322`
 - `npm run check` - Astro type checking
 - `npm run audit:repo` - repo metadata, catalog, and cleanup guardrails
-- `npm run test:<domain>` - domain tests; run `npm run test:all` for the full suite
+- `npm run audit:build` - checks the built site in `dist/`: broken links and anchors, drafts in the sitemap or catalog, unlinked pages
+- `npm run test:all` - every test file, several at a time; `npm run test:all -- <domain>` for one folder
 - `npm run game:dev` / `npm run game:build` - standalone Vite game client
 - `npm run game:server` - Node WebSocket server
 

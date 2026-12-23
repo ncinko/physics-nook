@@ -7,21 +7,9 @@ export const wavesModule: ModuleMeta = {
   navLabel: 'Waves',
   summary:
     'Compare traveling waves, boundary reflections, standing waves, harmonics, musical pitch, and the spectrogram view of sound.',
-  audience: 'Self-learners building visual intuition for traveling waves.',
-  prerequisites: ['Basic graph reading', 'Ratios', 'Periodic motion vocabulary'],
-  learningObjectives: [
-    'Differentiate transverse and longitudinal motion',
-    'Relate amplitude, wavelength, period, and speed',
-    'Track how the medium moves differently from the wave pattern',
-    'Explain how superposition, reflection, and transmission satisfy boundary conditions',
-    'Connect standing-wave boundary conditions to harmonics and musical pitch',
-    'Read frequency, time, and level off a spectrogram, and explain why a shorter analysis window blurs frequency',
-  ],
-  status: 'active',
   navVisibility: 'menu',
   cardEyebrow: 'Core module',
   accent: '#2563eb',
-  heroImage: '/social/physics-nook-card.svg',
   pages: [
     {
       id: 'waves-core',
@@ -34,7 +22,6 @@ export const wavesModule: ModuleMeta = {
         description:
           'Explore wave propagation with interactive transverse and longitudinal wave comparisons.',
         canonicalPath: '/waves',
-        image: '/social/physics-nook-card.svg',
       },
     },
     {
@@ -49,7 +36,6 @@ export const wavesModule: ModuleMeta = {
         description:
           'Learn wave superposition, reflection, transmission, and why open pipe ends still reflect sound with an interactive boundary explorer.',
         canonicalPath: '/waves/reflection-transmission',
-        image: '/social/physics-nook-card.svg',
       },
     },
     {
@@ -64,7 +50,6 @@ export const wavesModule: ModuleMeta = {
         description:
           'Learn standing waves, harmonics, strings, air columns, and musical pitch with an interactive node-and-antinode explorer.',
         canonicalPath: '/waves/standing-waves',
-        image: '/social/physics-nook-card.svg',
       },
     },
     {
@@ -79,7 +64,6 @@ export const wavesModule: ModuleMeta = {
         description:
           'Learn to read a spectrogram with a live microphone display, example sounds, frequency and decibel measurements, and the time-frequency tradeoff.',
         canonicalPath: '/waves/spectrograms',
-        image: '/social/physics-nook-card.svg',
       },
     },
     {
@@ -94,7 +78,6 @@ export const wavesModule: ModuleMeta = {
         description:
           'Learn how additive synthesis builds musical timbre from harmonics with a playable piano keyboard, waveform display, and live spectrogram.',
         canonicalPath: '/waves/sound-synthesis',
-        image: '/social/physics-nook-card.svg',
       },
     },
   ],

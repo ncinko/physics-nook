@@ -11,7 +11,8 @@ import {
   surfaceY,
   type BallState,
 } from '../../lib/home/ballBowl';
-import { svgPoint, useInView, useReducedMotion } from './homeSimHooks';
+import { useReducedMotion } from '../shared/useReducedMotion';
+import { svgPoint, useInView } from './homeSimHooks';
 
 // Landing-page mechanics miniature: a ball in a U-shaped ramp. Pick it up, drop
 // or throw it, and watch it bounce and roll back and forth until it settles.

@@ -54,7 +54,7 @@ const FULLSCREEN_CHROME_PX = 260;
 // One quantity, one colour, matching the 2D hedgehog and the other kinematics
 // interactives: trajectories trace position in blue, velocity is green, and
 // acceleration is purple.
-const VELOCITY_COLOR = '#16a34a';
+const VELOCITY_COLOR = 'var(--accent-green)';
 
 const clamp = (value: number, min: number, max: number) =>
   Math.max(min, Math.min(max, value));
@@ -444,7 +444,7 @@ export default function ProjectileLauncher() {
     const muted = getCssColor('--text-muted', '#4b5563');
     const position = getCssColor('--accent-blue', '#2563eb');
     const red = getCssColor('--accent-red', '#ef4444');
-    const velocity = VELOCITY_COLOR;
+    const velocity = getCssColor('--accent-green', '#16a34a');
     const acceleration = getCssColor('--accent-purple', '#7e57c2');
 
     ctx.clearRect(0, 0, size.width, size.height);

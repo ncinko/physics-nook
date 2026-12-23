@@ -7,23 +7,9 @@ export const thermodynamicsModule: ModuleMeta = {
   navLabel: 'Thermodynamics',
   summary:
     'Systems, heat, work, entropy, and information viewed through energy bookkeeping and statistical reasoning.',
-  audience: 'Self-learners building a first bridge from mechanics into thermal and statistical physics.',
-  prerequisites: [
-    'Basic energy conservation',
-    'Comfort reading graphs and histograms',
-    'Algebra with logarithms and proportional reasoning',
-  ],
-  learningObjectives: [
-    'Describe systems, surroundings, equilibrium, state variables, temperature, and internal energy',
-    'Use one consistent first-law sign convention with work done by the system',
-    'Interpret entropy increase as a statistical tendency over microstates and macrostates',
-    'Connect thermodynamic entropy with missing information, Shannon entropy, bits, and erasure cost',
-  ],
-  status: 'active',
   navVisibility: 'hidden',
   cardEyebrow: 'Thermodynamics',
   accent: '#ea580c',
-  heroImage: '/social/physics-nook-card.svg',
   pages: [
     {
       id: 'thermodynamics-foundations',
@@ -37,7 +23,6 @@ export const thermodynamicsModule: ModuleMeta = {
         description:
           'Start the thermodynamics path with systems, state variables, thermal equilibrium, temperature, and internal energy.',
         canonicalPath: '/thermodynamics',
-        image: '/social/physics-nook-card.svg',
         noindex: true,
       },
     },
@@ -53,7 +38,6 @@ export const thermodynamicsModule: ModuleMeta = {
         description:
           'Learn the first law of thermodynamics with heat, work, sign conventions, and energy-ledger examples.',
         canonicalPath: '/thermodynamics/first-law',
-        image: '/social/physics-nook-card.svg',
         noindex: true,
       },
     },
@@ -69,7 +53,6 @@ export const thermodynamicsModule: ModuleMeta = {
         description:
           'Explore entropy through multiplicity, Boltzmann entropy, spontaneous processes, and the second law.',
         canonicalPath: '/thermodynamics/entropy',
-        image: '/social/physics-nook-card.svg',
         noindex: true,
       },
     },
@@ -85,7 +68,6 @@ export const thermodynamicsModule: ModuleMeta = {
         description:
           'Connect thermodynamic entropy with missing information, Shannon entropy, bit erasure, and Landauer principle.',
         canonicalPath: '/thermodynamics/information-entropy',
-        image: '/social/physics-nook-card.svg',
         noindex: true,
       },
     },

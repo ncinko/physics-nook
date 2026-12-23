@@ -1092,7 +1092,7 @@ export default function CaerbannogDefense({ onExit }: { onExit?: () => void }) {
 // --- Subcomponents ---------------------------------------------------------
 
 const primaryBtn =
-  'mt-4 rounded-lg border border-[var(--accent-blue)] bg-[var(--accent-blue)] px-4 py-2 text-sm font-semibold text-white transition hover:brightness-110';
+  'mt-4 rounded-lg border border-[var(--accent-blue)] bg-[var(--accent-blue)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] transition hover:brightness-110';
 const ghostBtn =
   'mt-4 rounded-lg border border-[var(--grid-line)] bg-[var(--bg-primary)] px-4 py-2 text-sm font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent-blue)]';
 

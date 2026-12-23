@@ -721,7 +721,7 @@ export default function PendulumPegGame() {
       >
         <a
           href="/oscillations"
-          className="pointer-events-auto inline-flex min-h-10 items-center gap-2 rounded-lg border border-theme-grid bg-[color-mix(in_srgb,var(--surface-elevated)_88%,transparent)] px-3 py-2 text-sm font-medium text-theme-text shadow-sm backdrop-blur transition-colors hover:border-theme-blue hover:text-theme-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-blue focus-visible:ring-offset-2 focus-visible:ring-offset-theme-bg"
+          className="pointer-events-auto inline-flex min-h-10 items-center gap-2 rounded-lg border border-current bg-[color-mix(in_srgb,var(--surface-elevated)_88%,transparent)] px-3 py-2 text-sm font-medium text-[var(--text-primary)] shadow-sm backdrop-blur transition-colors hover:border-[var(--accent-blue)] hover:text-[var(--accent-blue)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-primary)]"
           onPointerDown={(event) => event.stopPropagation()}
         >
           <span aria-hidden="true">&larr;</span>
@@ -733,15 +733,15 @@ export default function PendulumPegGame() {
           className="pointer-events-auto flex flex-wrap justify-end gap-2"
           onPointerDown={(event) => event.stopPropagation()}
         >
-          <div className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-theme-grid bg-[color-mix(in_srgb,var(--surface-elevated)_84%,transparent)] px-3 py-2 text-sm font-semibold shadow-sm backdrop-blur">
+          <div className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-current bg-[color-mix(in_srgb,var(--surface-elevated)_84%,transparent)] px-3 py-2 text-sm font-semibold shadow-sm backdrop-blur">
             <MapPin className="h-4 w-4 text-orange-600" aria-hidden="true" />
             <span>{phaseLabel[snapshot.phase]}</span>
           </div>
-          <div className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-theme-grid bg-[color-mix(in_srgb,var(--surface-elevated)_84%,transparent)] px-3 py-2 text-sm font-semibold shadow-sm backdrop-blur">
+          <div className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-current bg-[color-mix(in_srgb,var(--surface-elevated)_84%,transparent)] px-3 py-2 text-sm font-semibold shadow-sm backdrop-blur">
             <Target className="h-4 w-4 text-red-600" aria-hidden="true" />
             <span>{formatPixels(snapshot.score)}</span>
           </div>
-          <div className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-theme-grid bg-[color-mix(in_srgb,var(--surface-elevated)_84%,transparent)] px-3 py-2 text-sm font-semibold shadow-sm backdrop-blur">
+          <div className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-current bg-[color-mix(in_srgb,var(--surface-elevated)_84%,transparent)] px-3 py-2 text-sm font-semibold shadow-sm backdrop-blur">
             <Trophy className="h-4 w-4 text-amber-600" aria-hidden="true" />
             <span>{formatPixels(snapshot.best)}</span>
           </div>
@@ -751,13 +751,13 @@ export default function PendulumPegGame() {
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center p-4 sm:p-6">
         <div
           data-testid="pendulum-peg-toolbar"
-          className="pointer-events-auto flex w-full max-w-xl flex-wrap items-center justify-center gap-2 rounded-lg border border-theme-grid bg-[color-mix(in_srgb,var(--surface-elevated)_88%,transparent)] p-2 shadow-sm backdrop-blur"
+          className="pointer-events-auto flex w-full max-w-xl flex-wrap items-center justify-center gap-2 rounded-lg border border-current bg-[color-mix(in_srgb,var(--surface-elevated)_88%,transparent)] p-2 shadow-sm backdrop-blur"
           onPointerDown={(event) => event.stopPropagation()}
         >
           <button
             type="button"
             data-testid="pendulum-peg-release"
-            className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md border border-theme-grid bg-[var(--bg-primary)] px-3 text-sm font-semibold text-theme-text transition-colors hover:border-theme-blue hover:text-theme-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-blue disabled:cursor-not-allowed disabled:opacity-45 sm:flex-none"
+            className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md border border-current bg-[var(--bg-primary)] px-3 text-sm font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-blue)] hover:text-[var(--accent-blue)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)] disabled:cursor-not-allowed disabled:opacity-45 sm:flex-none"
             onClick={releasePendulum}
             disabled={releaseDisabled}
             title="Release pendulum"
@@ -768,7 +768,7 @@ export default function PendulumPegGame() {
           <button
             type="button"
             data-testid="pendulum-peg-snip"
-            className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md border border-theme-grid bg-[var(--bg-primary)] px-3 text-sm font-semibold text-theme-text transition-colors hover:border-theme-red hover:text-theme-red focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-red disabled:cursor-not-allowed disabled:opacity-45 sm:flex-none"
+            className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md border border-current bg-[var(--bg-primary)] px-3 text-sm font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-red)] hover:text-[var(--accent-red)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-red)] disabled:cursor-not-allowed disabled:opacity-45 sm:flex-none"
             onClick={() => cutString()}
             disabled={snipDisabled}
             title="Snip string"
@@ -779,7 +779,7 @@ export default function PendulumPegGame() {
           <button
             type="button"
             data-testid="pendulum-peg-reset"
-            className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md border border-theme-grid bg-[var(--bg-primary)] px-3 text-sm font-semibold text-theme-text transition-colors hover:border-theme-blue hover:text-theme-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-blue sm:flex-none"
+            className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md border border-current bg-[var(--bg-primary)] px-3 text-sm font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-blue)] hover:text-[var(--accent-blue)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)] sm:flex-none"
             onClick={resetAttempt}
             title="Reset"
           >

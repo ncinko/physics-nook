@@ -275,6 +275,15 @@ export const interactiveEntries: InteractiveEntry[] = [
     tags: ['kinematics', 'graphs', 'acceleration', 'area'],
   },
   {
+    id: 'toss-velocity',
+    title: 'Predict a Toss: Velocity',
+    description: 'Sketch the velocity of a ball thrown straight up, then run the throw and compare.',
+    href: '/kinematics#toss-velocity',
+    module: 'Mechanics',
+    kind: 'inline',
+    tags: ['kinematics', 'graphs', 'velocity', 'free fall', 'prediction'],
+  },
+  {
     id: 'area-strips',
     title: 'Area Strips',
     description:
@@ -487,6 +496,15 @@ export const interactiveEntries: InteractiveEntry[] = [
     tags: ['energy', 'kinetic', 'potential'],
   },
   {
+    id: 'toss-energy',
+    title: 'Predict a Toss: Energy',
+    description: 'Sketch the kinetic energy of a ball thrown straight up from its potential energy, then run the throw and compare.',
+    href: '/energy#toss-energy',
+    module: 'Mechanics',
+    kind: 'inline',
+    tags: ['energy', 'conservation', 'graphs', 'prediction'],
+  },
+  {
     id: 'coaster-builder',
     title: 'Coaster Builder',
     description: 'Build a 3D roller coaster, release the train, and read speed, g-forces, and the kinetic/potential energy ledger live.',
@@ -503,6 +521,15 @@ export const interactiveEntries: InteractiveEntry[] = [
     module: 'Relativity',
     kind: 'standalone',
     tags: ['spacetime', 'light cones', 'relativity'],
+  },
+  {
+    id: 'momentum-energy-explorer',
+    title: 'Relativistic Momentum and Energy',
+    description: 'Compare relativistic momentum and energy with the classical formulas as a particle nears the speed of light.',
+    href: '/relativity/momentum-energy#momentum-energy-explorer',
+    module: 'Relativity',
+    kind: 'inline',
+    tags: ['momentum', 'energy', 'relativity'],
   },
   {
     id: 'equivalence-elevator',
@@ -588,7 +615,7 @@ export const interactiveEntries: InteractiveEntry[] = [
   {
     id: 'wave-propagation',
     title: 'Wave Propagation Explorer',
-    description: 'Adjust amplitude, wavelength, and frequency for traveling waves.',
+    description: 'Change the amplitude and frequency of a traveling wave, or the wave speed of its medium, and see how the wavelength responds.',
     href: '/waves#wave-propagation',
     module: 'Waves',
     kind: 'standalone',

@@ -7,20 +7,9 @@ export const rotationModule: ModuleMeta = {
   navLabel: 'Rotation',
   summary:
     'Angular kinematics, torque and moment of inertia, rolling motion, and angular momentum, then a step into rotating reference frames and the centrifugal and Coriolis effects.',
-  audience: 'Self-learners extending Newtonian dynamics into rotation and non-inertial frames.',
-  prerequisites: ['Forces and Newton’s second law', 'Vectors in two dimensions', 'Circular motion basics'],
-  learningObjectives: [
-    'Relate angular position, velocity, and acceleration to their linear analogs through s = rθ and v = rω',
-    'Relate torque, moment of inertia, and angular acceleration through τ = Iα',
-    'Split the kinetic energy of rolling between translation and rotation, and predict races down an incline',
-    'Apply conservation of angular momentum when the moment of inertia changes',
-    'Distinguish centripetal force from the apparent centrifugal and Coriolis effects in a rotating frame',
-  ],
-  status: 'active',
   navVisibility: 'hidden',
   cardEyebrow: 'Rotational dynamics',
   accent: '#16a34a',
-  heroImage: '/social/physics-nook-card.svg',
   pages: [
     {
       id: 'rotation-core',
@@ -34,7 +23,6 @@ export const rotationModule: ModuleMeta = {
         description:
           'Learn rotational dynamics with interactive torque, moment of inertia, angular momentum, and physical pendulum simulations.',
         canonicalPath: '/rotation',
-        image: '/social/physics-nook-card.svg',
         noindex: true,
       },
     },
@@ -50,7 +38,6 @@ export const rotationModule: ModuleMeta = {
         description:
           'Learn angular position, velocity, and acceleration with interactive rolling-wheel and spin-up graphers connecting θ, ω, and α to their linear analogs.',
         canonicalPath: '/rotation/angular-kinematics',
-        image: '/social/physics-nook-card.svg',
         noindex: true,
       },
     },
@@ -66,7 +53,6 @@ export const rotationModule: ModuleMeta = {
         description:
           'Explore torque, lever arms, and moment of inertia with interactive explorers, then connect them through Newton’s second law for rotation, τ = Iα.',
         canonicalPath: '/rotation/torque-and-inertia',
-        image: '/social/physics-nook-card.svg',
         noindex: true,
       },
     },
@@ -82,7 +68,6 @@ export const rotationModule: ModuleMeta = {
         description:
           'Race a hoop, disk, and spheres down an interactive incline to see rolling without slipping and how kinetic energy splits between translation and rotation.',
         canonicalPath: '/rotation/rolling-and-energy',
-        image: '/social/physics-nook-card.svg',
         noindex: true,
       },
     },
@@ -98,7 +83,6 @@ export const rotationModule: ModuleMeta = {
         description:
           'Learn angular momentum L = Iω with an interactive figure-skater spin and rotational collisions showing conservation when net external torque is zero.',
         canonicalPath: '/rotation/angular-momentum',
-        image: '/social/physics-nook-card.svg',
         noindex: true,
       },
     },
@@ -114,7 +98,6 @@ export const rotationModule: ModuleMeta = {
         description:
           'Distinguish real centripetal force from the apparent centrifugal and Coriolis effects in a rotating reference frame, with an interactive rotating spaceship.',
         canonicalPath: '/rotation/rotating-frames',
-        image: '/social/physics-nook-card.svg',
         noindex: true,
       },
     },

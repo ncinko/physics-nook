@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
 } from 'react';
@@ -16,6 +17,8 @@ import {
   voyageLevels,
   type Rect,
 } from '../../lib/math/vectorVoyage';
+import { Button, ControlBar, Segmented } from '../shared/InlineControls';
+import { arrowKeyStep } from '../shared/KeyboardHandles';
 import { BunnySprite } from './BunnySprite';
 
 const VIEW_WIDTH = 640;
@@ -30,13 +33,14 @@ const PLOT_HEIGHT = GRID_UNIT * (GRID_MAX_Y - GRID_MIN_Y);
 const VIEW_HEIGHT = PLOT_HEIGHT + GRID_MARGIN * 2;
 
 const COLORS = {
-  path: '#2563eb',
-  start: '#475569',
-  target: '#d97706',
+  path: 'var(--accent-blue)',
+  start: 'var(--text-muted)',
+  target: 'var(--accent-amber)',
+  carrot: '#ea580c',
   hedge: '#15803d',
-  success: '#16a34a',
-  invalid: '#dc2626',
-  muted: '#64748b',
+  success: 'var(--accent-green)',
+  invalid: 'var(--accent-red)',
+  muted: 'var(--text-muted)',
   carrotLeaf: '#16a34a',
   burrow: '#92400e',
 };
@@ -67,6 +71,8 @@ export function VectorVoyage() {
   const [levelIndex, setLevelIndex] = useState(0);
   const [moves, setMoves] = useState<Vector2[]>([]);
   const [invalidTip, setInvalidTip] = useState<Vector2 | null>(null);
+  // Where the next hop would land, for a reader steering with the arrow keys.
+  const [aim, setAim] = useState<Vector2 | null>(null);
   const playTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const level = voyageLevels[levelIndex];
@@ -86,6 +92,7 @@ export function VectorVoyage() {
   const rafRef = useRef<number | null>(null);
 
   const stopPlayback = useCallback(() => {
+    setAim(null);
     if (playTimer.current) {
       clearTimeout(playTimer.current);
       playTimer.current = null;
@@ -156,12 +163,8 @@ export function VectorVoyage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current.x, current.y]);
 
-  const handleBoardClick = (event: PointerEvent<SVGSVGElement>) => {
-    if (reached) {
-      return;
-    }
+  const hopTo = (tip: Vector2) => {
     stopPlayback();
-    const tip = pointerToWorld(event);
     if (tip.x === current.x && tip.y === current.y) {
       return;
     }
@@ -171,6 +174,34 @@ export function VectorVoyage() {
     }
     setInvalidTip(null);
     setMoves((prev) => [...prev, subtract(tip, current)]);
+  };
+
+  const handleBoardClick = (event: PointerEvent<SVGSVGElement>) => {
+    if (!reached) hopTo(pointerToWorld(event));
+  };
+
+  const handleBoardKey = (event: KeyboardEvent<SVGSVGElement>) => {
+    if (event.key === 'Backspace') {
+      event.preventDefault();
+      undo();
+      return;
+    }
+    if (reached) return;
+    if ((event.key === 'Enter' || event.key === ' ') && aim) {
+      event.preventDefault();
+      hopTo(aim);
+      return;
+    }
+    const step = arrowKeyStep(event);
+    if (!step) return;
+    setInvalidTip(null);
+    setAim((point) => {
+      const from = point ?? current;
+      return {
+        x: clamp(from.x + step.x / 2, GRID_MIN_X, GRID_MAX_X),
+        y: clamp(from.y + step.y / 2, GRID_MIN_Y, GRID_MAX_Y),
+      };
+    });
   };
 
   const undo = () => {
@@ -198,39 +229,30 @@ export function VectorVoyage() {
   };
 
   return (
-    <section className="not-prose my-8 overflow-hidden rounded-2xl border border-[var(--grid-line)] bg-[var(--sim-bg)] p-4 text-[var(--text-primary)] shadow-sm">
+    <section className="not-prose my-8 overflow-hidden rounded-[var(--radius-panel)] border border-[var(--grid-line)] bg-[var(--sim-bg)] p-4 text-[var(--text-primary)]">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="m-0 text-lg font-semibold">Bunny Hops</h3>
           <p className="mt-1 mb-0 text-sm leading-6 text-[var(--text-muted)]">
-            Click to hop from the burrow to the carrot. Each successive hop adds an additional vector to the sum.
+            Click to hop from the burrow to the carrot, or aim with the arrow keys and press Enter. Each hop adds another vector to the sum.
           </p>
         </div>
-        <div className="inline-flex rounded-lg border border-[var(--grid-line)] bg-[var(--bg-primary)] p-1">
-          {voyageLevels.map((entry, index) => (
-            <button
-              key={entry.id}
-              type="button"
-              onClick={() => setLevelIndex(index)}
-              aria-pressed={index === levelIndex}
-              className="rounded-md px-3 py-1.5 text-sm font-semibold text-[var(--text-muted)] aria-pressed:bg-[var(--accent-blue)] aria-pressed:text-white"
-            >
-              {index + 1}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Level"
+          value={levelIndex}
+          onChange={setLevelIndex}
+          options={voyageLevels.map((_entry, index) => ({ value: index, label: String(index + 1) }))}
+        />
       </div>
 
       <div className="grid gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          
-        </div>
-
         <svg
           viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
-          role="img"
-          aria-label={`Bunny hop puzzle: ${level.name}`}
-          className="block h-auto w-full rounded-lg border border-[var(--grid-line)] bg-[var(--surface-plot)] shadow-sm"
+          role="application"
+          tabIndex={0}
+          aria-label={`Bunny hop puzzle: ${level.name}. The carrot is at ${formatVector(level.target)}. Arrow keys aim the next hop, Enter hops, Backspace undoes.`}
+          onKeyDown={handleBoardKey}
+          className="block h-auto w-full rounded-[var(--radius-control)] border border-[var(--grid-line)] bg-[var(--surface-plot)] outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--accent-blue)]"
           style={{ touchAction: 'none', cursor: reached ? 'default' : 'crosshair' }}
           onPointerDown={handleBoardClick}
         >
@@ -259,6 +281,7 @@ export function VectorVoyage() {
             />
           )}
 
+          {aim && <AimMark start={current} end={aim} />}
           {invalidTip && <BlockedHint start={current} end={invalidTip} />}
 
           <Burrow point={level.start} />
@@ -286,68 +309,49 @@ export function VectorVoyage() {
         </p>
 
         {reached && (
-          <p
-            className="m-0 rounded-lg border px-3 py-2 text-sm font-semibold"
-            style={{
-              color: COLORS.success,
-              borderColor: COLORS.success,
-              background: 'color-mix(in srgb, #16a34a 12%, var(--bg-primary))',
-            }}
-          >
+          <p className="m-0 text-sm font-semibold" role="status" style={{ color: COLORS.success }}>
             Munch! Those {moves.length} {moves.length === 1 ? 'hop' : 'hops'} sum to a single
             net displacement of {formatVector(net)}.
           </p>
         )}
 
         {!reached && invalidTip && (
-          <p className="m-0 text-sm font-semibold" style={{ color: COLORS.invalid }}>
+          <p className="m-0 text-sm font-semibold" role="status" style={{ color: COLORS.invalid }}>
             That hop crashes into a hedge. Pick a waypoint that hops around it.
           </p>
         )}
 
-        <div className="flex flex-wrap gap-2">
-          <ControlButton onClick={undo} disabled={moves.length === 0}>
+        <p className="sr-only" aria-live="polite">{aim ? `Aiming at ${formatVector(aim)}` : ``}</p>
+
+        <ControlBar align="start">
+          <Button type="button" variant="secondary" onClick={undo} disabled={moves.length === 0}>
             Undo hop
-          </ControlButton>
-          <ControlButton onClick={resetLevel} disabled={moves.length === 0}>
+          </Button>
+          <Button type="button" variant="secondary" onClick={resetLevel} disabled={moves.length === 0}>
             Reset
-          </ControlButton>
-          <ControlButton onClick={showRoute}>Show a route</ControlButton>
+          </Button>
+          <Button type="button" variant="secondary" onClick={showRoute}>Show a route</Button>
           {reached && levelIndex < voyageLevels.length - 1 && (
-            <ControlButton onClick={() => setLevelIndex((index) => index + 1)} primary>
+            <Button type="button" onClick={() => setLevelIndex((index) => index + 1)}>
               Next level
-            </ControlButton>
+            </Button>
           )}
-        </div>
+        </ControlBar>
       </div>
     </section>
   );
 }
 
-function ControlButton({
-  onClick,
-  disabled,
-  primary,
-  children,
-}: {
-  onClick: () => void;
-  disabled?: boolean;
-  primary?: boolean;
-  children: ReactNode;
-}) {
+/** The hop the arrow keys are lining up, before Enter takes it. */
+function AimMark({ start, end }: { start: Vector2; end: Vector2 }) {
+  const from = toScreen(start);
+  const to = toScreen(end);
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={`rounded-lg border px-3 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
-        primary
-          ? 'border-[var(--accent-blue)] bg-[var(--accent-blue)] text-white'
-          : 'border-[var(--grid-line)] bg-[var(--bg-primary)] text-[var(--text-primary)] hover:border-[var(--accent-blue)]'
-      }`}
-    >
-      {children}
-    </button>
+    <g stroke={COLORS.path} strokeWidth="2" fill="none" pointerEvents="none">
+      <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} strokeDasharray="5 5" />
+      <circle cx={to.x} cy={to.y} r="9" />
+      <path d={`M ${to.x - 14} ${to.y} h 8 M ${to.x + 6} ${to.y} h 8 M ${to.x} ${to.y - 14} v 8 M ${to.x} ${to.y + 6} v 8`} />
+    </g>
   );
 }
 
@@ -517,7 +521,7 @@ function Carrot({ point, reached }: { point: Vector2; reached: boolean }) {
     <g opacity={reached ? 0.4 : 1}>
       <polygon
         points={`${screen.x - 7},${topY} ${screen.x + 7},${topY} ${screen.x},${tipY}`}
-        fill={reached ? COLORS.success : COLORS.target}
+        fill={reached ? COLORS.success : COLORS.carrot}
       />
       <path
         d={`M ${screen.x} ${topY} l -7 -8 M ${screen.x} ${topY} l 0 -11 M ${screen.x} ${topY} l 7 -8`}

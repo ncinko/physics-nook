@@ -16,6 +16,7 @@ import { hedgehogGait } from '../../lib/kinematics/hedgehogGait';
 import { HedgehogSprite } from './HedgehogSprite';
 import { HEDGEHOG_CELL_H } from './hedgehogSheet';
 import StopwatchDial from './StopwatchDial';
+import { useAutoplay } from '../shared/useReducedMotion';
 
 // The sample motion enters at x = 0 and leaves at x = 10, turning twice along
 // the way, so the ruler is exactly the ten metres it covers.
@@ -46,7 +47,7 @@ const TREND_PHRASE = {
 
 export default function MotionOpener() {
   const [t, setT] = useState(SAMPLE_T_MIN);
-  const [playing, setPlaying] = useState(true);
+  const [playing, setPlaying] = useAutoplay();
   // The viewBox tracks the rendered CSS width so one SVG unit is one CSS pixel,
   // which keeps the sprite on exact pixel boundaries.
   const [width, setWidth] = useState(920);
@@ -74,16 +75,6 @@ export default function MotionOpener() {
     observer.observe(element);
 
     return () => observer.disconnect();
-  }, []);
-
-  // Honour a reduced-motion preference by opening paused rather than running.
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) {
-      return;
-    }
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setPlaying(false);
-    }
   }, []);
 
   useEffect(() => {

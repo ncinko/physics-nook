@@ -82,8 +82,6 @@ So far the bunny's hops have been pure numbers on a grid. In physics a vector al
 
 The power of the vector formalism is that the *algebra never changes*. Adding components, scaling, and decomposing into $\hat{\imath}$ and $\hat{\jmath}$ work identically no matter what the arrow represents. The units simply ride along inside the magnitude:
 
-<div className="my-6 flex justify-center [&_table]:!my-0 [&_table]:!w-auto [&_th]:!px-6 [&_td]:!px-6">
-
 | Quantity | Symbol | Example units |
 | --- | --- | --- |
 | Displacement | $\vec{d}$ | $\text{m}$ |
@@ -91,8 +89,6 @@ The power of the vector formalism is that the *algebra never changes*. Adding co
 | Acceleration | $\vec{a}$ | $\text{m/s}^2$ |
 | Force | $\vec{F}$ | $\text{N} = \text{kg·m/s}^2$ |
 | Electric field | $\vec{E}$ | $\text{N/C}$ |
-
-</div>
 
 Scaling even respects the units. Multiplying a velocity $\vec{v}$ (in $\text{m/s}$) by a time $t$ (a scalar in $\text{s}$) gives a displacement in meters, $\vec{d} = \vec{v}\,t$ — the seconds cancel just as they would in ordinary arithmetic, while the *direction* of the velocity is preserved. 
 
@@ -151,7 +147,7 @@ Outside of kinematics, vector reasoning can be applied to forces on a free-body 
 </ProblemSolvingSection>
 
 <QuestionSequence
-  client:load
+  client:visible={{ rootMargin: '600px' }}
   eyebrow="More Vectors Checkpoint"
   questions={[
     {

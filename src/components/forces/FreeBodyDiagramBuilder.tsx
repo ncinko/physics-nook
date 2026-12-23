@@ -26,7 +26,7 @@ const COLOR_BY_KIND: Record<ForceKind, string> = {
   tension: FORCE_COLORS.tension,
   friction: FORCE_COLORS.friction,
   applied: FORCE_COLORS.applied,
-  bogus: '#64748b',
+  bogus: 'var(--text-muted)',
 };
 
 /**
@@ -185,7 +185,7 @@ export default function FreeBodyDiagramBuilder() {
               color={COLOR_BY_KIND[candidate.kind]}
               label={candidate.arrowLabel || '?'}
               labelBounds={VIEW}
-              opacity={checked && evaluation.extra.includes(candidate.id) ? 0.55 : 1}
+              opacity={checked && evaluation.extra.includes(candidate.id) ? 0.75 : 1}
             />
           ))}
         </svg>
@@ -208,7 +208,7 @@ export default function FreeBodyDiagramBuilder() {
       </div>
 
       {checked && (
-        <div className="grid gap-2 rounded-lg border border-theme-grid bg-[var(--surface-elevated)] px-4 py-3">
+        <div className="grid gap-2 rounded-lg border border-current bg-[var(--surface-elevated)] px-4 py-3">
           <p className="m-0 font-semibold text-[color:var(--text-primary)]">
             {evaluation.correct
               ? 'That is the complete diagram.'

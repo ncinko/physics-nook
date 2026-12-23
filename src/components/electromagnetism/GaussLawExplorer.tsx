@@ -214,7 +214,7 @@ export default function GaussLawExplorer() {
     </ControlBar>
     {unavailable ? <p className="my-8 text-center" role="status">The 3D scene needs WebGL. The controls and flux readouts below still work.</p> :
       <div ref={hostRef} className="relative my-2 aspect-[3/2] min-h-[280px] max-h-[520px] w-full overflow-hidden rounded-lg bg-[var(--surface-plot)]">
-        {detailsOpen && inspectPatches && hover && <div role="tooltip" className="pointer-events-none absolute rounded border border-theme-grid bg-[var(--surface-elevated)] px-2 py-1 text-xs"
+        {detailsOpen && inspectPatches && hover && <div role="tooltip" className="pointer-events-none absolute rounded border border-current bg-[var(--surface-elevated)] px-2 py-1 text-xs"
           style={{ left: hover.x, top: hover.y }}>E · n̂ ≈ {formatFlux(hover.density)} N/C</div>}
       </div>}
     <ControlBar className="mb-3">

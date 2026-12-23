@@ -2,13 +2,11 @@
 layout: ../../layouts/TextbookLayout.astro
 ---
 
-import SimulationBlock from '../../components/layout/SimulationBlock.astro';
 import QuestionSequence from '../../components/interactive/QuestionSequence.jsx';
 import ModuleHero from '../../components/modules/ModuleHero.astro';
 import ProblemSolvingSection from '../../components/textbook/ProblemSolvingSection.astro';
 import WorkedExampleCard from '../../components/textbook/WorkedExampleCard.astro';
 import WavePacketMeasurementInline from '../../components/quantum/WavePacketMeasurementInline.jsx';
-import WavefunctionMixer from '../../components/quantum/WavefunctionMixer.jsx';
 import InteractiveAnchor from '../../components/interactive/InteractiveAnchor.astro';
 import { quantumModuleMeta } from '../../data/modules';
 
@@ -47,7 +45,7 @@ $$
 
 <WavePacketMeasurementInline client:visible />
 
-## Normalization and Probablity
+## Normalization and Probability
 
 If a particle must be found somewhere, then the total probability must add to $1$. In continuous language, that becomes
 
@@ -186,7 +184,7 @@ $$
 </ProblemSolvingSection>
 
 <QuestionSequence
-  client:load
+  client:visible={{ rootMargin: '600px' }}
   eyebrow="Wavefunctions Checkpoint"
   questions={[
     {

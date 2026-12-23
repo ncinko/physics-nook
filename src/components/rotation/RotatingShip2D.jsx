@@ -1,5 +1,6 @@
 // src/components/RotatingShip2D.js
 import React, { useRef, useEffect, useState } from "react";
+import { useAutoplay } from "../shared/useReducedMotion";
 
 /**
  * RotatingShip2D — rotating reference frame visualizer
@@ -22,7 +23,7 @@ export default function RotatingShip2D() {
   const [size, setSize] = useState({ w: 900, h: 620 });
 
   // ---------- sim flags ----------
-  const [running, setRunning] = useState(true);
+  const [running, setRunning] = useAutoplay();
   const [frame, setFrame] = useState("ship"); // "ship" | "star"
   const [showCoriolis, setShowCoriolis] = useState(true);
   const [showCentrifugal, setShowCentrifugal] = useState(true);
@@ -812,7 +813,7 @@ export default function RotatingShip2D() {
             boxShadow: "0 12px 26px rgba(0,0,0,0.35)",
           }}
         >
-          <canvas ref={canvasRef} />
+          <canvas ref={canvasRef} role="img" aria-label="A ball thrown inside a rotating ship, with the path drawn as the crew sees it" />
         </div>
       </div>
     </div>

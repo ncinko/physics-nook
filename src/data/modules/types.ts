@@ -19,8 +19,6 @@ export interface ModuleMeta {
   summary: string;
   navVisibility: ModuleNavVisibility;
   cardEyebrow: string;
-  accent: string;
-  featured?: boolean;
   pages: ModulePage[];
 }
 

@@ -24,6 +24,19 @@ Mechanics is divided into units (Motion, Forces, Energy) in `src/data/modules/me
 
 Navigation is derived from module groups in `src/data/modules/` and `src/data/navigation.ts`. Prefer adding a page to an existing group before inventing a new navigation section. Every page registered here also becomes searchable in the site search palette (`src/data/searchIndex.ts` reads from the same module data) and appears in `sitemap.xml` — no separate registration needed for either.
 
+## Home Page Picture
+
+A module that appears in the menu shows up on the home page by itself, as a plain stretch of the ink line with its name, and in the Contents list. To give it a picture:
+
+1. Add a component to `src/components/home/stations/` and list it in `src/components/home/HomeStation.tsx` under the module's `id`.
+2. Draw inside `Station`, on a stage 320 units wide and 180 high. The line enters and leaves at `LINE_Y`; pass `lineAround(from, to)` where the picture draws that part itself.
+3. Animate with `useSimLoop` and drag with `useStageDrag` (`homeSimHooks.ts`). The loop pauses off screen, stops when the picture comes to rest, and waits for a touch when the reader asks for less motion.
+4. Multiply anything that should keep its size on a phone, such as a sprite or a touch area, by `usePixel`. A touch area is at least 44 pixels.
+5. Use no text. Say what the picture is in `Station`'s `label`, and make it work from the keyboard.
+6. Put the physics in `src/lib/home/` with a test in `tests/home`.
+
+An odd number of modules leaves the last row short; the line still runs to the edge of the screen.
+
 ## Content Conventions
 
 - Preserve the visual direction in [Design Baseline](design-baseline.md), especially the quiet textbook layout and compact navigation.

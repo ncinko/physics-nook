@@ -28,6 +28,8 @@ const tickPages = unit ? unit.pages : module.pages;
 const currentPageIndex = tickPages.findIndex(isHere);
 const currentPage = lab?.page ?? tickPages[currentPageIndex];
 const showTicks = !lab && tickPages.length > 1;
+// The home page offers the last lesson a reader opened, but never a draft.
+const savedPath = currentPage && !currentPage.seo.noindex ? currentPage.href : undefined;
 const eyebrow = unit ? `${module.cardEyebrow} · ${unit.label}${lab ? ' lab' : ''}` : module.cardEyebrow;
 const { previous, next } = getLessonNeighbors(currentPath, module.pages);
 
@@ -45,6 +47,7 @@ const focusRing =
 
 <nav
   aria-label={`${module.cardEyebrow} lessons`}
+  data-lesson-path={savedPath}
   class="not-prose relative left-1/2 mt-6 mb-8 w-[calc(100vw-2rem)] max-w-4xl -translate-x-1/2"
 >
   <div class="module-topics-panel rounded-[var(--radius-panel)] border border-current bg-[var(--surface-elevated)] px-5 py-5 lg:px-6">
@@ -174,6 +177,17 @@ const focusRing =
 </nav>
 
 <script>
+  import { LAST_LESSON_KEY } from '../../lib/shared/lastLesson';
+
+  const lessonPath = document.querySelector<HTMLElement>('[data-lesson-path]')?.dataset.lessonPath;
+  if (lessonPath) {
+    try {
+      localStorage.setItem(LAST_LESSON_KEY, lessonPath);
+    } catch {
+      // Storage can be unavailable; the lesson works without it.
+    }
+  }
+
   document.querySelectorAll<HTMLButtonElement>('[data-module-path-toggle]').forEach((button) => {
     const panel = document.getElementById(button.getAttribute('aria-controls') ?? '');
     if (!panel) return;

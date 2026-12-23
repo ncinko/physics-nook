@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import {
@@ -345,4 +346,13 @@ test('particle: a measurement finds one place, likelier where the wave is higher
   const near = found.filter(({ at }) => Math.abs(at - 160) < 20).length;
   assert.ok(Math.abs(mean - 160) < 5);
   assert.ok(near > 200 && near < 390, `${near} of 400 were near the middle`);
+});
+
+test('home page: every picture belongs to a module', () => {
+  const read = (path: string) => readFileSync(new URL(`../../src/${path}`, import.meta.url), 'utf8');
+  const table = read('components/home/HomeStation.tsx').match(/STATIONS[^{]*\{([^}]*)\}/)![1]!;
+  const pictured = [...table.matchAll(/^\s*'?([a-z-]+)'?:/gm)].map((match) => match[1]!);
+  const ids = `${read('data/modules/index.ts')}${read('data/modules/mechanicsPath.ts')}`;
+  assert.equal(pictured.length, 8);
+  for (const id of pictured) assert.ok(ids.includes(`id: '${id}'`), `no module is called ${id}`);
 });

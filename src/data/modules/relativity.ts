@@ -9,8 +9,6 @@ export const relativityModule: ModuleMeta = {
     'Spacetime diagrams, Lorentz transformations, relativistic energy & momentum, and general relativity.',
   navVisibility: 'menu',
   cardEyebrow: 'Relativity',
-  accent: '#3b82f6',
-  featured: true,
   pages: [
     {
       id: 'spacetime-diagrams',

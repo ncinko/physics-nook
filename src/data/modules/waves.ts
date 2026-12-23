@@ -9,7 +9,6 @@ export const wavesModule: ModuleMeta = {
     'Compare traveling waves, boundary reflections, standing waves, harmonics, musical pitch, and the spectrogram view of sound.',
   navVisibility: 'menu',
   cardEyebrow: 'Core module',
-  accent: '#2563eb',
   pages: [
     {
       id: 'waves-core',

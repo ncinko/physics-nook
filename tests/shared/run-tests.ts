@@ -6,6 +6,7 @@ import {
   isBlockedLeaderboardName,
   sanitizeLeaderboardName,
 } from '../../src/lib/shared/leaderboardNames.ts';
+import { findLesson } from '../../src/lib/shared/lastLesson.ts';
 import { validateScoreSubmission, STOP_ZONE_DEFAULTS } from '../../src/lib/kinematics/stopZones.ts';
 import { validateGoalRushScoreSubmission } from '../../src/lib/kinematics/goalRush.ts';
 import { validateCaerbannogScoreSubmission } from '../../src/lib/caerbannog/leaderboard.ts';
@@ -274,6 +275,16 @@ assert.equal(motionGame.name, 'Player');
   const paleEnd = ensureContrast([255, 180, 162], [254, 250, 224]);
   assert.notDeepEqual(paleEnd, [255, 180, 162]);
   assert.ok(contrastRatio(paleEnd, [254, 250, 224]) >= 4.5);
+}
+
+// --- where a reader left off ------------------------------------------------
+{
+  const lessons = [{ path: '/forces/friction' }, { path: '/waves' }];
+  assert.equal(findLesson('/forces/friction', lessons), lessons[0]);
+  assert.equal(findLesson('/waves/', lessons), lessons[1], 'a trailing slash is the same page');
+  for (const saved of [null, '', '/', '/rotation', 'https://example.com/waves', '//example.com', 'javascript:alert(1)']) {
+    assert.equal(findLesson(saved, lessons), undefined, `${saved} is not a lesson on offer`);
+  }
 }
 
 console.log('shared leaderboard name tests passed');

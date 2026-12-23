@@ -9,7 +9,6 @@ export const astronomyModule: ModuleMeta = {
     "Frames of reference, lunar phases and eclipses, Kepler's laws, orbital motion, and gravity in the solar system.",
   navVisibility: 'menu',
   cardEyebrow: 'Astronomy',
-  accent: '#4f46e5',
   pages: [
     {
       id: 'astronomy-overview',

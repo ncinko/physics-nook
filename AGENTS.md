@@ -32,7 +32,7 @@ Read [docs/architecture.md](docs/architecture.md) before structural changes. The
 
 ## Visual Baseline
 
-Before changing layout or design language, read [docs/design-baseline.md](docs/design-baseline.md). The published site is the visual source of truth: sparse immersive homepage, compact nav, quiet lesson pages, dense interactives index, and black-outlined module cards.
+Before changing layout or design language, read [docs/design-baseline.md](docs/design-baseline.md). The published site is the visual source of truth: a homepage drawn as one playable ink line, compact nav, quiet lesson pages, dense interactives index, and black-outlined cards.
 
 ## Conventions
 

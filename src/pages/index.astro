@@ -1,13 +1,24 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import HomeStation from '../components/home/HomeStation';
+import ModuleContents from '../components/modules/ModuleContents.astro';
 import { exploreModuleGroups } from '../data/modules';
 ---
 
 <BaseLayout>
   <h1 class="sr-only">Physics Nook</h1>
 
-  <nav aria-label="Modules" class="home-line mx-auto max-w-[80rem] pt-10 md:pt-16">
+  {/* Filled in for a reader who has opened a lesson before. Its space is always kept. */}
+  <p class="mx-auto my-0 h-10 max-w-6xl px-4 pt-4 leading-6 sm:px-6 md:h-16 md:pt-6">
+    <a
+      data-continue
+      hidden
+      href="/"
+      class="rounded-[var(--radius-control)] font-semibold text-[color:var(--accent-blue)] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-primary)]"
+    ></a>
+  </p>
+
+  <nav aria-label="Modules" class="home-line mx-auto max-w-[80rem]">
     <ul class="m-0 grid list-none grid-cols-2 gap-y-6 p-0 md:grid-cols-4 md:gap-y-12">
       {exploreModuleGroups.map((group, index) => (
         <li class="min-w-0">
@@ -24,7 +35,31 @@ import { exploreModuleGroups } from '../data/modules';
       ))}
     </ul>
   </nav>
+
+  <div class="mx-auto max-w-6xl px-4 pb-20 pt-10 sm:px-6 md:pt-20">
+    <ModuleContents groups={exploreModuleGroups} />
+  </div>
 </BaseLayout>
+
+<script>
+  import { LAST_LESSON_KEY, findLesson } from '../lib/shared/lastLesson';
+
+  const link = document.querySelector<HTMLAnchorElement>('[data-continue]');
+  const lessons = [...document.querySelectorAll<HTMLAnchorElement>('[data-contents] a')].map((anchor) => ({
+    path: anchor.getAttribute('href') ?? '',
+    title: anchor.textContent,
+  }));
+  try {
+    const lesson = findLesson(localStorage.getItem(LAST_LESSON_KEY), lessons);
+    if (link && lesson) {
+      link.href = lesson.path;
+      link.textContent = `Continue: ${lesson.title} →`;
+      link.hidden = false;
+    }
+  } catch {
+    // Storage can be unavailable; the page works without the link.
+  }
+</script>
 
 <style is:global>
   /* The first and last picture of a row carry the ink line on to the screen edge. */

@@ -9,7 +9,6 @@ export const rotationModule: ModuleMeta = {
     'Angular kinematics, torque and moment of inertia, rolling motion, and angular momentum, then a step into rotating reference frames and the centrifugal and Coriolis effects.',
   navVisibility: 'hidden',
   cardEyebrow: 'Rotational dynamics',
-  accent: '#16a34a',
   pages: [
     {
       id: 'rotation-core',

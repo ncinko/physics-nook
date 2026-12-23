@@ -430,7 +430,7 @@ export default function WavePoolSection({
 
       {children ? (
         <div className="relative z-10 mx-auto flex min-h-[34rem] w-full max-w-4xl items-center px-4 py-6 md:px-6 md:py-8">
-          <div className="mx-auto max-w-[65ch] [&>*:first-child]:!mt-0 [&>*:last-child]:!mb-0">
+          <div className="mx-auto max-w-[39rem] [&>*:first-child]:!mt-0 [&>*:last-child]:!mb-0">
             {children}
           </div>
         </div>

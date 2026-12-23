@@ -855,7 +855,7 @@ export default function PendulumFieldSection({
       <div className="relative z-10 mx-auto w-full max-w-4xl px-4 py-6">
         <div
           ref={textColumnRef}
-          className="mx-auto max-w-[65ch] [&>*:first-child]:!mt-0 [&>*:last-child]:!mb-0"
+          className="mx-auto max-w-[39rem] [&>*:first-child]:!mt-0 [&>*:last-child]:!mb-0"
         >
           {children}
         </div>

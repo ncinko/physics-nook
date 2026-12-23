@@ -70,7 +70,7 @@ export default function QuestionSequence({ questions = [], eyebrow = 'Concept Ch
   };
 
   return (
-    <section className="checkpoint not-prose my-12 border-t border-[var(--grid-line)] pt-6 text-[color:var(--text-primary)]">
+    <section className="checkpoint text-column not-prose my-12 border-t border-[var(--grid-line)] pt-6 text-[color:var(--text-primary)]">
       <p className="type-label mb-4 flex items-baseline gap-3 text-[var(--accent-blue)]">
         {eyebrow}
         {questions.length > 1 && (

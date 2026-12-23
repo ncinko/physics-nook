@@ -233,6 +233,29 @@
     color: var(--text-muted);
   }
 
+  /* Lessons read in a column of about 75 characters, centered under figures that
+     keep the full width of the page. Anything that is mostly text joins the
+     column: prose by itself, including prose handed to a scene that draws around
+     it, and a component by putting `text-column` on its outer element. Phones
+     keep the smaller text, since the screen sets the width. */
+  .lesson-column {
+    --text-column: 39rem;
+  }
+
+  .lesson-column > :is(h1, h2, h3, h4, p, ul, ol, blockquote, pre, table, summary),
+  .lesson-column astro-slot:not(:where(.not-prose *)) > :is(h2, h3, h4, p, ul, ol),
+  .lesson-column .text-column {
+    max-width: var(--text-column);
+    margin-inline: auto;
+  }
+
+  @media (min-width: 48rem) {
+    .lesson-column > :is(p, ul, ol, blockquote, .katex-display),
+    .lesson-column astro-slot:not(:where(.not-prose *)) > :is(p, ul, ol, .katex-display) {
+      font-size: 1.125rem;
+    }
+  }
+
   /* Type roles, for text outside prose. Defined after the prose rules so a
      role class wins over `.prose-theme :where(h2)` at equal specificity, and
      kept in this layer so a color utility can still override it. See the

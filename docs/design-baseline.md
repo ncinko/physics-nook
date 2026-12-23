@@ -50,6 +50,8 @@ A lesson ends with its interactive, Problem Solving, the checkpoint, and the pre
 
 ## Typography
 
+Lesson text runs in a centered column of about 75 characters (`--text-column` in `src/styles/global.css`), at 18px on tablets and wider and 16px on phones. Figures keep the full lesson width. A component that is mostly text, such as a derivation, a worked example or a quiz, puts `text-column` on its outer element. An equation has about 600px inside a worked example, so stack two results with `gathered` instead of joining them with `\qquad`.
+
 The site uses one typeface, Atkinson Hyperlegible Next, self-hosted through `@fontsource-variable/atkinson-hyperlegible-next` and set as Tailwind's `--font-sans` in `src/styles/global.css`. It was chosen because similar characters such as I, l, 1 and 0, O stay distinct for students. Text takes one of five roles. Prose headings get them automatically; outside prose, use the role classes in `global.css`.
 
 | Role | Class | Spec | Color |

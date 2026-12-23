@@ -20,7 +20,7 @@ import { wavesAndOscillationsPath } from '../../data/modules';
 
 To efficiently push your friend on a swing, you must match the natural rhythm of their swings.  Many small pushes can lead to a relatively large amplitude in your friend's motion.  Driving a system at one of its natural frequencies is known as **resonance**.
 
-A single oscillator has one natural frequency at which it can exhibit resonance.  Once you start connecting oscillators together, shared patterns of motion begin to emerge, each with its own characteristic frequency. These patterns and corresponding frequencies are the bridge between simple oscillations and waves.
+A single oscillator has one natural frequency at which it can exhibit resonance.  Once you start connecting oscillators together, shared patterns of motion begin to emerge, each with its own characteristic frequency. In a long chain of oscillators, these patterns begin to look like waves.
 
 ## Driven Response
 
@@ -36,19 +36,19 @@ The resonance peak occurs when the driving frequency matches a natural frequency
 
 ## Normal Modes
 
-For two or more coupled oscillators, resonance is no longer about a single favorite rhythm. The system has multiple **normal modes**: patterns of motion in which the pieces keep a fixed phase relationship while oscillating together.
+Two or more coupled oscillators have more than one resonant frequency. Each one belongs to a **normal mode**: a pattern of motion in which every mass oscillates at the same frequency, with a fixed phase relationship to the others.
 
 In the lowest frequency normal mode, neighboring masses tend to move in the same direction at the same time. In higher modes, interesting phase relationships form between the oscillators. When the driving frequency lands near one of those mode frequencies, that pattern becomes the easiest one for the system to support.
 
 ## Shared Modes to Waves
 
-Now add more neighbors. A longer chain of coupled oscillators still has normal modes, but it also starts to look like a medium that can pass a disturbance along one link at a time. That is the key wave idea hiding inside the oscillator story.
+A longer chain of coupled oscillators still has normal modes, but it can also pass a disturbance along from one mass to the next. A disturbance that travels this way is a wave.
 
 As you explore the simulation below, try this sequence:
 
-1. Start in `1 oscillator` mode and click the `resonance` preset. This gives you the clean single-oscillator version of the story.
+1. Start in `1 oscillator` mode and click the `resonance` preset. With one mass, there is only one natural frequency.
 2. Switch to `2 oscillators`, then compare `lower mode` and `higher mode`. The pair should flip between mostly same-direction and opposite-direction motion.
-3. Move to `5 oscillators` and reuse the presets. Notice how the same coupling idea now organizes several neighbors at once.
+3. Move to `5 oscillators` and reuse the presets. Which masses move in the same direction in each mode?
 4. Finish in `chain` mode and wait for the larger pattern to emerge.
 
 <InteractiveAnchor id="coupled-resonance" />

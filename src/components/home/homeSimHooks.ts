@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
 
-import { STAGE_W } from '../../lib/home/stage';
+import { LINE_Y, STAGE_H, STAGE_W } from '../../lib/home/stage';
 import { prefersReducedMotion } from '../shared/useReducedMotion';
 
 type StageRef = RefObject<SVGSVGElement | null>;
@@ -30,6 +30,26 @@ export function usePixel(stage: StageRef): number {
     return () => observer.disconnect();
   }, [stage]);
   return pixel;
+}
+
+/**
+ * Shifts the picture by a fraction of a pixel so the line lands on whole screen pixels.
+ * Otherwise its curves blur across two rows of them and look thinner than its level parts.
+ */
+export function useSharpLine(stage: StageRef, lineWidth: number): void {
+  useEffect(() => {
+    const svg = stage.current;
+    if (!svg) return undefined;
+    const observer = new ResizeObserver(() => {
+      svg.style.translate = 'none';
+      const box = svg.getBoundingClientRect();
+      const edge = box.top + window.scrollY + (box.height * LINE_Y) / STAGE_H - lineWidth / 2;
+      const shift = Math.round(edge * devicePixelRatio) / devicePixelRatio - edge;
+      svg.style.translate = `0 ${shift.toFixed(3)}px`;
+    });
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, [stage, lineWidth]);
 }
 
 /**

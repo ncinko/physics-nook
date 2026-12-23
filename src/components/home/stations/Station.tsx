@@ -1,6 +1,7 @@
-import type { ReactNode, RefObject } from 'react';
+import { useRef, type ReactNode, type RefObject } from 'react';
 
 import { LINE_Y, STAGE_H, STAGE_W } from '../../../lib/home/stage';
+import { useSharpLine } from '../homeSimHooks';
 
 /** The ink line. Its thickness stays the same however wide the picture is drawn. */
 export const INK = {
@@ -30,9 +31,12 @@ interface StationProps {
 
 /** The frame every home page picture shares: its size, and the line running through it. */
 export function Station({ label, stage, line = FLAT_LINE, children }: StationProps) {
+  const own = useRef<SVGSVGElement>(null);
+  const frame = stage ?? own;
+  useSharpLine(frame, INK.strokeWidth);
   return (
     <svg
-      ref={stage}
+      ref={frame}
       viewBox={`0 0 ${STAGE_W} ${STAGE_H}`}
       role="group"
       aria-label={label}

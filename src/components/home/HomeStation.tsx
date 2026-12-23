@@ -1,7 +1,11 @@
 import type { ComponentType } from 'react';
 
 import HedgehogBowl from './stations/HedgehogBowl';
+import LightClock from './stations/LightClock';
 import NumberLine from './stations/NumberLine';
+import PluckedString from './stations/PluckedString';
+import QuantumPacket from './stations/QuantumPacket';
+import ShakenCharge from './stations/ShakenCharge';
 import { Station } from './stations/Station';
 import StretchedOrbit from './stations/StretchedOrbit';
 import WormRuler from './stations/WormRuler';
@@ -12,6 +16,10 @@ const STATIONS: Record<string, ComponentType> = {
   measurement: WormRuler,
   mechanics: HedgehogBowl,
   astronomy: StretchedOrbit,
+  'waves-and-oscillations': PluckedString,
+  electromagnetism: ShakenCharge,
+  relativity: LightClock,
+  quantum: QuantumPacket,
 };
 
 /** One stretch of the home page's ink line. A module without a picture gets a plain line. */

@@ -43,6 +43,7 @@ import {
   HEDGEHOG_CELL_H,
   HEDGEHOG_ROLL_RADIUS,
   HEDGEHOG_SHEET_SRC,
+  rollPose,
 } from './hedgehogSheet';
 
 type ApiStatus = 'checking' | 'online' | 'offline';
@@ -1185,10 +1186,11 @@ function drawStage(
       // radius of travel turns it through one radian. Signed position drives it
       // rather than the gait's facing, so rolling back unwinds the spin instead
       // of mirroring a ball that has no left or right.
-      drawHedgehogFrame(ctx, sheet, pose.frame, {
+      const ball = rollPose(rollAngle(snapshot.motion.x, HEDGEHOG_ROLL_RADIUS / pxPerMeter));
+      drawHedgehogFrame(ctx, sheet, ball.frame, {
         x: cartX,
         y: midY,
-        rotate: rollAngle(snapshot.motion.x, HEDGEHOG_ROLL_RADIUS / pxPerMeter),
+        rotate: (ball.quarterTurns * Math.PI) / 2,
         pivotY: HEDGEHOG_ROLL_RADIUS,
       });
     } else {

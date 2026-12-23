@@ -106,10 +106,19 @@ const PULL = [
   '................',
 ];
 
+const PULL_STEP = [
+  ...PULL.slice(0, 11),
+  '....l..l.#oobb#.',
+  '...ll...l.##bb..',
+  '..ll....ll..bb..',
+  '................',
+  '................',
+];
+
 /** How far the beak of `pull` reaches in front of the sprite's anchor, in cells. */
 export const CHICKEN_PULL_BEAK = 6;
 
-export type ChickenFrameName = 'stand' | 'stepA' | 'stepB' | 'hop' | 'peck' | 'pull';
+export type ChickenFrameName = 'stand' | 'stepA' | 'stepB' | 'hop' | 'peck' | 'pull' | 'pullStep';
 
 export const CHICKEN_FRAMES: Record<ChickenFrameName, string[]> = {
   stand: STAND,
@@ -118,6 +127,7 @@ export const CHICKEN_FRAMES: Record<ChickenFrameName, string[]> = {
   hop: HOP,
   peck: PECK,
   pull: PULL,
+  pullStep: PULL_STEP,
 };
 
 export type ChickenPixel = { x: number; y: number; char: string; fill: string };

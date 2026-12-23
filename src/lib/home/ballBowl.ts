@@ -57,6 +57,16 @@ export function ballOn(x: number, radius: number): BallState {
   return { x: x + (m / len) * radius, y: surfaceY(x) - radius / len, vx: 0, vy: 0, angle: 0 };
 }
 
+/**
+ * How an animal stands on the line at x with its feet `reach` to either side: the
+ * height of the line under its middle, and its tilt in radians.
+ */
+export function standOn(x: number, reach: number): { y: number; tilt: number } {
+  const left = surfaceY(x - reach);
+  const right = surfaceY(x + reach);
+  return { y: Math.min(surfaceY(x), (left + right) / 2), tilt: Math.atan2(right - left, 2 * reach) };
+}
+
 /** Height of the ball's lowest point above the line along the normal (negative = penetrating). */
 function gap(x: number, y: number, radius: number): number {
   const m = surfaceSlope(x);

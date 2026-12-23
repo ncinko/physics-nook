@@ -110,6 +110,7 @@ import {
   HEDGEHOG_SHEET_W,
   HEDGEHOG_GUTTER,
   HEDGEHOG_ROLL_RADIUS,
+  rollPose,
   HEDGEHOG_STAND_FRAME,
   cellOrigin,
   type HedgehogFrameName,
@@ -601,7 +602,7 @@ assert.equal(
 );
 
 const cellNames = Object.keys(HEDGEHOG_CELLS) as HedgehogFrameName[];
-assert.equal(cellNames.length, 12, 'four walking, four running, three braking, one curled');
+assert.equal(cellNames.length, 19, 'four walking, four running, three braking, eight curled');
 
 const occupied = new Set<string>();
 cellNames.forEach((name) => {
@@ -733,6 +734,15 @@ near(rollAngle(0.4, 0.4), 1);
 near(rollAngle(2 * Math.PI * 0.4, 0.4), Math.PI * 2);
 near(rollAngle(-1.2, 0.4), -3);
 near(rollAngle(1.2, 0.4) + rollAngle(-1.2, 0.4), 0, 1e-12);
+
+// The ball's frame and quarter turns together come within half a step of the angle
+// asked for, whichever way it has rolled and however far.
+for (let angle = -20; angle <= 20; angle += 0.037) {
+  const { frame, quarterTurns } = rollPose(angle);
+  const drawn = (quarterTurns * Math.PI) / 2 + ((Number(frame.slice(4)) - 1) * Math.PI) / 16;
+  const off = Math.abs(((((drawn - angle + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI);
+  assert.ok(off <= Math.PI / 32 + 1e-9, `rolled ${angle} but drawn at ${drawn}`);
+}
 
 // Path length is distance, not displacement: monotonic, and larger than the net
 // displacement across the stretch where the sample motion doubles back.
